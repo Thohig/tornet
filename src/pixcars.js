@@ -10,7 +10,7 @@ import { PAL } from './pixpal.js';
 import { exposure, windAt } from './weather.js';
 import { vpick, vrand } from './rng.js';
 import { nextOut, techOf, WARM_AT } from './service.js';
-import { liftsShown, VIEW } from './view.js';
+import { VIEW } from './view.js';
 import { carSlot, carSlotX } from './render.js';
 import { cabinKg } from './dispatch.js';
 import { ants, box, CY, g, INK, label, line, lo, PUFF, R, reserve, X, Y } from './pixcore.js';
@@ -63,11 +63,8 @@ export function drawPanoPx() {
 }
 
 // ---------- Hissarna ----------
-/** syns korgen? I Hissarna alla, i Våningarna bara panoramahissen på fasaden (view.js) @param {Elevator} e */
-export const shown = e => liftsShown() || !!e.facade;
 /** korgens läge i lågupplösta pixlar, null om den är utanför bilden @param {Elevator} e */
 function carGeom(e) {
-  if (!shown(e)) return null;
   // nivåfel: korgen står en aning för lågt eller högt när linorna töjer sig (överdrivet så att det syns)
   const lv = (e.level || 0) * 2.5 + (e.mode === 'broken' && e.fault && e.fault.kind === 'level' ? Math.sin(S.anim * 9) * 0.03 : 0);
   const x = X(shaftX(e.id) + 4), cw = CAR_W / PX, chh = CAR_H / PX;

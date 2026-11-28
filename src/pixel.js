@@ -4,10 +4,8 @@
 // Bara grafik: läser simuleringens tillstånd men ändrar det aldrig (utom S.fx-listan, som den
 // tecknade grafiken också räknar ner).
 //
-// Här sätts bilden ihop (renderPixel). Bilden har två vyer (VIEW.mode, view.js): Våningarna med rummen och hallarna
-// men inga hissar, och Hissarna med schakten och korgarna. Delarna ritas i:
+// Här sätts bilden ihop (renderPixel). Delarna ritas i:
 //   pixcore.js     ritytan, lagren (layer), platsbokningen (reserve/place) och ritverktygen
-//   pixrooms.js    rummen till vänster om hallarna (bara i Våningarna)
 //   pixbuilding.js himlen, gatan, fasaden, schakten, rampen, terrassen och lastkajen
 //   pixhall.js     hallarna på varje våning, kontrollrummet, personalrummet och perrongen
 //   pixcars.js     hisskorgarna, linorna och panoramahissen på fasaden
@@ -26,11 +24,10 @@ import { ctx, VIEW } from './view.js';
 import { PX } from './pixart.js';
 import { beginFrame, CY, lo } from './pixcore.js';
 import { drawCallPx, drawFxPx, drawGagsPx, drawHallPeople, drawHoverPx, drawSelectionPx, resetCallAt } from './pixfolk.js';
-import { countOcc, deckSign, drawBridgeTalkPx, drawChiefPx, drawEscalatorPx, drawHall, drawLeakPx, floorOverlays, resetChiefAt } from './pixhall.js';
+import { countOcc, deckSign, drawChiefPx, drawEscalatorPx, drawHall, drawLeakPx, floorOverlays, resetChiefAt } from './pixhall.js';
 import { drawGroundPx, drawLanternsPx, drawShell, drawSkyAll, drawSlabsPx, drawStreetPx, drawTerracePx, terminal } from './pixbuilding.js';
 import { drawCarPx, drawPanoPx, drawRopesPx, reserveCarSigns } from './pixcars.js';
 import { drawProf, lap } from './prof.js';
-import { drawRoom } from './pixrooms.js';
 import {
   drawBannersPx, drawBrigadePx, reserveLobbySigns, drawPolicePx, drawCleanerPx, drawHeliPx, drawHoistPx, drawLightningPx, drawMedicPx,
   drawMovePilesPx, drawOutagePx, drawRoofPx, drawSmokePx, drawSnowPx, drawWeatherPx,
@@ -49,7 +46,6 @@ export function renderPixel(dt) {
   lap('himmel/fasad');
   for (let f = 0; f < FLOORS; f++) {
     if (floorY(f) < VIEW.camY - 10 || floorY(f + 1) > VIEW.camY + VIEW.viewH + 10) continue;
-    if (VIEW.mode === 'floors') drawRoom(f, hr);
     drawHall(f, hr); terminal(f); floorOverlays(f, hr);
   }
   lap('hallar');
@@ -69,7 +65,6 @@ export function renderPixel(dt) {
   lap('gatan');
   reserveLobbySigns();
   drawHallPeople();
-  drawBridgeTalkPx();
   lap('folk');
   drawPanoPx();
   drawHeliPx();

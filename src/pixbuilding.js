@@ -1,11 +1,11 @@
 // Pixelgrafik: det som står still eller rör sig utanför hallarna – himlen, stadssiluetten, gatan med
 // fotgängare, brandbilen och turistbussen, tornets fasad, schakten, garagerampen, terrassen,
 // bjälklagen, lastkajen och våningsdisplayerna vid schaktdörrarna.
-import { clouds, colAt, colShut, liftsShown, nightness, skyAt, skyline, stars, VIEW } from './view.js';
+import { clouds, nightness, skyAt, skyline, stars } from './view.js';
 import { hour, S } from './state.js';
 import { blend, dark, ellipseSprite, led, light, PX, rgbOf, text, textW } from './pixart.js';
 import {
-  BX0, BX1, CAR_H, carPos, DOCK, DOOR_X, EL, FLOORS, floorY, GARAGE_FLOORS, GROUND_Y, H, LOBBY, ROOF_Y, SEAM_F, SHELL_X0,
+  BX0, BX1, CAR_H, carPos, DOCK, DOOR_X, EL, FLOORS, floorY, GARAGE_FLOORS, GROUND_Y, H, LAND_X0, LOBBY, ROOF_Y, SEAM_F,
   SHAFT_W, SHAFT_X0, shaftCX, shaftX, STATION, surf, TOP, TOWER_X1, W,
 } from './config.js';
 import { clamp, fl } from './util.js';
@@ -16,8 +16,7 @@ import { PERSON_H, PERSON_W, personSprite } from './pixpeople.js';
 import { BUS_LEN, BUS_STOP_X } from './tour.js';
 import { buttonsMode, hallLit } from './buttons.js';
 import { assignedTo, keyed } from './dispatch.js';
-import { sunWarp } from './calendar.js';
-import { box, cloudSprite, CY, g, INK, layer, line, lo, MOON, nightStep, once, pill, R, reserve, SUN, X, X0, XW, Y } from './pixcore.js';
+import { box, cloudSprite, CY, g, INK, layer, line, lo, MOON, nightStep, once, pill, R, reserve, SUN, X, X0, Y } from './pixcore.js';
 /** @typedef {import('./elevators.js').Elevator} Elevator */
 
 // ---------- Himmel (förberäknad, med rastrerad övergång som på 16-bitarstiden) ----------
@@ -56,9 +55,8 @@ export function drawSkyAll(h) {
     R(X(s.x), Y(s.y), 1, 1, tw ? `rgba(255,255,220,${n})` : `rgba(255,255,220,${n * 0.5})`);
     if (s.r > 1.6 && tw) { R(X(s.x) - 1, Y(s.y), 3, 1, `rgba(255,255,220,${n * 0.6})`); R(X(s.x), Y(s.y) - 1, 1, 3, `rgba(255,255,220,${n * 0.6})`); }
   }
-  // solens bana följer dagens sol (calendar.js); en ljus sommarnatt är ändå natt, då syns månen
-  const tt = clamp((sunWarp(h, S.cal) - 6.5) / 13, 0, 1);
-  if (n / S.cal.nightMax < 0.8) {
+  const tt = clamp((h - 6.5) / 13, 0, 1);
+  if (n < 0.8) {
     const sx = W - 40 - tt * (W - 80), sy = 100 - Math.sin(tt * Math.PI) * 60;
     const k = Math.floor(S.anim * 2) % 2;
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + k * Math.PI / 8; R(X(sx) + Math.round(Math.cos(a) * 11), Y(sy) + Math.round(Math.sin(a) * 11), 2, 2, '#ffb627'); }
@@ -117,8 +115,8 @@ function drawFoundationPx() {
   for (let x = bx0 + 6; x < bx1 - 2; x += 22) { R(x, y0 + 5, 3, rock - y0 + 4, '#8a857a'); R(x + 3, y0 + 5, 1, rock - y0 + 4, '#6d695f'); }
   // schaktgroparna: där bärlinan slutar står korgen på buffertarna om den åker för långt
   for (const e of EL) {
-    if (e.facade || e.minF !== 0 || colShut(colAt(shaftX(e.id)))) continue;
-    const x = X(shaftX(e.id)) + 2, w = XW(shaftX(e.id), SHAFT_W) - 4;
+    if (e.facade || e.minF !== 0) continue;
+    const x = X(shaftX(e.id)) + 2, w = Math.round(SHAFT_W / PX) - 4;
     if (x > lo.width || x + w < 0) continue;
     R(x - 1, y0, w + 2, 15, INK); R(x, y0, w, 14, '#2a2f38'); R(x, y0 + 12, w, 2, '#3a4150');
     for (const bx of [x + Math.round(w * 0.25) - 2, x + Math.round(w * 0.75) - 2]) {
@@ -275,7 +273,7 @@ function brickWall(x0, y0, x1, y1) {
 }
 export function drawShell(h) {
   const ns = nightStep(h);
-  layer('shell', `${ns}|${S.power}|${VIEW.mode}`, () => drawShellStatic(ns));
+  layer('shell', `${ns}|${S.power}`, () => drawShellStatic(ns));
   drawRampCarsPx();
   drawDockTrucksPx();
 }
@@ -337,7 +335,7 @@ function drawDockTrucksPx() {
 }
 function drawShellStatic(nn) {
   // huset: rumsdelen (under hallarna) och schakttornet i två block; kontur runt
-  const x0 = X(SHELL_X0), xs = X(SHAFT_X0 - 8), x1 = X(BX1 + 7), xu = X(UX1 + 7);
+  const x0 = X(LAND_X0 - 20), xs = X(SHAFT_X0 - 8), x1 = X(BX1 + 7), xu = X(UX1 + 7);
   const yd = Y(DECK_Y - 4), yr = Y(ROOF_Y - 4), ys = Y(SEAM_Y) - 2, yb = Y(BASE_Y);
   R(x0, yd, xs - x0, yb - yd, INK); R(xs, yr, xu - xs + 1, yb - yr, INK); R(xs, ys, x1 - xs + 1, yb - ys, INK);
   R(x0, yd + 2, xs - x0, yb - yd - 4, PAL.shell);
@@ -349,15 +347,13 @@ function drawShellStatic(nn) {
   for (const c of COLS) {
     const x = X(c.x);
     for (let f = 0; f < FLOORS; f++) {
-      // (i Våningarna finns inga hissar: hisskolumnerna är ihopfällda till en vägg och de andra är fasad – view.js)
-      if (c.x + SHAFT_W > TOWER_X1[f] || (liftsShown() ? c.els.some(e => f >= e.minF && f <= e.topF + 1) : colShut(colAt(c.x)))) continue;
+      if (c.els.some(e => f >= e.minF && f <= e.topF + 1) || c.x + SHAFT_W > TOWER_X1[f]) continue;
       const top = Y(floorY(f + 1) + 6), bot = Y(floorY(f) - 6);
       if (bot < 0 || top > lo.height) continue;
-      if (f < LOBBY) { if (!RAMP_COLS.includes(c) || f < RAMP_F) R(x - 2, top - 1, XW(c.x, SHAFT_W) + 4, bot - top + 2, PAL.basement); continue; }
-      // (i Våningarna är kolumnen en smal dörrlist: färre fönster)
-      const cw = XW(c.x, SHAFT_W), nw = Math.max(1, Math.floor((cw - 3) / 16));
+      if (f < LOBBY) { if (!RAMP_COLS.includes(c) || f < RAMP_F) R(x - 2, top - 1, SHAFT_W / PX + 4, bot - top + 2, PAL.basement); continue; }
+      const nw = Math.floor((SHAFT_W - 6) / 32);
       for (let k = 0; k < nw; k++) {
-        const wx = x + Math.round((cw - nw * 16 + 3) / 2 + k * 16), wy = top + 11;
+        const wx = x + Math.round(((SHAFT_W - nw * 32 + 6) / 2 + k * 32) / PX), wy = top + 11;
         const lit = nn > 0.2 && S.power && ((f * 7 + c.x * 3 + k * 5) % 5) < 2;
         box(wx, wy, 13, 20, lit ? PAL.lit : blend(PAL.glass, PAL.glassNight, nn));
         R(wx + 6, wy + 1, 1, 18, INK); R(wx + 1, wy + 9, 11, 1, INK);
@@ -367,9 +363,9 @@ function drawShellStatic(nn) {
   }
   drawRampPx();
   towerFacade();
-  // schakten (bara i Hissarna)
-  for (const e of liftsShown() ? INSIDE_EL : []) {
-    const x = X(shaftX(e.id)), t = Y(shaftTop(e)), b = Y(shaftBot(e)), w = XW(shaftX(e.id), SHAFT_W);
+  // schakten
+  for (const e of INSIDE_EL) {
+    const x = X(shaftX(e.id)), t = Y(shaftTop(e)), b = Y(shaftBot(e)), w = SHAFT_W / PX;
     R(x - 2, t, w + 5, b - t, PAL.shaftOuter); R(x, t, w, b - t, PAL.shaft);
     R(x + 1, t, 2, b - t, PAL.rail); R(x + w - 3, t, 2, b - t, PAL.rail);
     for (let y = t + ((-CY % 8) + 8) % 8; y < b; y += 8) { R(x + 1, y, 2, 1, PAL.railDot); R(x + w - 3, y, 2, 1, PAL.railDot); }
@@ -379,14 +375,14 @@ function drawShellStatic(nn) {
   }
   // staplade zoner: ett mellanbjälklag med maskin där låga zonens schakt slutar och höga zonens börjar
   for (const e of INSIDE_EL) {
-    if (!stackedAbove(e) || !liftsShown()) continue;
-    const x = X(shaftX(e.id)), y = Y(shaftTop(e)), w = XW(shaftX(e.id), SHAFT_W);
+    if (!stackedAbove(e)) continue;
+    const x = X(shaftX(e.id)), y = Y(shaftTop(e)), w = SHAFT_W / PX;
     R(x - 2, y - 1, w + 5, 4, INK); R(x - 1, y, w + 3, 2, PAL.slab);
     for (let k = 4; k < w - 4; k += 6) R(x + k, y, 3, 1, '#ffe14d');
   }
   // panoramahissens skenor och gångbryggor (bryggorna når tornet, även över terrassen)
   for (const e of EL.filter(e => e.facade)) {
-    const x = X(shaftX(e.id)), t = Y(shaftTop(e) - 8), b = Y(shaftBot(e)), w = XW(shaftX(e.id), SHAFT_W);
+    const x = X(shaftX(e.id)), t = Y(shaftTop(e) - 8), b = Y(shaftBot(e)), w = SHAFT_W / PX;
     // under gatan: röret går ner genom trottoaren i ett utgrävt schakt till tunnelbanans tunnel
     if (EL[e.id].minF < LOBBY) {
       const gy = Y(GROUND_Y) + 7;
@@ -487,7 +483,7 @@ export function drawTerracePx(h) {
   R(x0 + 1, y - 16, x1 - x0 - 2, 1, INK);
   for (let x = x0 + 3; x < x1 - 1; x += 10) R(x, y - 16, 1, 14, INK);
   // krukväxter, parasoll och bänkar i luckorna mellan expresshissarnas maskinhus
-  const houses = INSIDE_EL.filter(e => liftsShown() && e.maxF < TOP && !stackedAbove(e) && shaftX(e.id) >= UX1).map(e => X(shaftCX(e.id))).sort((p, q) => p - q);
+  const houses = INSIDE_EL.filter(e => e.maxF < TOP && !stackedAbove(e) && shaftX(e.id) >= UX1).map(e => X(shaftCX(e.id))).sort((p, q) => p - q);
   const gaps = [], cols = ['#389a5c', '#2f7d4a', '#4caf6a'];
   let from = x0 + 2;
   for (const hx of houses) { gaps.push([from, hx - 13]); from = hx + 14; }
@@ -514,18 +510,18 @@ export function drawSlabsPx() {
   for (let f = 0; f <= FLOORS; f++) {
     const y = Y(floorY(f)) - 2;
     if (y < -4 || y > lo.height + 4) continue;
-    const holes = INSIDE_EL.filter(e => liftsShown() && e.minF < f && f <= e.topF).map(e => [shaftX(e.id), shaftX(e.id) + SHAFT_W]).sort((a, b) => a[0] - b[0]);
+    const holes = INSIDE_EL.filter(e => e.minF < f && f <= e.topF).map(e => [shaftX(e.id), shaftX(e.id) + SHAFT_W]).sort((a, b) => a[0] - b[0]);
     // bjälklaget når ut till tornets kant: den bredaste av våningarna över och under
     const edge = Math.max(f < FLOORS ? TOWER_X1[f] : 0, f > 0 ? TOWER_X1[f - 1] : 0);
-    let a = f === FLOORS ? SHAFT_X0 - 8 : SHELL_X0;
+    let a = f === FLOORS ? SHAFT_X0 - 8 : LAND_X0 - 20;
     const segs = [];
     for (const [h0, h1] of holes) { if (h0 > a) segs.push([a, h0]); a = Math.max(a, h1); }
     segs.push([a, edge + 7]);
     for (const [s0, s1] of segs) { const x = X(s0), w = X(s1) - x; R(x, y, w, 4, INK); R(x, y + 1, w, 2, PAL.slab); R(x, y + 1, w, 1, PAL.slabHi); }
   }
   // dörrkarmar vid varje hållplats
-  for (const e of liftsShown() ? INSIDE_EL : []) for (const f of e.serves) {
-    const x = X(shaftX(e.id)) + 1, y = Y(surf(f) - CAR_H - 3), w = XW(shaftX(e.id), SHAFT_W) - 2, h = Math.round((CAR_H + 3) / PX);
+  for (const e of INSIDE_EL) for (const f of e.serves) {
+    const x = X(shaftX(e.id)) + 1, y = Y(surf(f) - CAR_H - 3), w = SHAFT_W / PX - 2, h = Math.round((CAR_H + 3) / PX);
     if (y > lo.height || y + h < 0) continue;
     R(x, y, w, 1, PAL.frame); R(x, y, 1, h, PAL.frame); R(x + w - 1, y, 1, h, PAL.frame);
   }
@@ -533,7 +529,7 @@ export function drawSlabsPx() {
 /** våningsdisplayerna sitter på hallväggen framför schakten: ritas efter linorna (som annars skymmer dem) men före korgarna */
 export function drawLanternsPx() {
   drawLandingDoorsPx();
-  for (const e of S.elevators) if (liftsShown() || e.facade) for (const f of e.serves) lantern(e, f);
+  for (const e of S.elevators) for (const f of e.serves) lantern(e, f);
 }
 /** Landningsdörrarna: stängda skjutdörrar vid varje hållplats, så att schakten ser ut som en vägg med
  *  dörrar. Korgen ritas ovanpå, och när den står inne syns dess egna dörrar glida upp. */
@@ -541,8 +537,8 @@ function drawLandingDoorsPx() {
   // på kvällen mörknar dörrarna med hallen
   const k = nightness(hour()) * 0.5, nt = c => (k > 0.02 ? blend(c, '#1e2440', k) : c);
   const C0 = nt('#8a909a'), C1 = nt('#a7adb6'), C2 = nt('#c8ccd2'), C3 = nt('#959ba5'), C4 = nt('#5b6370');
-  for (const e of liftsShown() ? INSIDE_EL : []) for (const f of e.serves) {
-    const x = X(shaftX(e.id)) + 2, w = XW(shaftX(e.id), SHAFT_W) - 4, yb = Y(surf(f)), h = Math.round(CAR_H / PX) - 1, y = yb - h;
+  for (const e of INSIDE_EL) for (const f of e.serves) {
+    const x = X(shaftX(e.id)) + 2, w = SHAFT_W / PX - 4, yb = Y(surf(f)), h = Math.round(CAR_H / PX) - 1, y = yb - h;
     if (y > lo.height || yb < 0) continue;
     const half = w >> 1;
     R(x, y, w, h, C0);

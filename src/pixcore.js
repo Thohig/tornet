@@ -5,7 +5,7 @@ import { PAL } from './pixpal.js';
 import { ellipseSprite, fromCells, light, plain, PX, sprite, text, TEXTLOG, textW } from './pixart.js';
 import { H, W } from './config.js';
 import { clamp } from './util.js';
-import { cv, mapX, nightness, VIEW } from './view.js';
+import { cv, nightness, VIEW } from './view.js';
 import { S } from './state.js';
 import { profLayer, profOn } from './prof.js';
 import { getLang } from './lang.js';
@@ -20,10 +20,8 @@ const G = /** @type {CanvasRenderingContext2D} */ (LO.getContext('2d'));
 // lo/g är ritytan som ritfunktionerna skriver till just nu: bilden, eller ett statiskt lager (se layer)
 export let lo = LO, g = G;
 export let X0 = 0, CY = 0;
-/** världens x/y → pixel i ritytan (i Våningarna är hisschakten ihopfällda: mapX i view.js) */
-export const X = x => Math.round((mapX(x) - X0) / PX);
-/** hur bred en bit av världen (från x, w världsenheter) blir i ritytan */
-export const XW = (x, w) => X(x + w) - X(x);
+/** världens x/y → pixel i ritytan */
+export const X = x => Math.round((x - X0) / PX);
 export const Y = y => Math.round(y / PX) - CY;
 /** så länge det tar för våningarna att tändas igen efter ett strömavbrott (s) */
 export const RELIGHT_S = 2.4;
@@ -119,7 +117,7 @@ export function beginFrame() {
 /** Det som syns i sidled, i låga pixlar [vänster, höger]: på mobilen i närbild är bilden bredare än skärmen och
  *  flyttad VIEW.panX css-pixlar (view.js) – text som hålls inom hela bilden kan hamna utanför skärmen. */
 export function visibleX() {
-  const k = lo.width / Math.max(1, (mapX(W) - VIEW.x0) * VIEW.scale); // låga pixlar per css-pixel
+  const k = lo.width / Math.max(1, (W - VIEW.x0) * VIEW.scale); // låga pixlar per css-pixel
   const vx0 = VIEW.panX * k;
   return [vx0, VIEW.panW > 0 ? Math.min(lo.width, vx0 + VIEW.panW * k) : lo.width];
 }

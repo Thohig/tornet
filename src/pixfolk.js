@@ -1,8 +1,8 @@
 // Pixelgrafik: folket i hallarna (köer, gång, hundar), pratbubblor och tankebubblor, teknikerns
 // telefonsamtal, spårningen och muspekaren, repliker i hallen och ljudeffekterna ("STÄNG!" …).
 import { S } from './state.js';
-import { inWindow, landPos, peopleBehindDoor, personHead, seenAt } from './render.js';
-import { BX1, CAR_H, CAR_W, DOOR_X, FL, FLOOR_H, floorY, INNER_X1, LAND_X0, shaftX, surf } from './config.js';
+import { inWindow, landPos, peopleBehindDoor, personHead } from './render.js';
+import { CAR_H, CAR_W, DOOR_X, FL, FLOOR_H, floorY, INNER_X1, LAND_X0, shaftX, surf } from './config.js';
 import { cargoSprite, PERSON_H, PERSON_W, personSprite } from './pixpeople.js';
 import { buttonsMode } from './buttons.js';
 import { plain, PX, text, textW } from './pixart.js';
@@ -12,8 +12,8 @@ import { CALL_REPLY } from './service.js';
 import { noteDetail, stateInfo } from './describe.js';
 import { CREW_BY } from './crew.js';
 import { vpick, vrand } from './rng.js';
-import { liftsShown, VIEW, tinyText } from './view.js';
-import { ants, ARROW, box, g, INK, keepIn, label, line, lo, pill, place, R, reserve, X, XW, Y } from './pixcore.js';
+import { VIEW, tinyText } from './view.js';
+import { ants, ARROW, box, g, INK, keepIn, label, line, lo, pill, place, R, reserve, X, Y } from './pixcore.js';
 import { blinkOf, drawCarTalkPx, hoseSpray } from './pixcars.js';
 import { BENCH, benchSeat } from './pixhall.js';
 import { sv } from './sv.js';
@@ -40,9 +40,7 @@ export function drawHallPeople() {
   for (const p of S.people) {
     if (p.dead) continue;
     const lp = landPos(p);
-    // (Våningarna har inga hissar: den som går in i ett schakt försvinner genom väggen i hallens högerkant –
-    // utom på väg ut till panoramahissen på fasaden)
-    if (lp && (liftsShown() || !(lp.x > INNER_X1 + 2 && lp.x < BX1))) list.push({ p, lp });
+    if (lp) list.push({ p, lp });
   }
   list.sort((a, b) => (a.p.depth - b.p.depth) || (a.p.id - b.p.id));
   for (const { p, lp } of list) {
@@ -85,9 +83,7 @@ export function drawHallPeople() {
   // viktigast), korgarnas repliker, de andras tankebubblor och namnbrickorna
   const sel = list.find(q => q.p === S.sel && q.p.state === 'wait');
   if (sel) thought(sel.p, X(sel.lp.x) + 3, Y(surf(sel.p.floor) + sel.p.depth * 0.6) - 30, 1);
-  // (den som står i kön pratar mest för sig själv: får repliken ingen plats – entrén full av skyltar – hoppas den
-  // över, den står i loggen; den man följer får alltid sin)
-  for (const { p, lp } of list) if ((!tiny || p === S.sel) && talking(p) && lp.a > 0.5) speech(p, X(lp.x), Y(surf(p.floor) + p.depth * 0.6) - 38 - (p.state === 'wait' ? 12 : 0), p.state === 'wait' && p !== S.sel);
+  for (const { p, lp } of list) if ((!tiny || p === S.sel) && talking(p) && lp.a > 0.5) speech(p, X(lp.x), Y(surf(p.floor) + p.depth * 0.6) - 38 - (p.state === 'wait' ? 12 : 0));
   drawCarTalkPx();
   // tankebubblorna: de som väntar på samma hiss till samma våning delar en bubbla ("→6 L1 ×3"),
   // utom den som spåras och när namnbrickorna är på
@@ -132,8 +128,8 @@ export function bark(cx, y) {
 }
 /** @param {Person} p */
 export const talking = p => !!(p.say && S.t < p.say.until);
-/** pratbubbla med namn och replik, med en liten pil ner mot personen (optional: hoppas över när den inte får plats) @param {Person} p */
-export function speech(p, cx, y, optional = false) { bubble(`${p.name}: "${p.say.text}"`, cx, y, '#ffffff', optional); }
+/** pratbubbla med namn och replik, med en liten pil ner mot personen @param {Person} p */
+export function speech(p, cx, y) { bubble(`${p.name}: "${p.say.text}"`, cx, y); }
 /** en replik som måste synas letar plats allt högre upp (med ett streck ner till personen) innan den ger upp */
 const UP = [0, -11, -22, -33, -44, -55, -66, -77, -88];
 export function bubble(str, cx, y0, fill = '#ffffff', optional = false) {
@@ -218,7 +214,7 @@ export function drawCallPx() {
     // teknikern syns inte (i ett rum eller i trappan): en telefon vid korridoren på hens våning
     const h = personHead(p);
     if (!h) return;
-    at = !seenAt(h) ? { x: X(DOOR_X) + 12, y: Y(floorY(p.floor)) - 30 } : { x: X(h.x) + 3, y: Y(h.y) + 3 };
+    at = h.hidden ? { x: X(DOOR_X) + 12, y: Y(floorY(p.floor)) - 30 } : { x: X(h.x) + 3, y: Y(h.y) + 3 };
     R(at.x - 3, at.y - 1, 6, 9, INK); R(at.x - 2, at.y, 4, 7, '#3a3f4a'); R(at.x - 2, at.y + 1, 4, 2, '#7cf06b'); R(at.x + 1, at.y - 4, 1, 3, INK);
   }
   // ringvågorna växer ut från luren
@@ -237,14 +233,14 @@ export function drawCallPx() {
 export function drawSelectionPx() {
   const p = S.sel;
   if (!p || p.dead) return;
-  if (p.state === 'wait' && p.assigned !== null && (liftsShown() || S.elevators[p.assigned].facade)) {
-    const e = S.elevators[p.assigned], x = X(shaftX(e.id) + 4), yt = Y(floorY(e.pos) - 4 - CAR_H), cw = XW(shaftX(e.id) + 4, CAR_W);
-    ants(x - 2, yt - 2, cw + 4, CAR_H / PX + 4, '#ffe14d');
-    label(`→ ${p.name}`, x + cw / 2, yt - 12, '#ffe14d');
+  if (p.state === 'wait' && p.assigned !== null) {
+    const e = S.elevators[p.assigned], x = X(shaftX(e.id) + 4), yt = Y(floorY(e.pos) - 4 - CAR_H);
+    ants(x - 2, yt - 2, CAR_W / PX + 4, CAR_H / PX + 4, '#ffe14d');
+    label(`→ ${p.name}`, x + CAR_W / PX / 2, yt - 12, '#ffe14d');
   }
   const h = personHead(p);
-  if (!h || ('inCar' in h && !h.inCar.facade && !liftsShown())) return; // (i en hiss: syns i Hissarna)
-  if (!seenAt(h)) { trackNote(p, X(DOOR_X) + 14, Y(floorY(p.floor)) - 14, true); return; }
+  if (!h) return;
+  if (h.hidden) { trackNote(p, X(DOOR_X) + 14, Y(floorY(p.floor)) - 14, true); return; }
   const bob = Math.round(Math.sin(S.anim * 6) * 1.5);
   const hx = X(h.x), hy = Y(h.y) - (p.state === 'wait' ? 17 : 8) + bob;
   g.drawImage(ARROW(), hx - 3, hy - 7);
@@ -273,7 +269,7 @@ export function drawHoverPx() {
   const p = S.hover;
   if (!p || p === S.sel) return;
   const h = personHead(p);
-  if (!seenAt(h)) return;
+  if (!h || h.hidden) return;
   const t = p.state === 'office' ? `${p.name} · ${FL[p.floor].short}` : `${p.name} · ${fl(p.floor)}→${fl(p.dest)}`;
   label(t, X(h.x), Y(h.y) - (p.state === 'wait' ? 20 : 10));
 }

@@ -1,9 +1,8 @@
 // Canvas, skalning och kamera.
 import { vrand } from './rng.js';
 import { clamp, mix } from './util.js';
-import { EL, FLOOR_H, H, LOBBY, NCOL, SHAFT_GAP, SHAFT_W, SHAFT_X0, TOWER_W, VIEW_X0, W, floorY, shaftCX, shaftX } from './config.js';
+import { FLOOR_H, H, LAND_X0, W, floorY, shaftCX } from './config.js';
 import { S } from './state.js';
-import { sunWarp } from './calendar.js';
 import { personHead } from './render.js';
 import { PX } from './pixart.js';
 
@@ -14,11 +13,11 @@ export const cv = canvas('game'), ctx = cv.getContext('2d');
 export const portrait = canvas('portrait'), pctx = portrait.getContext('2d');
 export const stage = document.getElementById('stage');
 // camY = världskoordinaten högst upp i bilden, viewH = hur mycket av huset som syns (i världsenheter)
-// x0 = världens x vid bildens vänsterkant: i Våningarna utanför tornets vägg (rummen syns), i Hissarna vid schakten
+// x0 = världens x vid bildens vänsterkant: bilden börjar vid hallen, rummen till vänster syns inte
 // Kameran kan vara kopplad till en hiss (follow), till den spårade personen (camSel) eller stå på en våning
 // (camFloor). Manuell scrollning kopplar loss den; lastCam minns vad den senast följde så att den kan kopplas på igen.
 /** @typedef {{ kind: 'car'|'person'|'floor', id: number }} CamTarget */
-export const VIEW = { scale: 1, dpr: 1, camY: 0, viewH: H, x0: VIEW_X0, follow: /** @type {number|null} */ (null),
+export const VIEW = { scale: 1, dpr: 1, camY: 0, viewH: H, x0: LAND_X0, follow: /** @type {number|null} */ (null),
   camSel: false, camFloor: /** @type {number|null} */ (null), lastCam: /** @type {CamTarget|null} */ (null),
   // regissören (director.js): automatisk kamera och den tagning den visar just nu. autoWant = spelaren vill ha
   // regissören (🎬/A, minns i start.js): auto slås av när spelaren tar kameran, och på igen när hen släpper den –
@@ -29,78 +28,9 @@ export const VIEW = { scale: 1, dpr: 1, camY: 0, viewH: H, x0: VIEW_X0, follow: 
   panX: 0, panW: 0, panTo: /** @type {number|null} */ (null),
   // textskylten längst ner i bilden (#lower) täcker padB världsenheter: kameran räknar med att bara
   // viewH − padB syns, och kan scrolla padB längre ner så att även stationen hamnar ovanför skylten
-  padB: 0,
-  // De två vyerna (se nedan): 'floors' = Våningarna (rummen och hallarna, inga hissar), 'lifts' = Hissarna (schakten med
-  // korgarna, som huset alltid har ritats, men utan hallarna). swap = övergången mellan vyerna (0 → 1), swapDir = åt
-  // vilket håll den gamla bilden glider ut
-  mode: /** @type {'floors'|'lifts'} */ ('floors'), swap: 1, swapDir: 1 };
+  padB: 0 };
 /** css-pixlar som textskylten tar längst ner i bilden (vanligt läge / biografläget) */
 const LOWER_PX = { std: 62, cinema: 118 };
-
-// ---------- Våningarna och Hissarna ----------
-// Samma värld ritas i båda vyerna, men olika delar av den. Hissarna börjar vid hallens innerkant (LIFTS_X0) och visar
-// schakten, korgarna, linorna och fasaden som de alltid har sett ut. Våningarna börjar utanför tornets vänstervägg
-// (VIEW_X0) och visar rummen och hallarna – där syns inga hissar (liftsShown): schaktkolumnerna fälls ihop till en
-// tunn vägg i hallens högerkant (SHUT_K av sin bredd) – utom kolumner där ingen hiss går under entrén, för där ligger
-// garagerampen och lastkajen (och ovanför dem terrassen): de behåller sin bredd och visas som fasad. Ren grafik:
-// världens x avbildas (mapX) innan det ritas; rummen och hallen till vänster och fasaden till höger behåller sin bredd.
-/** var bilden börjar i Hissarna: vid hallens innervägg, precis framför schakten */
-export const LIFTS_X0 = SHAFT_X0 - 8;
-/** ritas hissarna (schakten, korgarna, displayerna)? Bara i Hissarna – i Våningarna bara panoramahissen på fasaden */
-export const liftsShown = () => VIEW.mode === 'lifts';
-export const SHUT_K = 0.025;
-const COL_W = SHAFT_W + SHAFT_GAP, COLS_END = SHAFT_X0 + NCOL * COL_W;
-/** varje schaktkolumns bredd i Våningarna (andel av den riktiga) */
-const COL_K = Array.from({ length: NCOL }, (_, c) => {
-  const els = EL.filter(e => !e.facade && Math.round((shaftX(e.id) - SHAFT_X0) / COL_W) === c);
-  return els.length && els.every(e => e.minF >= LOBBY) ? 1 : SHUT_K;
-});
-/** schaktkolumnen för världens x (−1 utanför schakten) */
-export const colAt = x => (x < SHAFT_X0 || x >= COLS_END ? -1 : Math.floor((x - SHAFT_X0) / COL_W));
-/** världens x → x i bilden (världsenheter): i Våningarna är schakten ihopfällda */
-export function mapX(x) {
-  if (x <= SHAFT_X0 || VIEW.mode === 'lifts') return x;
-  let m = SHAFT_X0;
-  for (let c = 0; c < NCOL; c++) {
-    const a = SHAFT_X0 + c * COL_W, k = COL_K[c];
-    if (x < a + COL_W) return m + (x - a) * k;
-    m += COL_W * k;
-  }
-  return m + (x - COLS_END);
-}
-/** x i bilden → världens x (omvänt mot mapX) */
-export function unmapX(m) {
-  if (m <= SHAFT_X0 || VIEW.mode === 'lifts') return m;
-  let a = SHAFT_X0;
-  for (let c = 0; c < NCOL; c++) {
-    const w = COL_W * COL_K[c];
-    if (m < a + w) return SHAFT_X0 + c * COL_W + (m - a) / COL_K[c];
-    a += w;
-  }
-  return COLS_END + (m - a);
-}
-/** är kolumnen ihopfälld (en hisskolumn) i Våningarna? */
-export const colShut = c => c >= 0 && COL_K[c] < 1 && VIEW.mode !== 'lifts';
-
-// ---------- Byta vy ----------
-/** Byt till Våningarna eller Hissarna. Bilden glider över (VIEW.swap) och spelytan räknas om. @param {'floors'|'lifts'} mode */
-export function setMode(mode) {
-  if (VIEW.mode === mode) return;
-  // (den som följer en hiss i Våningarna ser den inte: släpp hissen – utom panoramahissen på fasaden)
-  if (mode === 'floors' && VIEW.follow !== null && !EL[VIEW.follow].facade) { VIEW.lastCam = { kind: 'car', id: VIEW.follow }; VIEW.follow = null; }
-  snapshot();
-  VIEW.swapDir = mode === 'lifts' ? -1 : 1;
-  VIEW.mode = mode; VIEW.swap = 0; VIEW.x0 = mode === 'lifts' ? LIFTS_X0 : VIEW_X0; VIEW.panX = 0;
-  resize(true);
-  S.trackDirty = true;
-}
-/** den gamla bilden under övergången (ritas ovanpå den nya och glider ut, render.js) */
-export const SNAP = document.createElement('canvas');
-function snapshot() {
-  SNAP.width = cv.width; SNAP.height = cv.height;
-  const c = SNAP.getContext('2d');
-  if (c && cv.width && cv.height) c.drawImage(cv, 0, 0);
-}
 // Minsta skala: på en telefon blir huset annars så litet att folk är prickar och skyltarna oläsliga.
 // Är spelytan smalare scrollar bilden i sidled. Skalan avrundas så att en pixel i pixelgrafiken (PX = 2
 // världsenheter) blir ett helt antal skärmpixlar.
@@ -115,7 +45,7 @@ export function screenMode() {
   const land = coarse && window.innerHeight <= LAND_MAX_H && window.innerWidth > window.innerHeight;
   return { mob: window.innerWidth <= 800 || land, land };
 }
-export function resize(force = false) {
+export function resize() {
   // huset fyller hela bredden och kameran visar en del i taget (scrolla eller låt kameran följa)
   const { mob, land } = screenMode(), B = document.body.classList;
   B.toggle('mob', mob); B.toggle('land', mob && land);
@@ -123,20 +53,19 @@ export function resize(force = false) {
   // (spelytans höjd sköts av css: i mobilläget tar listen sin plats och bilden resten – ResizeObserver nedan)
   const r = stage.getBoundingClientRect();
   const innerW = r.width - 4, innerH = r.height - 4; // (ramen runt spelytan)
-  const VW = mapX(W) - VIEW.x0; // hela bredden i världsenheter (som den ritas i Våningarna)
+  const VW = W - VIEW.x0; // hela bredden i världsenheter
   const dpr = window.devicePixelRatio || 1;
-  const fit = innerW / (mapX(TOWER_W) - VIEW.x0);
+  const fit = innerW / VW;
   const s = fit >= MIN_SCALE ? fit : Math.max(fit, Math.round(MIN_SCALE * 2 * dpr) / (2 * dpr));
   const padB = mob && !land && !cinema ? 0 : (cinema ? LOWER_PX.cinema : LOWER_PX.std) / s;
-  const fH = Math.max(1, Math.min((H + padB) * s, innerH));
-  const cssW = VW * s, cssH = fH;
+  const cssW = VW * s, cssH = Math.max(1, Math.min((H + padB) * s, innerH));
   // samma storlek som förut (Safari skickar resize när adressfältet fälls in): rita inte om canvasen
-  if (!force && cv.width === Math.round(cssW * dpr) && cv.height === Math.round(cssH * dpr) && VIEW.dpr === dpr && VIEW.panW === innerW && VIEW.padB === padB) return;
+  if (cv.width === Math.round(cssW * dpr) && cv.height === Math.round(cssH * dpr) && VIEW.dpr === dpr && VIEW.panW === innerW && VIEW.padB === padB) return;
   VIEW.padB = padB;
   VIEW.panW = innerW;
   cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px';
   cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
-  VIEW.scale = s; VIEW.dpr = dpr; VIEW.viewH = fH / s;
+  VIEW.scale = s; VIEW.dpr = dpr; VIEW.viewH = cssH / s;
   VIEW.camY = clamp(VIEW.camY, 0, camMax());
   setPan(VIEW.panX);
   // går det att scrolla i bilden tar den ett finger själv (två fingrar zoomar sidan som vanligt);
@@ -150,7 +79,7 @@ export function resize(force = false) {
 export const tinyText = () => VIEW.scale * PX < 1.2;
 // listen nertill ändrar höjd (raden med det som händer): då ändras spelytan och bilden räknas om
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => resize()).observe(stage);
-window.addEventListener('resize', () => resize());
+window.addEventListener('resize', resize);
 // ---------- Kamera ----------
 export const camMax = () => Math.max(0, H + VIEW.padB - VIEW.viewH);
 /** hur mycket av bilden som syns ovanför textskylten (världsenheter) */
@@ -164,7 +93,7 @@ function setPan(x) {
 /** håll en punkt (världens x) i bild i sidled: flytta bara om den är nära kanten */
 export function keepX(wx) {
   if (wx == null || panMax() <= 0) return;
-  const cx = (mapX(wx) - VIEW.x0) * VIEW.scale, l = VIEW.panX + VIEW.panW * 0.2, r = VIEW.panX + VIEW.panW * 0.8;
+  const cx = (wx - VIEW.x0) * VIEW.scale, l = VIEW.panX + VIEW.panW * 0.2, r = VIEW.panX + VIEW.panW * 0.8;
   if (cx < l || cx > r) VIEW.panTo = clamp(cx - VIEW.panW * 0.5, 0, panMax());
 }
 export function lookAt(worldY, hold = 4) {
@@ -173,7 +102,6 @@ export function lookAt(worldY, hold = 4) {
   S.followHold = S.anim + hold;
 }
 export function scrollToFloor(f) {
-  setMode('floors');
   detachCam(); VIEW.camFloor = f; VIEW.freeAt = S.anim;
   lookAt(floorY(f) - FLOOR_H / 2, 0);
   keepX(VIEW.x0); // (hallen ligger längst till vänster)
@@ -193,13 +121,11 @@ export function detachCam() {
   if (t) VIEW.lastCam = t;
   VIEW.follow = null; VIEW.camSel = false; VIEW.camFloor = null; VIEW.auto = false;
 }
-/** följ en hiss (hissarna syns i Hissarna – panoramahissen på fasaden även i Våningarna) */
+/** följ en hiss */
 export function followCar(id) {
   detachCam(); VIEW.follow = id; S.followHold = 0;
-  if (!EL[id].facade) setMode('lifts');
 }
 export function updateCamera(dt) {
-  if (VIEW.swap < 1) VIEW.swap = Math.min(1, VIEW.swap + dt / SWAP_S);
   const p = S.sel;
   if (VIEW.camSel && (!p || p.dead)) VIEW.camSel = false;
   if (VIEW.follow !== null && S.anim > (S.followHold || 0)) {
@@ -226,8 +152,6 @@ export function updateCamera(dt) {
     setPan(x);
   }
 }
-/** övergången mellan vyerna (sekunder) */
-const SWAP_S = 0.4;
 export function scrollBy(dy, dx = 0) {
   // manuell scrollning kopplar loss kameran
   detachCam(); S.camTarget = null; VIEW.panTo = null; VIEW.freeAt = S.anim;
@@ -280,21 +204,18 @@ export const SKY = [
   [11, '#3fa6ff', '#bfeaff'], [16.5, '#4f8fe6', '#ffd394'], [18.6, '#4a2f86', '#ff7d6b'],
   [19.8, '#191340', '#4a2f7a'], [24, '#120d2e', '#2a1d55'],
 ];
-/** ljus sommarnatt: skymningsblått med en glöd vid horisonten i norr */
-const WHITE_NIGHT = ['#33407e', '#c9847e'];
 export function skyAt(h) {
-  const w = sunWarp(h, S.cal); // (dygnet räknas 6–30; himlen följer dagens sol, calendar.js)
-  let sky = /** @type {[string, string]} */ (['#120d2e', '#2a1d55']);
+  h = ((h % 24) + 24) % 24; // dygnet räknas 6–30
   for (let i = 0; i < SKY.length - 1; i++) {
     const [h0, a0, b0] = SKY[i], [h1, a1, b1] = SKY[i + 1];
-    if (w >= h0 && w <= h1) { const t = (w - h0) / (h1 - h0); sky = [mix(a0, a1, t), mix(b0, b1, t)]; break; }
+    if (h >= h0 && h <= h1) { const t = (h - h0) / (h1 - h0); return [mix(a0, a1, t), mix(b0, b1, t)]; }
   }
-  const k = S.cal.nightMax < 1 ? (1 - S.cal.nightMax) * (nightness(h) / S.cal.nightMax) : 0;
-  return k > 0 ? [mix(sky[0], WHITE_NIGHT[0], Math.min(1, k * 1.6)), mix(sky[1], WHITE_NIGHT[1], Math.min(1, k * 1.6))] : sky;
+  return ['#120d2e', '#2a1d55'];
 }
-/** hur mörkt det är ute (0–1) efter dagens sol; en ljus sommarnatt blir aldrig helt mörk (S.cal.nightMax) */
 export function nightness(h) {
-  h = sunWarp(h, S.cal);
-  const n = h < 6.6 ? 1 : h < 7.6 ? 7.6 - h : h > 19 ? Math.min(1, (h - 19) / 0.8) : 0;
-  return n * S.cal.nightMax;
+  h = ((h % 24) + 24) % 24;
+  if (h < 6.6) return 1;
+  if (h < 7.6) return 7.6 - h;
+  if (h > 19) return Math.min(1, (h - 19) / 0.8);
+  return 0;
 }

@@ -1,6 +1,5 @@
 // Speltillståndet S, statistik, logg och krokar mot gränssnittet.
 import { START_H } from './config.js';
-import { NEUTRAL } from './calendar.js';
 
 // ---------- Tillstånd ----------
 /** En rad i loggen (S.log, nyast först) @typedef {{ time: string, text: string, kind: string, color: string|null, pid: number|null }} LogLine */
@@ -14,8 +13,6 @@ const INIT = {
   started: false, paused: false, speed: 1, strategy: 'smart', tags: false,
   t: 0, clock: 0, day: 1, anim: 0, tempo: 'lang', // tempo: dygnets längd (TEMPOS i config)
   seed: 0, acc: 0, // dygnets frö (newSim) och tid som inte hunnit bli ett steg (advance)
-  // dygnets datum ('2026-11-27', null = neutral dag) och kalendern som räknas ur det (calendar.js)
-  date: /** @type {string|null} */ (null), cal: /** @type {import('./calendar.js').Cal} */ (NEUTRAL),
   // hur simuleringen startades (newSim): det som behövs för att starta om exakt samma dygn (repro.js)
   origin: /** @type {import('./repro.js').Origin|null} */ (null),
   people: /** @type {import('./people.js').Person[]} */ ([]), elevators: /** @type {import('./elevators.js').Elevator[]} */ ([]),
@@ -44,7 +41,7 @@ const INIT = {
   // extra tekniker: samtalet till hissjouren (syns i grafiken) och när kollegan kommer
   techCall: /** @type {{ by: number, t0: number, until: number, n: number, cars: number[], trapped?: string|null }|null} */ (null), extraAt: /** @type {number|null} */ (null), peakMode: /** @type {string|null} */ (null),
   // väder (temperatur, stormen som incident), flyttdag, ambulans och informationsrutor (se notice)
-  weather: /** @type {{ temp: number, cold: number, dev: number }} */ ({ temp: 15, cold: 0, dev: 0 }), storm: /** @type {import('./weather.js').Storm|null} */ (null),
+  weather: /** @type {{ temp: number, cold: number }} */ ({ temp: 15, cold: 0 }), storm: /** @type {import('./weather.js').Storm|null} */ (null),
   move: /** @type {import('./visits.js').Move|null} */ (null), medic: /** @type {import('./visits.js').Medic|null} */ (null),
   // Stadsturen: turistbussen och den guidade gruppen (tour.js)
   tour: /** @type {import('./tour.js').Tour|null} */ (null),
@@ -66,10 +63,7 @@ const INIT = {
   cleaner: /** @type {import('./hoist.js').Cleaner|null} */ (null), hoist: /** @type {import('./hoist.js').Hoist|null} */ (null),
   // olyckorna som vaktmästaren rycker ut till: gondolen som fastnat (gondola.js), den lösa hunden (dog.js), vattenläckan (leak.js)
   gondola: /** @type {import('./gondola.js').Gondola|null} */ (null), dog: /** @type {import('./dog.js').Dog|null} */ (null), leak: /** @type {import('./leak.js').Leak|null} */ (null),
-  hojd: /** @type {import('./hojd.js').Hojd|null} */ (null), // Höjdskräck på bron (hojd.js)
-  kronan: /** @type {import('./kronan.js').Kronan|null} */ (null), // Kronans hissar kraschar (kronan.js)
   rulltrappa: /** @type {import('./rulltrappa.js').Rulltrappa|null} */ (null), // Rulltrappan stannar (rulltrappa.js)
-  skywalk: /** @type {import('./skywalk.js').Skywalk|null} */ (null), // skywalken till granntornet Kronan (skywalk.js)
   // Hiss-O-Matic som kraschar (crash.js), tåget i tunneln (tunnel.js), panik i hissen (panic.js) och firmafesten (party.js, en gång per dygn: partyDay)
   crash: /** @type {import('./crash.js').Crash|null} */ (null), tunnel: /** @type {import('./tunnel.js').Tunnel|null} */ (null),
   panic: /** @type {import('./panic.js').Panic|null} */ (null), party: /** @type {import('./party.js').Party|null} */ (null), partyDay: -1,
@@ -122,7 +116,7 @@ export function newStats() {
     gripes: 0, cups: 0, holds: 0, chats: 0,
     crowdSkips: 0, closePresses: 0, heatStops: 0, relevels: 0, stumbles: 0, doorFights: 0,
     medical: 0, medicSec: 0, moveLoads: 0, moves: 0, moveBroken: 0, stormFaults: 0, learnedParks: 0, upperDeck: 0, escalator: 0,
-    trains: 0, trainIn: 0, trainOut: 0, panoStuck: 0, bridge: 0, neighbors: 0,
+    trains: 0, trainIn: 0, trainOut: 0, panoStuck: 0,
     // styrningens förutsagda väntan (vid senaste tilldelningen) mot den faktiska: summa fel, summa |fel|, antal
     etaErr: 0, etaAbs: 0, etaN: 0,
     // dygnets händelser i tidsordning (dayEvent): det sammanfattningen berättar om

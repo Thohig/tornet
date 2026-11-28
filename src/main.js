@@ -7,7 +7,7 @@ import { saveDay } from './summary.js';
 import { updateSound } from './sound.js';
 import { slowmo, updateDirector } from './director.js';
 import { updatePanel } from './panels.js';
-import { followToday, rememberPrefs, startGame } from './start.js';
+import { rememberPrefs, startGame } from './start.js';
 import { beritTalking, introOn, introTick } from './intro.js';
 import { lap, profFrame } from './prof.js';
 import { parseRepro } from './repro.js';
@@ -20,7 +20,7 @@ import { tr } from './lang.js';
 hooks.incident = floor => {
   if (floor !== null) peekFloor(floor);
 };
-hooks.dayEnd = () => { saveDay(); followToday(); }; // (spelat över midnatt: Tornet får dagens datum före dygnsskiftet)
+hooks.dayEnd = saveDay;
 resize();
 VIEW.camY = camMax(); // börja nere vid entrén
 startGame(parseRepro(location.search));
@@ -76,7 +76,7 @@ function frame(now) {
   if (hudT <= 0) { hudT = 0.15; guard('panelen', () => { updatePanel(); rememberPrefs(); }); }
   lap('panelen');
 }
-document.fonts && document.fonts.ready.then(() => resize());
+document.fonts && document.fonts.ready.then(resize);
 requestAnimationFrame(frame);
 
 // Säg till servern att spelet är öppet: serve.py --auto-stop stänger av sig själv

@@ -158,10 +158,6 @@ export const BUILDING = {
     // Glasröret fortsätter ner genom trottoaren till tunnelbanan (TB): från perrongen åker man direkt upp till taket.
     { name: 'P', color: '#93379e', group: 'panorama', start: 'E', serves: ['TB', 'E', '6', 'T'], facade: true, terrace: '8' },
   ],
-  // Skywalken: en inglasad gångbro från sky lobbyn till granntornet Kronan (skywalk.js). floor = våningen där bron
-  // går ut, len = brons längd (världsenheter, utanför panoramahissen), hours = när Kronan har öppet [öppnar, stänger].
-  // Kronan simuleras inte: bron är en dörr dit folk går och därifrån grannarna kommer.
-  skywalk: { floor: '6', to: 'Kronan', len: 260, hours: [6.5, 22] },
 };
 
 // ---------- Härlett från byggnaden ----------
@@ -245,10 +241,6 @@ export const EL = BUILDING.elevators.map((e, i) => {
 });
 /** korgens läge (nedre däckets våning) när den tar folk på våning f: en våning lägre för övre däcket */
 export const carPos = (id, f) => (EL[id].upper.includes(f) ? f - 1 : f);
-/** skywalken till Kronan (BUILDING.skywalk) eller null; SKYWALK_F = våningen där bron går ut, eller -1 */
-/** @type {{ floor: string, to: string, len: number, hours: number[] }|null} */
-export const SKYWALK = BUILDING.skywalk || null;
-export const SKYWALK_F = SKYWALK ? idx(SKYWALK.floor) : -1;
 /** mellanplanet: övre däckets våning ovanför entrén (rulltrappa dit från entrén), eller -1 */
 export const MEZZ = EL.some(d => d.upper.includes(LOBBY + 1) && d.stops.includes(LOBBY)) ? LOBBY + 1 : -1;
 
@@ -277,9 +269,7 @@ export const TOWER_X1 = Array.from({ length: FLOORS }, (_, f) => {
 });
 /** första våningen ovanför sky lobbyn där tornet är smalt (där takterrassen ligger) */
 export const SEAM_F = (() => { let f = SKY + 1; while (f < FLOORS && TOWER_X1[f] >= BX1) f++; return f; })();
-/** tornets bredd i bilden (och hela bildens: skywalken till Kronan går bakåt från dörren i sky lobbyn och syns inte) */
-export const TOWER_W = BX1 + (HAS_FACADE ? SHAFT_W + 52 : 60);
-export const W = TOWER_W, H = GROUND_Y + LOBBY * FLOOR_H + 60;
+export const W = BX1 + (HAS_FACADE ? SHAFT_W + 52 : 60), H = GROUND_Y + LOBBY * FLOOR_H + 60;
 export const INNER_X1 = SHAFT_X0 - 5;
 export const WAIT_X1 = SHAFT_X0 - 34;
 export const STAIR_X = BX0 + 6;
@@ -287,9 +277,6 @@ export const STAIR_X = BX0 + 6;
 // hall framför schakten med en korridor in mot rummen. Hallen är bred så att köer, terminaler och
 // stamgäster får plats (simuleringen påverkas inte – den räknar med hela våningen 60–619).
 export const LAND_X0 = 250, DOOR_X = LAND_X0 + 32;
-// Våningarna (view.js) visar också rummen till vänster om hallen: tornets yttervägg vid SHELL_X0, bilden börjar
-// en bit utanför (VIEW_X0), och rummen går fram till mellanväggen mot hallen (ROOMS_X1). Bara grafik.
-export const SHELL_X0 = BX0 - 8, VIEW_X0 = BX0 - 24, ROOMS_X1 = LAND_X0 - 6;
 // tunnelbanan: tåget stannar längs perrongens bakvägg mellan TRAIN_X0 och TRAIN_X1 (tunnelmynningar i båda ändar)
 // (fast läge – simuleringen använder det, så det får inte följa hallens bredd)
 export const TRAIN_X0 = 506, TRAIN_X1 = SHAFT_X0 - 8, TRAIN_LEN = TRAIN_X1 - TRAIN_X0;

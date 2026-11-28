@@ -2,14 +2,14 @@
 // flyttlassen, rök och brand, strömavbrottet, väder och blixt, ambulansen och brandkåren.
 import { cleanerAt, HOIST_OK, PARK_Y, TERRACE_Y } from './hoist.js';
 import { hour, S } from './state.js';
-import { BX1, DOCK, DOOR_X, EL, FL, FLOOR_H, FLOORS, floorY, GROUND_Y, H, HATCH_FLOORS, INNER_X1, LAND_X0, LOBBY, SHELL_X0, ROOF_Y, SHAFT_X0, shaftCX, surf, TOP, W } from './config.js';
+import { BX1, DOCK, DOOR_X, EL, FL, FLOOR_H, FLOORS, floorY, GROUND_Y, H, HATCH_FLOORS, INNER_X1, LAND_X0, LOBBY, ROOF_Y, SHAFT_X0, shaftCX, surf, TOP, W } from './config.js';
 import { windAt } from './weather.js';
 import { cargoSprite, PERSON_H, PERSON_W, personSprite } from './pixpeople.js';
 import { inWindow } from './render.js';
 import { clamp, fl } from './util.js';
 import { PAL } from './pixpal.js';
 import { plain, PX, text, textW } from './pixart.js';
-import { liftsShown, nightness, VIEW } from './view.js';
+import { nightness, VIEW } from './view.js';
 import { WARM_AT } from './service.js';
 import { vrand } from './rng.js';
 import { box, CY, g, HELI, INK, label, line, lo, pill, PUFF, R, RELIGHT_S, reserve, visibleX, wheelSprite, X, Y } from './pixcore.js';
@@ -101,13 +101,9 @@ function movePile(f, items) {
 // ---------- Taket, helikoptern, incidenter ----------
 export function drawRoofPx() {
   const n = nightness(hour());
-  // hissarnas maskinrum syns bara i Hissarna (i Våningarna bara panoramahissens hjul ovanför fasaden)
-  const lifts = liftsShown();
-  if (lifts) {
-    box(X(SHAFT_X0 - 8), Y(ROOF_Y - 50), Math.round((UX1 - SHAFT_X0 + 4) / PX), 24, PAL.machine);
-    R(X(SHAFT_X0 - 8) + 1, Y(ROOF_Y - 50) + 1, Math.round((UX1 - SHAFT_X0 + 4) / PX) - 2, 1, PAL.machineHi);
-    text(g, 'MASKINRUM', X(SHAFT_X0), Y(ROOF_Y - 50) + 2, INK);
-  }
+  box(X(SHAFT_X0 - 8), Y(ROOF_Y - 50), Math.round((UX1 - SHAFT_X0 + 4) / PX), 24, PAL.machine);
+  R(X(SHAFT_X0 - 8) + 1, Y(ROOF_Y - 50) + 1, Math.round((UX1 - SHAFT_X0 + 4) / PX) - 2, 1, PAL.machineHi);
+  text(g, 'MASKINRUM', X(SHAFT_X0), Y(ROOF_Y - 50) + 2, INK);
   /** @param {Elevator} e */
   const wheel = (e, cx, cy) => {
     g.drawImage(wheelSprite(e.color, Math.floor(((e.distance * 2.2) % (Math.PI / 3)) / (Math.PI / 3) * 6)), X(cx) - 8, Y(cy) - 8);
@@ -139,8 +135,7 @@ export function drawRoofPx() {
   };
   for (const e of S.elevators) {
     const cx = shaftCX(e.id);
-    if (EL[e.id].facade) { box(X(UX1 + 4), Y(ROOF_Y - 26), X(cx + 2) - X(UX1 + 4), 4, PAL.steel); wheel(e, cx, ROOF_Y - 20); continue; }
-    if (!lifts) continue;
+    if (EL[e.id].facade) { box(X(UX1 + 4), Y(ROOF_Y - 26), Math.round((cx - UX1 + 2) / PX), 4, PAL.steel); wheel(e, cx, ROOF_Y - 20); continue; }
     if (EL[e.id].maxF >= TOP) { wheel(e, cx, ROOF_Y - 20); continue; }
     if (stackedAbove(EL[e.id])) continue; // maskinen sitter i mellanbjälklaget under höga zonen
     const y = shaftTop(EL[e.id]);
@@ -148,10 +143,9 @@ export function drawRoofPx() {
     wheel(e, cx, y - 19);
   }
   // skylten på taket
-  // (i Våningarna står den över takträdgården: hisschakten under är ihopfällda)
-  const sx0 = lifts ? SHAFT_X0 - 16 : LAND_X0 + 40, sx1 = UX1 + 16; // skylten får skjuta ut lite över det smala tornet
+  const sx0 = SHAFT_X0 - 16, sx1 = UX1 + 16; // skylten får skjuta ut lite över det smala tornet
   // (skylten slutar ovanför maskinrummet: 16 + 36 låga pixlar = 88 < ROOF_Y - 50)
-  for (const px of [sx0 + 60, sx1 - 60]) R(X(px) - 1, Y(88), 3, Y(ROOF_Y - (lifts ? 50 : 4)) - Y(88), INK);
+  for (const px of [sx0 + 60, sx1 - 60]) R(X(px) - 1, Y(88), 3, Y(ROOF_Y - 50) - Y(88), INK);
   const bx = X(sx0), by = Y(16), bw = X(sx1) - bx, bh = 36;
   box(bx, by, bw, bh, PAL.sign); R(bx + 1, by + 1, bw - 2, 1, PAL.signHi); R(bx + 1, by + bh - 2, bw - 2, 1, PAL.signLo);
   const nb = Math.floor((bw - 12) / 10);
@@ -163,7 +157,7 @@ export function drawRoofPx() {
   // (textens överkant är accentraden och konturen – två rader ovanför bokstäverna)
   text(g, 'SKYSKRAPAN', bx + bw / 2, by + Math.round((bh - 5 * ts) / 2) - 2 * ts, '#ffffff', 'center', ts, INK);
   const ax = X(UX1 - 24);
-  R(ax, Y(16), 2, Y(ROOF_Y - (lifts ? 50 : 4)) - Y(16), INK); R(ax - 7, Y(60), 16, 2, INK); R(ax - 5, Y(80), 12, 2, INK);
+  R(ax, Y(16), 2, Y(ROOF_Y - 50) - Y(16), INK); R(ax - 7, Y(60), 16, 2, INK); R(ax - 5, Y(80), 12, 2, INK);
   // vimpel i masten: står rakt ut i stormen
   const w = windAt(), fl0 = Y(40), flen = 5 + Math.round(w * 16);
   for (let i = 0; i < flen; i++) {
@@ -252,7 +246,7 @@ export function drawSmokePx() {
   for (let i = 0; i < 14; i++) {
     const k = (S.anim * 0.35 + i / 14) % 1;
     const x = 120 + (i * 37) % 820 + Math.sin(S.anim + i) * 10;
-    if (x < SHELL_X0) continue;
+    if (x < LAND_X0 - 20) continue;
     const y = top + 30 - k * FLOOR_H * 1.8, r = Math.round((10 + k * 22) / PX);
     g.globalAlpha = (1 - k) * 0.55 * (1 - prog);
     g.drawImage(PUFF(r), X(x) - r, Y(y) - r);
@@ -263,18 +257,18 @@ export function drawOutagePx() {
   // strömmen är tillbaka: våningarna tänds en i taget nerifrån och upp
   if (S.power) {
     // förvarning: lamporna flimrar
-    if (S.warn && S.warn.type === 'power' && vrand(0, 1) < 0.3) R(X(SHELL_X0), Y(ROOF_Y - 4), lo.width, Y(BASE_Y) - Y(ROOF_Y - 4), `rgba(8,4,28,${vrand(0.15, 0.45).toFixed(2)})`);
+    if (S.warn && S.warn.type === 'power' && vrand(0, 1) < 0.3) R(X(LAND_X0 - 20), Y(ROOF_Y - 4), lo.width, Y(BASE_Y) - Y(ROOF_Y - 4), `rgba(8,4,28,${vrand(0.15, 0.45).toFixed(2)})`);
     const k = S.powerBack === null ? 1 : (S.t - S.powerBack) / RELIGHT_S;
     if (k >= 1) return;
     for (let f = Math.floor(k * FLOORS); f < FLOORS; f++) {
       const top = Y(floorY(f + 1) + 4), bot = Y(floorY(f) + 4);
       if (bot < 0 || top > lo.height) continue;
-      R(X(SHELL_X0), top, lo.width, bot - top, 'rgba(8,4,28,.55)');
+      R(X(LAND_X0 - 20), top, lo.width, bot - top, 'rgba(8,4,28,.55)');
     }
     return;
   }
   const O = S.outage;
-  R(X(SHELL_X0), Y(ROOF_Y - 4), lo.width, Y(BASE_Y) - Y(ROOF_Y - 4), `rgba(8,4,28,${O && O.gen ? 0.48 : 0.62})`);
+  R(X(LAND_X0 - 20), Y(ROOF_Y - 4), lo.width, Y(BASE_Y) - Y(ROOF_Y - 4), `rgba(8,4,28,${O && O.gen ? 0.48 : 0.62})`);
   const on = Math.sin(S.anim * 5) > 0;
   for (let f = 0; f < FLOORS; f++) {
     const top = Y(floorY(f + 1) + 4);
@@ -313,12 +307,12 @@ export function drawSnowPx(dt) {
   const c = S.weather.cold;
   if (c <= 0) { snow.length = 0; return; }
   const want = Math.round(40 + c * 120), w = windAt();
-  while (snow.length < want) snow.push({ x: vrand(VIEW.x0, W), y: vrand(VIEW.camY - 40, VIEW.camY + VIEW.viewH), v: vrand(18, 40), p: vrand(0, 6) });
+  while (snow.length < want) snow.push({ x: vrand(LAND_X0, W), y: vrand(VIEW.camY - 40, VIEW.camY + VIEW.viewH), v: vrand(18, 40), p: vrand(0, 6) });
   if (snow.length > want) snow.length = want;
   const outside = (x, y) => y < ROOF_Y - 6 || x > BX1 + 8 || (x > UX1 + 8 && y < SEAM_Y - 6) || y > GROUND_Y + 2 && x > BX1;
   for (const f of snow) {
     if (S.started && !S.paused) { f.y += f.v * dt * S.speed; f.x += (Math.sin(S.anim + f.p) * 8 + w * 90) * dt * S.speed; }
-    if (f.y > VIEW.camY + VIEW.viewH + 20 || f.x > W + 10) { f.y = VIEW.camY - vrand(0, 40); f.x = vrand(VIEW.x0 - 100, W); }
+    if (f.y > VIEW.camY + VIEW.viewH + 20 || f.x > W + 10) { f.y = VIEW.camY - vrand(0, 40); f.x = vrand(LAND_X0 - 100, W); }
     if (outside(f.x, f.y)) R(X(f.x), Y(f.y), 1, 1, 'rgba(255,255,255,.85)');
   }
 }
