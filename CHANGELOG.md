@@ -1,5 +1,14 @@
 # Ändringar
 
+## 2026-11-28 – tillbaka till läget den 27/11 kl 13
+- **Spelet är tillbakarullat till `2172273`** (”hunden i hisskön och efter branden”). Alla filer är som då, även README, CLAUDE.md och den här filen. Historiken finns kvar, så det som togs bort kan hämtas ur git:
+  - kalendern: Tornet följer datorns datum, årstid, veckodag och sol (`f10c4c4`)
+  - skywalken till granntornet Kronan, Kronans hisskrasch och höjdskräcken på bron (`add8848`, `5de98df`, `dd47cc9`)
+  - djupet: pendeltåget, skyddsrummet, pumparna och kulverten (`e8d9204`, `a45f566`; redan återställt i `00d3770`)
+  - de två vyerna Våningarna och Hissarna (`7089747`, `879c826`, `1ce30ff`, `f80b296`)
+  - CI vid varje push på alla grenar (`7d0ac55`): nu körs kontrollen åter bara vid push till `main` och i pull requests.
+- Hela `npm run check` och `npm run playtest` går igenom på den tillbakarullade versionen.
+
 ## 2026-11-27 – hunden fångas i hisskön, och springer vidare efter branden
 - **Den lösa hunden kunde inte fångas medan den stod i hisskön.** Fångsten och driftchefens spärr krävde att pudeln nosade i hallen (läget `office`), men tålamodet är 999, så en hund som väntade på en hiss som inte kom stod i timmar med hundfrisören och vaktmästaren bredvid sig (frö 3 med Murphys lag: kl 11.8–18). Nu räknas kön också (`dogStill` i dog.js, i fångsten och i `dogChiefTick`). En trött hund som står i kön ger upp och lägger sig i hallen. Testet *Hunden i hisskön* och en regel i vakten (`dogNearMax`: stillastående hund bredvid någon som jagar den) vaktar detta.
 - **Efter en brand gick hunden ut ur huset i stället för att springa vidare.** Den utrymdes som alla andra, men `endFire` lät roller vara kvar på väg ut, så hunden gick lugnt ner till entrén med ”BRANDLARM – utrymning!” långt efter att det var släckt. Nu springer den som förut när faran är över (testet *Hunden och branden*). Facitdygnet smart-108 har en lös hund och är omskrivet.
