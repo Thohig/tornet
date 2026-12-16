@@ -83,8 +83,14 @@ export function drawHallPeople() {
   // viktigast), korgarnas repliker, de andras tankebubblor och namnbrickorna
   const sel = list.find(q => q.p === S.sel && q.p.state === 'wait');
   if (sel) thought(sel.p, X(sel.lp.x) + 3, Y(surf(sel.p.floor) + sel.p.depth * 0.6) - 30, 1);
-  for (const { p, lp } of list) if ((!tiny || p === S.sel) && talking(p) && lp.a > 0.5) speech(p, X(lp.x), Y(surf(p.floor) + p.depth * 0.6) - 38 - (p.state === 'wait' ? 12 : 0));
+  // (den man följer först, småpratet om incidenten sist: det ritas bara där det finns plats)
+  const says = list.filter(({ p, lp }) => (!tiny || p === S.sel) && talking(p) && lp.a > 0.5);
+  says.sort((a, b) => +(b.p === S.sel) - +(a.p === S.sel));
+  const say = ({ p, lp }) => speech(p, X(lp.x), Y(surf(p.floor) + p.depth * 0.6) - 38 - (p.state === 'wait' ? 12 : 0));
+  const chat = q => !!q.p.say?.chat && q.p !== S.sel;
+  says.filter(q => !chat(q)).forEach(say);
   drawCarTalkPx();
+  says.filter(chat).forEach(say);
   // tankebubblorna: de som väntar på samma hiss till samma våning delar en bubbla ("→6 L1 ×3"),
   // utom den som spåras och när namnbrickorna är på
   const groups = new Map();
@@ -129,18 +135,30 @@ export function bark(cx, y) {
 /** @param {Person} p */
 export const talking = p => !!(p.say && S.t < p.say.until);
 /** pratbubbla med namn och replik, med en liten pil ner mot personen @param {Person} p */
-export function speech(p, cx, y) { bubble(`${p.name}: "${p.say.text}"`, cx, y); }
+export function speech(p, cx, y) {
+  // (småpratet om den senaste incidenten ritas bara där det finns plats – utom för den man följer)
+  bubble(`${p.name}: "${p.say.text}"`, cx, y, '#ffffff', !!p.say.chat && S.sel !== p);
+}
 /** en replik som måste synas letar plats allt högre upp (med ett streck ner till personen) innan den ger upp */
 const UP = [0, -11, -22, -33, -44, -55, -66, -77, -88];
 export function bubble(str, cx, y0, fill = '#ffffff', optional = false) {
   const s = plain(str);
   // (bubblan hålls inom det som syns, även på mobilen – pilen pekar ändå på personen)
-  const w = Math.min(textW(s) + 6, 260), x = keepIn(cx, w);
+  const w = Math.min(textW(s) + 6, 260);
+  let x = keepIn(cx, w);
   // repliker är viktiga: de flyttas uppåt om platsen är tagen, men ritas alltid – utom de som också syns
   // någon annanstans (optional: driftchefen och samtalet till hissjouren, som står i Driftradion)
-  const py = place(x, y0, w, 9, optional ? [0, -11, -22] : UP);
+  let py = place(x, y0, w, 9, optional ? [0, -11, -22] : UP);
   if (py === null && (bubble2(s, cx, y0, fill) || optional)) return; // (för bred: på två rader får den oftast plats)
-  if (py === null) reserve(x, y0, w, 9); // (ritas ändå – det som kommer efter lägger sig inte över den)
+  // fullt rakt ovanför: bubblan glider i sidled så långt att den fortfarande täcker den som pratar (strecket ner)
+  const side = w / 2 - 4;
+  for (const dx of [-side, side]) {
+    if (py !== null) break;
+    x = keepIn(cx + dx, w);
+    if (x > cx - 2 || x + w < cx + 3) continue;
+    py = place(x, y0, w, 9, UP);
+  }
+  if (py === null) { x = keepIn(cx, w); reserve(x, y0, w, 9); } // (ritas ändå – det som kommer efter lägger sig inte över den)
   const y = py ?? y0;
   if (y < y0) R(cx, y + 9, 1, y0 - y, INK);
   pill(x, y, w, 9, fill);

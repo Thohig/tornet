@@ -12,7 +12,7 @@ import { plain, PX, text, textW } from './pixart.js';
 import { nightness, VIEW } from './view.js';
 import { WARM_AT } from './service.js';
 import { vrand } from './rng.js';
-import { box, CY, g, HELI, INK, label, line, lo, pill, PUFF, R, RELIGHT_S, reserve, visibleX, wheelSprite, X, Y } from './pixcore.js';
+import { box, CY, free, g, HELI, INK, label, line, lo, pill, PUFF, R, RELIGHT_S, reserve, visibleX, wheelSprite, X, Y } from './pixcore.js';
 import { BASE_Y, SEAM_Y, shaftTop, stackedAbove, UX1 } from './pixbuilding.js';
 import { stairSign, winFig } from './pixhall.js';
 import { blinkOf, drawTrappedPx } from './pixcars.js';
@@ -206,7 +206,8 @@ export function drawCleanerPx() {
   R(gx, gy - 12, gw, 1, INK); R(gx, gy - 12, 1, 12, INK); R(gx + gw - 1, gy - 12, 1, 12, INK);
   R(gx + gw - 7, gy - 5, 4, 4, INK); R(gx + gw - 6, gy - 4, 2, 3, '#3f7cff');
   box(gx - 1, gy - 6, gw + 2, 7, PAL.steel);
-  text(g, 'PUTS', gx + gw / 2, gy - 5, INK, 'center');
+  // (skylten släcks hellre än den täcker en replik som redan står där)
+  if (free(gx + 1, gy - 6, gw - 2, 7)) text(g, 'PUTS', gx + gw / 2, gy - 5, INK, 'center');
   // droppar från skrapan
   if (G0.scrub) for (let i = 0; i < 3; i++) {
     const k = (S.anim * 0.9 + i / 3) % 1;

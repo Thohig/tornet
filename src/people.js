@@ -43,7 +43,7 @@ const DOGWHY = stream('hundärende');
  *   job?: number|null, workT?: number, extra?: boolean, route?: number[], ri?: number,
  *   medic?: boolean, mover?: boolean, loader?: boolean, item?: number|null, rescue?: boolean, ropeF?: number,
  *   guide?: boolean, tour?: boolean, guest?: boolean, touring?: boolean, keys?: number|null, robber?: boolean, caught?: boolean, hostage?: boolean, hero?: boolean,
- *   say?: { text: string, until: number }, sayLater?: string|null, gripes?: number, talkedInc?: number,
+ *   say?: { text: string, until: number, chat?: boolean }, sayLater?: string|null, gripes?: number, talkedInc?: number,
  *   party?: boolean, partyBag?: Cargo|null, cake?: boolean,
  * }} Person
  */

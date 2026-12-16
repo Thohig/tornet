@@ -77,6 +77,7 @@ function carGeom(e) {
  *  ÖVRE/NEDRE DÄCK och skyltarna ovanför och mitt på korgen (samma val som när de ritas, carSigns). Repliker och
  *  tankebubblor – även från folk i korgarna – flyttar sig då i stället för att hamna över (eller under) skylten. */
 export function reserveCarSigns() {
+  topSign.clear();
   for (const e of S.elevators) {
     const G = carGeom(e);
     if (!G) continue;
@@ -84,8 +85,11 @@ export function reserveCarSigns() {
     for (let k = 0; k < G.top; k++) reserve(G.x + 2, G.ybOf(k) - G.chh + 1, textW(plain(k ? 'ÖVRE DÄCK' : 'NEDRE DÄCK')) + 2, 7);
     slot.book = true;
     try { carSigns(e, G); } finally { slot.book = false; }
+    if (slot.topUsed) topSign.add(e.id);
   }
 }
+/** hissarna vars skylt ovanför korgen används i bildrutan (sovläget ritar då inga Z där) */
+const topSign = new Set();
 /** motvikt och bärlinor: ritas före våningsdisplayerna (som sitter framför schakten) och korgarna @param {Elevator} e */
 export function drawRopesPx(e) {
   const G = carGeom(e);
@@ -234,7 +238,10 @@ export function drawCarPx(e) {
   if (e.mode === 'broken' && !(e.fault && e.fault.cable)) faultPx(e, x, cw, chh, yt, yb);
   if (e.sleep) for (let i = 0; i < 3; i++) {
     const k = (S.anim * 0.5 + i / 3) % 1;
-    g.globalAlpha = 1 - k; text(g, 'Z', x + cw / 2 + 3 + Math.round(k * 7), yt - 3 - Math.round(k * 13), '#bfeaff', 'left', i === 2 ? 2 : 1, INK); g.globalAlpha = 1;
+    const zx = x + cw / 2 + 3 + Math.round(k * 7), zy = yt - 3 - Math.round(k * 13);
+    const zs = i === 2 ? 2 : 1;
+    if (topSign.has(e.id) && zy + 5 * zs > yt - 12) continue; // (korgens skylt ovanför, t.ex. → SERVICE, går före)
+    g.globalAlpha = 1 - k; text(g, 'Z', zx, zy, '#bfeaff', 'left', zs, INK); g.globalAlpha = 1;
   }
   // förvarning: det gnisslar och hackar i korgen
   if (S.warn && S.warn.type === 'fault' && S.warn.car === e.id && e.mode === 'normal' && Math.sin(S.anim * 13) > 0.6) {

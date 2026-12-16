@@ -11,6 +11,7 @@ En genomgång av hela kodbasen hittade 24 fel som gick att återskapa. Alla är 
 - **Chefens Rusning sparades som spelarens val**, så nästa start fastnade i Rusning (`rememberPrefs` i start.js).
 - **Determinism:** stamgästerna (en ström per stamgäst) och hundägarnas ärende (`hundärende`) dras inte längre ur strömmar som beror på styrlogiken. View.js använder `vrand`.
 - **Småfel:** negativt antal trappresor när en brand eller ett avbrott pågick över dygnsskiftet. Strömmen tillbaka nollställde de instängdas tid. Förvarningens hissfel kunde drabba en annan hiss. Den som gick mot en avspärrad rulltrappa klev in ändå. EXPRESS-texten i expresschakten låg i en kommentar och ritades inte. Perrongen visades som ”?”. Mobilens förvarningsrad visade bara ”Förvarning:”. Vattenläckans ”kortslutning!” loggades fast inget hände.
+- **Text över text (provspelningen):** småpratet om den senaste incidenten ritas bara där det finns plats (`p.say.chat`), och den man följer får sin bubbla först. En replik som inte får plats rakt ovanför glider i sidled. Gondolens PUTS-skylt släcks hellre än den täcker en replik, och sovande hissars Z ritas inte under korgens skylt (→ SERVICE).
 - **Verktygen:** CI kör samma steg som `npm run check`. Provspelningen tar en ledig port och märker om servern inte startar. `serve.py` svarar 400 på trasiga förfrågningar. `new-incident` vägrar ett strömnamn som redan används.
 
 ## 2026-11-28 – tillbaka till läget den 27/11 kl 13

@@ -33,9 +33,9 @@ export function say(p, key, vars = {}, later = false) {
 }
 /** säg en sparad replik (anropas när personen ställer sig i kön) @param {Person} p */
 export function flushSay(p) { if (p.sayLater) { speak(p, p.sayLater); p.sayLater = null; } }
-/** @param {Person} p */
-export function speak(p, text) {
-  p.say = { text, until: S.t + 8 };
+/** chat = småprat som inte behöver synas: grafiken ritar det bara där det finns plats @param {Person} p */
+export function speak(p, text, chat = false) {
+  p.say = { text, until: S.t + 8, chat };
   pev(p, sv`Säger: "${text}"`);
   log(`💬 ${p.name}: "${text}"`, 'person', null, p.id);
 }
@@ -160,7 +160,7 @@ export function incidentTalk(p, e) {
   p.talkedInc = L.id;
   if (rng() > (p.cast ? 0.6 : 0.15)) return;
   const c = castDef(p.cast), own = c && c.lines[`after_${L.type}`];
-  speak(p, pick(own || TALK[L.type] || TALK.fault));
+  speak(p, pick(own || TALK[L.type] || TALK.fault), true);
 }
 const TRAPPED = ['Hallå?! Hör någon oss?', 'Vi sitter fast!', 'Andas lugnt, det ordnar sig.', 'Har någon täckning?', 'Knacka i väggen!'];
 /** en av de instängda säger något (stamgästerna med egna repliker) @param {Elevator} e */

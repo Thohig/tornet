@@ -102,6 +102,8 @@ export function label(str, cx, y, fill = '#ffffff', color = INK, align = 'center
 let taken = [];
 const hits = (x, y, w, h) => taken.some(r => x < r.x + r.w && r.x < x + w && y < r.y + r.h && r.y < y + h);
 export function reserve(x, y, w, h) { taken.push({ x, y, w, h }); }
+/** är rutan ledig? (bokar inget: för text som hellre släcks än täcker något) */
+export const free = (x, y, w, h) => !hits(x, y, w, h);
 /** En ny bildruta: ritytan får fönstrets storlek, kameran läses av och platsbokningen töms.
  *  Ger skalan (skärmpixlar per världsenhet) och ritytans storlek i låga pixlar. */
 export function beginFrame() {
