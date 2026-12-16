@@ -45,7 +45,7 @@ export function visitsReset() {
 }
 /** Mjukt dygnsskifte: en flytt eller ambulans som pågår får fortsätta, annars planeras dagens som vanligt */
 export function visitsRoll() {
-  const M = S.move && S.move.state === 'on' ? S.move : null, med = S.medic;
+  const M = S.move && S.move.state === 'on' ? S.move : null, med = S.medic && S.medic.state !== 'done' ? S.medic : null;
   visitsReset();
   if (M) S.move = M;
   S.medic = med;
@@ -493,6 +493,8 @@ export function medicNext(p) {
     A.taken = true; A.state = 'transport';
     releaseSpot(pat);
     pat.dead = true; pat.collapsed = false;
+    // kom patienten med bil hämtas den av en anhörig (kör ut) – annars står den kvar i garaget för alltid
+    if (pat.auto) { pat.auto.state = 'out'; pat.auto = null; }
     pev(pat, sv`Läggs på båren och bärs ut till ambulansen av ${p.name}`);
     p.cargo = { kind: 'bårP', name: sv`bår med ${pat.name}`, kg: 30 + pat.kg };
     log(sv`🚑 ${pat.name} bärs ut på bår från ${fl(A.floor)}`, 'alert', null, p.id);

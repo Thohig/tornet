@@ -38,12 +38,14 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
     def _path(self):
-        # avkodad (%2e%2e = ..), som translate_path läser den
-        return urllib.parse.unquote(self.path.split("?", 1)[0].split("#", 1)[0])
+        # avkodad (%2e%2e = ..), som translate_path läser den; self.path saknas när en felaktig
+        # förfrågan avvisas i parse_request (send_error loggar innan den har satts)
+        path = getattr(self, "path", "")
+        return urllib.parse.unquote(path.split("?", 1)[0].split("#", 1)[0])
 
     def _allowed(self):
         p = self._path()
-        if ".." in p or "/." in p:
+        if ".." in p or "/." in p or "\x00" in p:  # nollbyte: open() kastar ValueError, inget svar
             return False
         return any(p == a if not a.endswith("/") or a == "/" else p.startswith(a) for a in ALLOWED)
 

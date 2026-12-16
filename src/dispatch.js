@@ -99,6 +99,8 @@ export const allowedPos = (e, g) => (e.ffCar ? ffAllowed(g) : allowed(g)) && (!e
 /** Får hissen släppa av p vid målet? (dubbeldäck: i zonläge kan E vara tillåten men inte mellanplanet ovanför,
  *  och då stannar korgen inte där – målet måste läggas om) @param {Person} p @param {Elevator} e */
 export const allowedDest = (e, p) => allowedPos(e, posOf(e, p.dest));
+/** Får hissen hämta p och släppa av vid målet? (brandzonen: båda däckens lägen; utan brand alltid) @param {Elevator} e @param {Person} p */
+const fireOk = (e, p) => !S.fire || (allowedPos(e, posOf(e, p.floor)) && allowedDest(e, p));
 /** hissen tar inga nya resenärer: ur drift (spelaren), stängd för vinden eller överhettad motor @param {Elevator} e */
 export const benched = e => !!(e.off || e.windLock || e.hot || sysOut(e));
 // ---------- Tillgänglighet ----------
@@ -251,7 +253,7 @@ export function requestRide(p) {
     S.learnToday[learnBin(hour())][p.floor]++;
   }
   if (buttonsMode() && !keyed(p)) { pressHallButton(p); return; }
-  if (crashed()) return; // (styrsystemet ligger nere: man väntar på den första hissen som öppnar åt rätt håll, crash.js)
+  if (crashed() && !prio(p)) return; // (styrsystemet ligger nere: man väntar på den första hissen som öppnar åt rätt håll, crash.js)
   // ibland slår man in fel våning på terminalen och får börja om
   if (!keyed(p) && rng() < mistakeRate(0.04)) {
     p.retypeAt = S.t + rand(2, 4);
@@ -263,7 +265,7 @@ export function requestRide(p) {
   const open = S.elevators.find(e => operational(e) && canTake(e, p) && (prio(p) || !e.vipLock) && e.id !== p.avoid
     && e.state === 'doors' && e.floor === posOf(e, p.floor) && e.doorPhase !== 'closing'
     && (e.dir === p.dir || e.dir === 0) && !isFull(e));
-  if (open && allowedFor(p, p.dest) && allowedDest(open, p)) {
+  if (open && allowedFor(p, p.dest) && fireOk(open, p)) {
     p.assigned = open.id;
     pev(p, sv`Hiss ${open.name} står redan öppen här och ska åt rätt håll – får den direkt`);
     log(sv`${pn(p)} ${fl(p.floor)}→${fl(p.dest)} · ${open.name} står redan här`, 'assign', open.color, p.id);
@@ -365,14 +367,15 @@ export function costLine(p, chosenId) {
 }
 /** @param {Person} p */
 export function dispatchPerson(p) {
-  if (crashed()) return; // Hiss-O-Matic har kraschat: ingen fördelar hissarna (crash.js)
+  // Hiss-O-Matic har kraschat: ingen fördelar hissarna (crash.js) – utom förturen, vars VIP-låsta hiss inte pendlar
+  if (crashed() && !prio(p)) return;
   if (!allowedFor(p, p.floor) || !allowedFor(p, p.dest)) {
     toStairs(p, S.fire && S.fire.mode === 'recall' ? 'Brandåterkallning – alla hissar avstängda, tar trapporna' : 'Hissarna kör inte hit pga branden – tar trapporna');
     return;
   }
   // (brandzon: en dubbeldäckare får inte ta någon till en våning där dess andra däck skulle stå i zonen)
   let cands = S.elevators.filter(e => operational(e) && !isFull(e) && canTake(e, p) && (prio(p) || !e.vipLock)
-    && (!S.fire || (allowedPos(e, posOf(e, p.floor)) && allowedDest(e, p))));
+    && fireOk(e, p));
   if (prio(p)) {
     // VIP: samma hiss som resten av gruppen, annars en tom hiss
     const mine = cands.filter(e => e.vipLock), empty = cands.filter(e => !e.passengers.length && !pickTotal(e));
@@ -413,7 +416,7 @@ export function reoptimize() {
     if (cc < 6) continue;
     let best = null, bc = Infinity;
     for (const e of S.elevators) {
-      if (e === cur || isFull(e) || !operational(e) || !canTake(e, p) || (e.vipLock && !prio(p))) continue;
+      if (e === cur || isFull(e) || !operational(e) || !canTake(e, p) || (e.vipLock && !prio(p)) || !fireOk(e, p)) continue;
       const x = personCost(e, p);
       if (x < bc) { bc = x; best = e; }
     }

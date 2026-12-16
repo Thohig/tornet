@@ -5,7 +5,7 @@ import { clouds, nightness, skyAt, skyline, stars } from './view.js';
 import { hour, S } from './state.js';
 import { blend, dark, ellipseSprite, led, light, PX, rgbOf, text, textW } from './pixart.js';
 import {
-  BX0, BX1, CAR_H, carPos, DOCK, DOOR_X, EL, FLOORS, floorY, GARAGE_FLOORS, GROUND_Y, H, LAND_X0, LOBBY, ROOF_Y, SEAM_F,
+  BX0, BX1, CAR_H, carPos, DOCK, DOOR_X, EL, FLOOR_H, FLOORS, floorY, GARAGE_FLOORS, GROUND_Y, H, LAND_X0, LOBBY, ROOF_Y, SEAM_F,
   SHAFT_W, SHAFT_X0, shaftCX, shaftX, STATION, surf, TOP, TOWER_X1, W,
 } from './config.js';
 import { clamp, fl } from './util.js';
@@ -370,7 +370,8 @@ function drawShellStatic(nn) {
     R(x + 1, t, 2, b - t, PAL.rail); R(x + w - 3, t, 2, b - t, PAL.rail);
     for (let y = t + ((-CY % 8) + 8) % 8; y < b; y += 8) { R(x + 1, y, 2, 1, PAL.railDot); R(x + w - 3, y, 2, 1, PAL.railDot); }
     if (e.express) for (let f = e.minF + 1; f < e.maxF; f++) {
-      if (EL[e.id].serves.includes(f)) continue; // där dörrarna finns står ingen text g.globalAlpha = 0.45; text(g, 'EXPRESS', x + w / 2, Y(floorY(f) - FLOOR_H / 2) - 3, PAL.express, 'center'); g.globalAlpha = 1;
+      if (EL[e.id].serves.includes(f)) continue; // där dörrarna finns står ingen text
+      g.globalAlpha = 0.45; text(g, 'EXPRESS', x + w / 2, Y(floorY(f) - FLOOR_H / 2) - 3, PAL.express, 'center'); g.globalAlpha = 1;
     }
   }
   // staplade zoner: ett mellanbjälklag med maskin där låga zonens schakt slutar och höga zonens börjar

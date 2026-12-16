@@ -33,6 +33,7 @@ export function stateInfo(p) {
     case 'assembly': return ['UTE – ÅTERSAMLING', '#ff8c42'];
     case 'incar': return ['KÖR BIL', '#94a3b8'];
     case 'rope': return [S.pano && S.pano.setup === 'ladder' ? 'KLÄTTRAR NER' : 'FIRAS NER', '#ff8c42'];
+    case 'platform': return ['PÅ PERRONGEN', '#7fd8f0'];
   }
   return ['?', '#ffffff'];
 }
@@ -62,6 +63,7 @@ export function noteDetail(p) {
     case 'assembly': return 'Väntar på återsamlingsplatsen utanför entrén';
     case 'incar': return sv`Kör in i garaget på ${fl(p.floor)}`;
     case 'rope': return S.pano && S.pano.setup === 'ladder' ? 'På stegbilens stege, på väg ner till gatan' : 'Hänger i selen längs fasaden';
+    case 'platform': return 'Väntar på tåget på perrongen';
   }
   return '';
 }

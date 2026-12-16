@@ -17,9 +17,9 @@ import { fl } from '../src/util.js';
 import { setSeed, stream, streamNames } from '../src/rng.js';
 import { assignCalls, antiNuisance } from '../src/buttons.js';
 import { act, triggers } from '../src/actions.js';
-import { powerKw, triggerFault, breakDown, tech, techs, techOf, snapCable, EXTRA_QUEUE, CALL_T, trapBreak, FAULT_KIND, jobFloor } from '../src/service.js';
+import { powerKw, triggerFault, breakDown, tech, techs, techOf, snapCable, EXTRA_QUEUE, CALL_T, trapBreak, FAULT_KIND, jobFloor, triggerHeat } from '../src/service.js';
 import { warnS, FF_ATTACK_S, endOutage } from '../src/incidents.js';
-import { forceMove, BLANKET_T } from '../src/visits.js';
+import { forceMove, BLANKET_T, startMedical, visitsRoll } from '../src/visits.js';
 import { trafficMode, learnBin, peakHold, PEAK_HOLD } from '../src/dispatch.js';
 import { windAt, startStorm } from '../src/weather.js';
 import { canBrakeTo } from '../src/elevators.js';
@@ -32,7 +32,7 @@ import { CHIEFS, chiefPerson, setChief } from '../src/chief.js';
 import { CREW_BY, atPost, crewPerson, postFloor } from '../src/crew.js';
 import { CREW, NAMES, CAST } from '../src/config.js';
 import { PANO, ladderReach, PANO_CREW_S, PANO_DEFAULT_S } from '../src/pano.js';
-import { STOPS as VSTOPS } from '../src/visning.js';
+import { STOPS as VSTOPS, closedStop } from '../src/visning.js';
 import { getLang, setLang, tr } from '../src/lang.js';
 import { MADE, sv } from '../src/sv.js';
 import EN_TEXTS from '../src/lang-en.js';
@@ -2908,18 +2908,23 @@ test('Rundvisningen direkt (ingen incident – den beställs): börjar med den s
     assert(host && host.crewId === who, `kl ${at}: guiden är ${host && host.name} (ska vara ${who})`);
     // (ingen receptionist i huset: driftchefen tar den och säger varför)
     if (who === 'gunbritt') assert(S.chief.log.some(d => d.key === 'visning'), 'driftchefen sade inte varför hen tog rundvisningen');
-    const opened = new Set();
+    const opened = new Set(), closed = new Set();
     let locked = 0;
     const w = runVisning(1500, v => {
       const u = v.unlock;
       if (u && u.ph === 'open') { opened.add(fl(u.f)); if (u.by !== v.host && !S.people.some(p => p.id === u.by && p.floor === u.f)) locked++; }
+      // (stopp som är stängda när gruppen går dit – på morgonen hinner takterrassen ibland öppna kl 9 innan de är där)
+      const f = VSTOPS[v.si].f();
+      if (v.ph === 'go' && !v.detour && closedStop(f)) closed.add(fl(f));
     });
     assert(!S.visning, `kl ${at}: rundvisningen tog inte slut`);
     assert(w.stops.includes('tak'), `kl ${at}: takterrassen blev aldrig av (${w.stops.join(', ')})`);
-    assert(opened.size > 0, `kl ${at}: inget stängt stopp låstes upp`);
+    assert(at < 9 || opened.size > 0, `kl ${at}: inget stängt stopp låstes upp`);
+    const shut = [...closed].filter(f => !opened.has(f));
+    assert(!shut.length, `kl ${at}: ${shut.join(', ')} var stängt men låstes aldrig upp`);
     assert(!locked, `kl ${at}: ett stopp stod upplåst utan nyckelbäraren i ${(locked * DT).toFixed(1)} s`);
     assert(!S.people.some(p => p.touring || (p.keys !== undefined && p.keys !== null)), `kl ${at}: någon har kvar sitt uppdrag`);
-    out.push(`kl ${at}: ${host.name}, upplåst ${[...opened].join('+')}`);
+    out.push(`kl ${at}: ${host.name}, upplåst ${[...opened].join('+') || 'inget (allt var öppet)'}`);
   }
   return out.join(' · ');
 });
@@ -3325,4 +3330,274 @@ test('Husmusiken: alla stycken går att lägga ut och dygnet har musik i varje d
   for (let h = 6; h < 30; h += 0.25) { const p = partOf(h, trafficMode(h)); assert(PIECES[p], `kl ${h}: ${p}`); parts.add(p); }
   for (const p of ['rag', 'waltz', 'jazz', 'lounge', 'box']) assert(parts.has(p), `${p} spelas aldrig`);
   return out.join(' · ');
+});
+
+// ---------- Rättade fel ----------
+// (ett test per fel som har rättats: varje test fallerar med felet kvar)
+test('Nattpersonalen: natteknikerns kaffe i entrén och väktarens runda är ingen hemgång – de går hem när passet är slut', () => {
+  const out = [];
+  for (const seed of some([7, 3], 1)) {
+    sim(seed);
+    /** @type {Map<number, Person>} */
+    const night = new Map();
+    let wrong = '';
+    while (hour() < 26.9) {
+      step(DT);
+      for (const p of S.people) if (p.role === 'nattekniker' || p.role === 'väktare') {
+        night.set(p.id, p);
+        if (p.leaving && p.why !== 'Passet är slut – går hem' && !wrong) wrong = `${p.role} ${p.name} kl ${clockStr()}: ${p.why}`;
+      }
+    }
+    const gone = [...night.values()].filter(p => !S.people.includes(p)).map(p => `${p.role} ${p.name} (${p.why})`);
+    assert([...night.values()].some(p => p.role === 'nattekniker'), `frö ${seed}: ingen nattekniker`);
+    assert(!wrong, `frö ${seed}: på väg ut ur huset mitt i passet – ${wrong}`);
+    assert(!gone.length, `frö ${seed}: gick hem före kl 03: ${gone.join(', ')}`);
+    out.push(`frö ${seed}: ${night.size} i nattpersonalen kvar kl 03`);
+  }
+  return out.join(' · ');
+});
+test('Slumpströmmar: stamgästerna och hundägarnas ärende är desamma med alla styrlogiker (även med incidenter)', () => {
+  const SPA = floorWith('spa');
+  /** @param {number} seed @param {string} strategy @param {string} inc @param {number} until */
+  const who = (seed, strategy, inc, until) => {
+    sim(seed, { strategy, incLevel: inc });
+    const seen = new Set(), cast = [], dog = [];
+    while (hour() < until) {
+      step(DT);
+      for (const p of S.people) if (!seen.has(p.id)) {
+        seen.add(p.id);
+        if (p.cast && p.kind === 'emp') cast.push(`${S.t.toFixed(2)}:${p.cast}:${p.kg}:${p.patience}:${p.fit}:${p.space}:${p.polite}`);
+        if (p.kind === 'vis' && p.goal === SPA) dog.push(`${S.t.toFixed(2)}:${p.cargo ? p.cargo.kind : '-'}:${p.why}`);
+      }
+    }
+    return { cast: cast.join(' '), dog: dog.join(' '), nc: cast.length, nd: dog.length };
+  };
+  const out = [];
+  for (const seed of some([2, 3], 1)) {
+    const a = who(seed, 'smart', 'kaos', 9), b = who(seed, 'nearest', 'kaos', 9);
+    assert(a.nc > 0, `frö ${seed}: inga stamgäster före kl 9`);
+    assert(a.cast === b.cast, `frö ${seed}: stamgästerna skiljer sig mellan smart och närmast:\n${a.cast}\n${b.cast}`);
+    out.push(`frö ${seed}: ${a.nc} stamgäster`);
+  }
+  for (const seed of some([1, 2, 3], 1)) {
+    const a = who(seed, 'smart', 'av', 18), b = who(seed, 'nearest', 'av', 18);
+    assert(a.nd > 0, `frö ${seed}: inga hundägare`);
+    assert(a.dog === b.dog, `frö ${seed}: hundägarnas ärenden skiljer sig mellan smart och närmast:\n${a.dog}\n${b.dog}`);
+    out.push(`frö ${seed}: ${a.nd} hundägare`);
+  }
+  return out.join(' · ');
+});
+test('Rulltrappan spärras av: den som är på väg dit vänder och väljer om – ingen kliver in i den avspärrade', () => {
+  let walking = 0;
+  for (const seed of some([1, 2, 3, 4], 2)) {
+    sim(seed, { incLevel: 'av' });
+    runUntil(8.2);
+    let g = 0;
+    while (!S.people.some(p => p.escalator && p.state === 'stairs') && ++g < 3000) step(DT);
+    assert(act('trigger', 'rulltrappa') === true && act('rulltrappa', 'close'), `frö ${seed}: gick inte att spärra av rulltrappan`);
+    const inside = new Set(S.people.filter(p => p.escalator && p.state === 'instairs').map(p => p.id));
+    walking += S.people.filter(p => p.escalator && p.state === 'stairs').length;
+    const t0 = S.t;
+    let entered = 0;
+    while (S.rulltrappa && S.t - t0 < 60) {
+      step(DT);
+      if (S.rulltrappa && S.rulltrappa.mode === 'close') for (const p of S.people) if (p.escalator && p.state === 'instairs' && !inside.has(p.id)) entered++;
+    }
+    assert(!entered, `frö ${seed}: någon klev in i den avspärrade rulltrappan (${entered} steg)`);
+  }
+  assert(walking > 0, 'ingen var på väg till rulltrappan när den spärrades av');
+  return `${walking} på väg till rulltrappan vände`;
+});
+test('Mjukt dygnsskifte mitt i en brand: trappresorna räknas över skiftet (aldrig negativt)', () => {
+  sim(3, { roll: 'mjuk', chief: true, incLevel: 'av' });
+  runTo(1, 29.5);
+  const s0 = S.stats.stairs;
+  act('trigger', 'fire', 9);
+  assert(S.fire, 'branden gick inte att framkalla');
+  runTo(2, 6);
+  const y = S.yesterday.stats.stairs;
+  let g = 0;
+  while (S.fire && ++g < 600 / DT) step(DT);
+  assert(!S.fire, 'branden släcktes aldrig');
+  const ev = S.stats.events.find(e => e.type === 'fire');
+  const text = ev ? JSON.stringify(ev) : [...S.notices].map(n => n.text).find(t => /Branden på våning/.test(t)) || '';
+  const want = y - s0 + S.stats.stairs;
+  assert(!/-\d+ tog trapporna/.test(text), `negativt antal trappresor: ${text}`);
+  assert(want > 0 && text.includes(`${want} tog trapporna`), `väntade ${want} trappresor (gårdagens rest + dagens): ${text}`);
+  return `${want} tog trapporna över dygnsskiftet`;
+});
+test('Instängda i brandzonen: teknikern lämnar inte sitt jobb för en hiss som ingen får gå till', () => {
+  sim(3, { tempo: 'kort' });
+  runUntil(9);
+  const A = S.elevators[0];
+  let g = 0;
+  while (!(A.state === 'doors' && A.door >= 1) && ++g < 3000) step(DT);
+  breakDown(A, 'bromsen kärvar');
+  const t = () => S.people.find(p => p.role === 'hisstekniker' && p.job === A.id && p.state === 'office' && p.floor === jobFloor(A));
+  g = 0;
+  while (!t() && ++g < 20000) step(DT);
+  const T = t();
+  assert(T, 'teknikern kom aldrig fram till jobbet');
+  /** @type {Elevator|undefined} */
+  let B;
+  g = 0;
+  while (!B && ++g < 20000) {
+    step(DT);
+    B = S.elevators.find(e => e !== A && e.mode === 'normal' && e.state === 'moving' && e.passengers.length && e.pos > 9.3 && e.pos % 1 > 0.4 && e.pos % 1 < 0.7);
+  }
+  assert(B, 'ingen hiss med folk högt upp');
+  trapBreak(B);
+  startFire(jobFloor(B) + 1);
+  assert(inFireZone(jobFloor(B)), 'den instängda hissen står inte i brandzonen');
+  const w0 = T.workT;
+  for (let i = 0; i < 40; i++) {
+    step(DT);
+    assert(T.job === A.id, `teknikern lämnade ${A.name} för ${B.name} i brandzonen (job ${T.job})`);
+  }
+  assert(T.workT > w0, 'teknikern arbetar inte på sitt jobb');
+  return `${T.name} lagar ${A.name} medan ${B.name} står i brandzonen`;
+});
+test('Strömmen tillbaka: de som sitter fast i en korg som tvärstannat sitter kvar (tiden och humöret följer med)', () => {
+  sim(3, { tempo: 'kort' });
+  runUntil(8.5);
+  /** @type {Elevator|undefined} */
+  let B;
+  let g = 0;
+  while (!B && ++g < 20000) { step(DT); B = S.elevators.find(e => e.mode === 'normal' && e.state === 'moving' && e.passengers.length && e.pos % 1 > 0.4 && e.pos % 1 < 0.7 && e.pos > 1); }
+  assert(B, 'ingen hiss i rörelse med folk');
+  trapBreak(B);
+  const p = B.passengers[0];
+  for (let i = 0; i < 30 / DT; i++) step(DT);
+  const t0 = p.trapT || 0;
+  assert(t0 > 25 && p.mood === 2, `sitter inte fast som väntat (${t0.toFixed(1)} s, humör ${p.mood})`);
+  startOutage(); step(DT); endOutage(); step(DT);
+  assert(B.mode === 'broken' && B.passengers.includes(p), 'korgen blev hel av strömmen');
+  assert((p.trapT || 0) >= t0 && p.mood === 2, `strömmen nollställde de instängdas tid (${(p.trapT || 0).toFixed(1)} s, humör ${p.mood})`);
+  return `${p.name} har suttit fast ${p.trapT.toFixed(0)} s`;
+});
+test('Utpekat hissfel eller het motor: en hiss som inte längre kan drabbas byts inte mot en annan', () => {
+  sim(5, { tempo: 'kort' });
+  runUntil(9);
+  const tgt = S.elevators.find(e => e.mode === 'normal' && !e.freight);
+  assert(tgt, 'ingen hiss i drift');
+  tgt.hold = true;
+  const bad = () => S.elevators.filter(e => e.breakNext || e.trapNext || e.mode === 'broken').length;
+  const hot = () => S.elevators.filter(e => e.heat >= 1).length;
+  const b0 = bad(), h0 = hot();
+  assert(triggerFault(tgt) === false, 'hissfelet gick till en annan hiss');
+  assert(triggerHeat(tgt) === false, 'den heta motorn gick till en annan hiss');
+  assert(bad() === b0 && hot() === h0, `en annan hiss drabbades (${b0} → ${bad()} trasiga, ${h0} → ${hot()} heta)`);
+  tgt.hold = false;
+  assert(triggerFault(tgt) === true && (tgt.breakNext || tgt.trapNext || tgt.mode === 'broken'), 'hissen som kan drabbas fick inget fel');
+  return 'den utpekade hissen eller ingen';
+});
+test('Brand + spärrad zon: dubbeldäckaren får ingen (omfördelning, öppen korg eller hallanrop) när ena däcket skulle stå i zonen', () => {
+  const out = [];
+  for (const strategy of ['smart', 'buttons']) {
+    let bad = 0, badCall = 0, ex = '';
+    for (const seed of some(strategy === 'smart' ? [1, 2, 3, 4] : [8, 10], 1)) {
+      sim(seed, { strategy, incLevel: 'av' });
+      runUntil(12);
+      startFire(idx('8'), false); setFireMode('zone');
+      const t0 = S.t, prev = new Map(S.people.map(p => [p.id, p.assigned]));
+      while (S.fire && S.t < t0 + 120) {
+        step(DT);
+        for (const p of S.people) {
+          const a = p.assigned, was = prev.get(p.id);
+          prev.set(p.id, a);
+          if (strategy === 'buttons' || p.state !== 'wait' || a === null || a === was) continue;
+          const e = S.elevators[a];
+          if (e.deck2 && (!allowedPos(e, posOf(e, p.floor)) || !allowedPos(e, posOf(e, p.dest)))) { bad++; ex ||= `frö ${seed}: ${p.name} ${fl(p.floor)}→${fl(p.dest)} fick ${e.name}`; }
+        }
+        // (KNAPPAR: anropen och hämtningarna – styrningen vet inte vart folk ska)
+        if (strategy === 'buttons') for (const c of Object.values(S.calls)) {
+          if (c.car === null) continue;
+          const e = S.elevators[c.car];
+          if (!allowedPos(e, posOf(e, c.f))) { badCall++; ex ||= `frö ${seed}: anropet på ${fl(c.f)} gick till ${e.name}`; }
+        }
+      }
+    }
+    assert(!bad && !badCall, `${strategy}: ${bad} tilldelningar och ${badCall} anrop till en dubbeldäckare med ett däck i zonen (${ex})`);
+    out.push(`${strategy} ok`);
+  }
+  return out.join(' · ');
+});
+test('Ambulansen: en avslutad ambulans hindrar inte nästa dygns, och patientens bil kör ut ur garaget', () => {
+  sim(4, { incLevel: 'av' });
+  runUntil(10);
+  S.medicAt = null;
+  const ok = S.people.filter(p => p.state === 'office' && (p.kind === 'emp' || p.kind === 'vis') && !p.cast && !p.vip && !p.role && p.floor !== LOBBY && !p.collapsed);
+  const pat = ok.find(p => p.auto);
+  assert(pat, 'ingen som kom med bil sitter inne');
+  const car = pat.auto;
+  // (bara den med bil kan svimma)
+  for (const p of ok) if (p !== pat) p.collapsed = true;
+  assert(startMedical(), 'ingen svimmade');
+  for (const p of ok) if (p !== pat) p.collapsed = false;
+  assert(S.medic && S.medic.pid === pat.id, 'fel person svimmade');
+  runUntil(29.5);
+  assert(S.medic.state === 'done' && S.medic.taken, `patienten bars aldrig ut (${S.medic.state})`);
+  assert(car.state !== 'parked', 'patientens bil står kvar i garaget utan ägare');
+  // mjukt dygnsskifte: den avslutade ambulansen glöms, en pågående följer med
+  const done = S.medic;
+  visitsRoll();
+  assert(S.medic === null, 'en avslutad ambulans följde med till nästa dygn (dygnets ambulans kan inte komma)');
+  const A = { ...done, state: 'transport' };
+  S.medic = A;
+  visitsRoll();
+  assert(S.medic === A, 'en pågående ambulans försvann vid dygnsskiftet');
+  return `${pat.name}s bil: ${car.state}`;
+});
+test('Kuppen: driftchefen tar tillbaka insatsledarens beslut, och skåpbilen kör ut innan kuppen är över', () => {
+  sim(3, { chief: true });
+  runUntil(14);
+  assert(act('trigger', 'heist') === true, 'kuppen gick inte att framkalla');
+  let g = 0;
+  while (!(S.heist && S.heist.police) && ++g < 900 / DT) step(DT);
+  assert(S.heist && S.heist.police, 'polisen kom aldrig');
+  for (let i = 0; i < 15 / DT; i++) step(DT);
+  assert(act('heist', 'tak') && act('heist', 'stop'), 'spelarens val gick inte');
+  assert(S.heist.plan === 'tak' && S.heist.train === 'stop', 'spelarens val gällde inte');
+  act('chiefBack', 'heist');
+  for (let i = 0; i < 30 / DT; i++) step(DT);
+  assert(S.heist, 'kuppen tog slut för tidigt');
+  assert(S.heist.plan !== 'tak' && S.heist.train === 'go', `spelarens val gäller fortfarande (plan ${S.heist.plan}, tåg ${S.heist.train})`);
+  assert(!S.chief.dec.heist || S.chief.dec.heist.by !== 'player', 'beslutet är fortfarande spelarens');
+  const back = `plan ${S.heist.plan}, tåg ${S.heist.train}`;
+  // skåpbilen kör ut (förbi gatans kant) innan kuppen räknas som över
+  let lastX = 0, lastVan = '';
+  g = 0;
+  while (S.heist && ++g < 1200 / DT) { lastX = S.heist.vanX; lastVan = S.heist.van; step(DT); }
+  assert(!S.heist, 'kuppen tog aldrig slut');
+  // (sista steget: bilen passerar gatans kant, x < −300, och kuppen är över – inte medan den står kvar vid lastkajen)
+  assert(lastVan === 'out' && lastX < -250, `kuppen var över med skåpbilen kvar (${lastVan}, x ${lastX.toFixed(0)})`);
+  return `tillbaka hos insatsledaren: ${back} · skåpbilen ute`;
+});
+test('Hiss-O-Matic kraschar under ambulansen: förturen behåller sin hiss och VIP-låset', () => {
+  let n = 0;
+  for (const seed of some([1, 2, 3, 4], 2)) {
+    sim(seed, { incLevel: 'av' });
+    runUntil(10.5);
+    assert(startMedical(), `frö ${seed}: ingen svimmade`);
+    /** @type {Elevator|undefined} */
+    let e;
+    let g = 0;
+    const waiting = () => S.people.filter(p => p.medic && p.state === 'wait' && p.assigned !== null);
+    while (!(e = S.elevators.find(x => x.vipLock && waiting().some(p => p.assigned === x.id))) && ++g < 600 / DT) step(DT);
+    if (!e) continue;
+    const before = waiting();
+    assert(act('trigger', 'crash') === true, `frö ${seed}: kraschen gick inte att framkalla`);
+    step(DT);
+    assert(e.vipLock, `frö ${seed}: VIP-låset på ${e.name} släpptes av kraschen`);
+    const lost = before.filter(p => p.assigned !== e.id).map(p => p.name);
+    assert(!lost.length, `frö ${seed}: ambulanspersonalen tappade sin hiss (${lost.join(', ')})`);
+    // förturen får hiss även medan styrsystemet ligger nere (returresan med båren): uppdraget tar ~30 s som utan krasch
+    const t0 = S.t;
+    g = 0;
+    while (S.medic && S.medic.state !== 'done' && ++g < 600 / DT) step(DT);
+    assert(S.medic?.state === 'done' && S.t - t0 < 90, `frö ${seed}: ambulansen tog ${(S.t - t0).toFixed(0)} s under kraschen`);
+    n++;
+  }
+  assert(n > 0, 'ambulanspersonalen väntade aldrig på en låst hiss');
+  return `${n} ambulanser behöll sin hiss`;
 });

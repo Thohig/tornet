@@ -113,6 +113,8 @@ export function chiefBack(key) {
   delete C.manual[key];
   if (C.dec[key] && C.dec[key].by === 'player') delete C.dec[key];
   if (key === 'strategy') C.stratBy = null;
+  // (insatsledaren fattar sina beslut en gång var, efter C.seen: de glöms så att han tar om dem – spelarens plan och tåg gäller inte längre)
+  if (key === 'heist') { delete C.seen.heistWait; delete C.seen.heistPlan; delete C.seen.heistSignal; }
   if (C.on) C.say = { text: 'Tack – jag tar det härifrån.', t0: S.t, until: S.t + 4, dec: false };
 }
 /** Driftchefen på/av (spelarens inställning). Av: allt väntar på spelaren, som förr. */
@@ -442,7 +444,7 @@ function heistChiefTick() {
   const o = { inc: 'heist', who: INSATS };
   if (!C.seen.heistWait) {
     C.seen.heistWait = true;
-    heistChoice('wait'); heistChoice('garage');
+    heistChoice('wait'); heistChoice('garage'); heistChoice('go');
     decide('heist', 'Vi väntar ut dem – strömmen stannar på', 'klipper vi strömmen släpper valvets magnetlås, och det är precis vad de vill', { ...o, say: 'Ingen klipper strömmen!' });
   } else if (!C.seen.heistPlan && S.t - Hs.policeAt > 12) {
     C.seen.heistPlan = true;

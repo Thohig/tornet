@@ -43,13 +43,17 @@ function prefs() {
   };
 }
 let saved = '';
+// spelarens senaste egna styrlogik: driftchefen byter själv till Rusning en stund (S.chief.stratBy === 'chief') och det
+// ska inte sparas som spelarens val – chefen byter bara från Smart, så Smart är spelarens val så länge chefens Rusning gäller
+let ownStrat = 'smart';
 // ett återskapat ögonblick (?seed=…&t=…): inställningarna kommer från adressen och ska inte sparas som spelarens val
 let moment = /** @type {import('./repro.js').Repro|null} */ (null);
 /** Spara spelarens val när de ändras (anropas med panelen, main.js). */
 export function rememberPrefs() {
   if (moment) return;
   if (!S.started || !S.chief) return;
-  const now = JSON.stringify({ strategy: S.strategy, incLevel: S.incLevel, chief: S.chief.on, mistakes: S.mistakes, maint: S.maint, dir: VIEW.autoWant });
+  if (!(S.chief.stratBy === 'chief' && S.strategy === 'peak')) ownStrat = S.strategy;
+  const now = JSON.stringify({ strategy: ownStrat, incLevel: S.incLevel, chief: S.chief.on, mistakes: S.mistakes, maint: S.maint, dir: VIEW.autoWant });
   if (now === saved) return;
   saved = now;
   store.set(KEY.prefs, JSON.parse(now));

@@ -161,11 +161,18 @@ function timelineHtml() {
 function warnHtml() {
   const W = S.warn;
   if (!W) return '';
+  return `<button class="warnrow" data-act="${warnAct(W)}" data-hint="<b>Förvarning:</b> något är på gång – klicka för att visa var">${esc(warnLabel(W))}<span>visa</span></button>`;
+}
+/** förvarningens text @param {NonNullable<typeof S.warn>} W */
+function warnLabel(W) {
   const car = W.car !== undefined && W.car !== null ? S.elevators[W.car] : null;
-  const text = { fire: sv`👃 Det luktar bränt på ${fl(W.floor)}`, power: '💡 Lamporna flimrar …', storm: '🌥️ Ett oväder drar in',
+  return { fire: sv`👃 Det luktar bränt på ${fl(W.floor)}`, power: '💡 Lamporna flimrar …', storm: '🌥️ Ett oväder drar in',
     heat: sv`🌡️ Motorn i ${car ? car.name : 'en hiss'} brummar`, cable: sv`🪢 Linorna i ${car ? car.name : 'en hiss'} knarrar`, fault: sv`🔩 ${car ? car.name : 'En hiss'} gnisslar`, heist: '🚐 En skåpbil står vid lastkajen med motorn igång' }[W.type] || '⚠️ Något är på gång';
-  const act = car ? `follow:${car.id}` : `show:${W.floor ?? (W.type === 'storm' ? (ROOF >= 0 ? ROOF : TOP) : LOBBY)}`;
-  return `<button class="warnrow" data-act="${act}" data-hint="<b>Förvarning:</b> något är på gång – klicka för att visa var">${esc(text)}<span>visa</span></button>`;
+}
+/** vart förvarningens knapp visar: hissen den gäller eller våningen @param {NonNullable<typeof S.warn>} W */
+function warnAct(W) {
+  const car = W.car !== undefined && W.car !== null ? S.elevators[W.car] : null;
+  return car ? `follow:${car.id}` : `show:${W.floor ?? (W.type === 'storm' ? (ROOF >= 0 ? ROOF : TOP) : LOBBY)}`;
 }
 
 // ---------- Blocken ----------
@@ -429,7 +436,7 @@ function tickHtml(F, inc) {
   return `<div class="m-tick${S.warn || inc.alert ? ' alert' : ''}"><div class="m-t1">${show}</div>${sub ? `<div class="m-t2">${sub}</div>` : ''}</div>`;
 }
 /** förvarningens text (utan knappen) */
-function warnText() { const m = warnHtml().match(/^<button[^>]*>([^<]*)/); return m ? m[1] : ''; }
+function warnText() { return S.warn ? esc(warnLabel(S.warn)) : ''; }
 /** listen: paus, regissören, till morgonen, hjälpen och språket */
 function barHtml() {
   const c = crewNow(), who = c ? esc(c.who.name) : 'Regissören';

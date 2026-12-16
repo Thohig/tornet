@@ -1,5 +1,18 @@
 # Ändringar
 
+## 2026-12-16 – buggjakt: 24 fel rättade
+En genomgång av hela kodbasen hittade 24 fel som gick att återskapa. Alla är rättade och har regressionstester (sist i tests/suite.js, ”Rättade fel”). Facit är omskrivet eftersom stamgästerna och hundägarnas ärenden nu dras ur egna slumptalsströmmar och nattpersonalen stannar i huset.
+- **Nattpersonalen gick hem mitt i passet.** Natteknikerns kaffe i entrén och väktarens runda räknades som hemgång (`roleNext` i people.js).
+- **Ambulansen kom bara första dygnet** med mjukt dygnsskifte: `visitsRoll` behöll en ambulans som var klar. Patientens bil står inte längre kvar i garaget.
+- **Under en brand lagade teknikern ingenting.** En instängd hiss i brandzonen drog bort hen från jobbet i en evig loop (`techTick` i service.js).
+- **Brandzonen och dubbeldäckarna:** omfördelningen, ”står redan öppen” och KNAPPAR:s hallanrop skickade folk till X1/X2 fast övre däcket stod i zonen (`fireOk` i dispatch.js, `assignCalls` i buttons.js).
+- **Kraschen tog ambulansens och VIP:s förtur:** tilldelningen släpptes och förturen fick ingen hiss under nödläget. Nu behåller förturen sin VIP-låsta hiss (crash.js, dispatch.js).
+- **`chiefBack('heist')`** lämnar tillbaka beslutet till insatsledaren, och skåpbilen kör ut innan kuppen är över.
+- **Chefens Rusning sparades som spelarens val**, så nästa start fastnade i Rusning (`rememberPrefs` i start.js).
+- **Determinism:** stamgästerna (en ström per stamgäst) och hundägarnas ärende (`hundärende`) dras inte längre ur strömmar som beror på styrlogiken. View.js använder `vrand`.
+- **Småfel:** negativt antal trappresor när en brand eller ett avbrott pågick över dygnsskiftet. Strömmen tillbaka nollställde de instängdas tid. Förvarningens hissfel kunde drabba en annan hiss. Den som gick mot en avspärrad rulltrappa klev in ändå. EXPRESS-texten i expresschakten låg i en kommentar och ritades inte. Perrongen visades som ”?”. Mobilens förvarningsrad visade bara ”Förvarning:”. Vattenläckans ”kortslutning!” loggades fast inget hände.
+- **Verktygen:** CI kör samma steg som `npm run check`. Provspelningen tar en ledig port och märker om servern inte startar. `serve.py` svarar 400 på trasiga förfrågningar. `new-incident` vägrar ett strömnamn som redan används.
+
 ## 2026-11-28 – tillbaka till läget den 27/11 kl 13
 - **Spelet är tillbakarullat till `2172273`** (”hunden i hisskön och efter branden”). Alla filer är som då, även README, CLAUDE.md och den här filen. Historiken finns kvar, så det som togs bort kan hämtas ur git:
   - kalendern: Tornet följer datorns datum, årstid, veckodag och sol (`f10c4c4`)

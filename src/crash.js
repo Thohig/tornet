@@ -11,7 +11,7 @@ import { stream } from './rng.js';
 const { rand, rng } = stream('krasch');
 import { S, incidentOver, log } from './state.js';
 import { incidentStarted } from './incidents.js';
-import { allowedPos, outReason, rebuildPicks } from './dispatch.js';
+import { allowedPos, outReason, prio, rebuildPicks } from './dispatch.js';
 import { sv } from './sv.js';
 /** @typedef {import('./elevators.js').Elevator} Elevator */
 
@@ -52,9 +52,9 @@ export function sweepDir(e, f) {
 /** stannar hissen i nödläge på våningen g? (inte där den nyss stannade och fortfarande står) @param {Elevator} e */
 export const sweepStop = (e, g) => stopOk(e, g) && !(g === e.floor && Math.abs(g - e.pos) < 0.001);
 
-/** ingen har längre någon hiss: alla tilldelningar och hallanrop släpps */
+/** ingen har längre någon hiss: alla tilldelningar och hallanrop släpps (utom förturen: VIP-låset hålls av den tilldelade) */
 function dropAll() {
-  for (const p of S.people) if (p.state === 'wait') p.assigned = null;
+  for (const p of S.people) if (p.state === 'wait' && !prio(p)) p.assigned = null;
   for (const c of Object.values(S.calls)) c.car = null;
   for (const e of S.elevators) e.parkTarget = null;
   rebuildPicks();

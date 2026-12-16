@@ -34,5 +34,9 @@ jobs:
       - run: npm ci
       - name: Typkontroll
         run: npm run typecheck
+      - name: Långa kodrader
+        run: node tools/lines.mjs
+      - name: Språkmallar
+        run: node tools/lang.mjs --check
       - name: Tester
         run: npm test

@@ -6,6 +6,8 @@ const { pick, rand, rng } = stream('folk');
 // – en ström för dem som kommer av sig själva (anställda och besökare: samma personer oavsett styrlogik) och en för
 // dem som kallas in av det som händer i huset (tekniker, brandmän, flyttgubbar …), som beror på styrlogiken
 const G = stream('gestalt'), G2 = stream('inkallade');
+// hundägarens ärende (lämnar eller hämtar pudeln) hör till ankomsten och dras därför inte ur 'folk'
+const DOGWHY = stream('hundärende');
 /** @typedef {import('./rng.js').Stream} Stream */
 /** @typedef {import('./config.js').Spot} Spot */
 /** @typedef {ReturnType<typeof makeLook>} Look */
@@ -392,6 +394,13 @@ export function updatePerson(p, dt) {
       if (walk(p, dt)) exitDone(p);
       break;
     case 'stairs':
+      // rulltrappan spärrades av medan man gick dit: vänd och välj om (expressens nedre däck eller trappan)
+      if (p.escalator && escalatorClosed()) {
+        p.escalator = false; p.fromUpper = false; if (S.stats.escalator > 0) S.stats.escalator--; // (räknades när man valde rulltrappan)
+        pev(p, '🚧 Rulltrappan är avspärrad');
+        setTrip(p, p.goal ?? p.dest, p.why, p.leaving);
+        break;
+      }
       if (walk(p, dt, p.evac ? WALK * 1.3 : WALK)) {
         p.state = 'instairs';
         // tung last (båren, möbler) bärs långsammare i trapphuset
@@ -722,7 +731,7 @@ function roleNext(p, h) {
       for (let i = 0; i < p.route.length; i++) {
         p.ri = (p.ri + 1) % p.route.length;
         const f = p.route[p.ri];
-        if (f !== p.floor) return [f, f === LOBBY ? 'Väktarrunda: kollar entrén' : sv`Väktarrunda: kollar våning ${fl(f)}`];
+        if (f !== p.floor) return [f, f === LOBBY ? 'Väktarrunda: kollar entrén' : sv`Väktarrunda: kollar våning ${fl(f)}`, false];
       }
       return null;
     }
@@ -742,14 +751,14 @@ function roleNext(p, h) {
     case 'nattekniker':
       if (h >= 27 || p.shiftEnd) return [p.exitFloor, 'Passet är slut – går hem'];
       if (p.floor !== floorWith('server')) return [floorWith('server'), 'Tillbaka till serverhallen'];
-      return rng() < 0.5 ? [LOBBY, 'Hämtar kaffe från automaten i entrén'] : null;
+      return rng() < 0.5 ? [LOBBY, 'Hämtar kaffe från automaten i entrén', false] : null; // (false: entrén är inte hemgång)
   }
   return null;
 }
 
 /** hundägare till hundsalongen: hälften lämnar in en raggig pudel, hälften hämtar en nyklippt */
 export function spawnDogOwner() {
-  const drop = rng() < 0.5;
+  const drop = DOGWHY.rng() < 0.5; // (en egen ankomstström: samma ärende oavsett styrlogik)
   const p = spawnVisitor(LOBBY, -30, SPA, drop ? 'Lämnar pudeln för klippning' : VISIT_WHY[SPA]);
   if (p && drop) withCargo(p, 'raggig');
   return p;

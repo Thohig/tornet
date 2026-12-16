@@ -7,6 +7,10 @@ const { pick, rng } = stream('repliker');
 import { CAST, CAFE, LOBBY, OFFICE_FLOORS, SPOTS, floorOpen, floorWith, idx, shaftCX } from './config.js';
 import { S, log } from './state.js';
 import { makePerson, pev, setTrip } from './people.js';
+// vem stamgästen är (vikt, tålamod, trappbenägenhet …) dras ur en egen ankomstström per stamgäst, inte ur 'inkallade'
+// som beror på styrlogiken: samma frö ger samma stamgäster oavsett styrlogik, och en stamgäst som är kvar sedan i går
+// (mjukt dygnsskifte) flyttar inte de andras slumptal
+const CASTG = Object.fromEntries(CAST.map(c => [c.id, stream(`stamgäst-${c.id}`)]));
 /** @typedef {import('./elevators.js').Elevator} Elevator */
 /** @typedef {import('./people.js').Person} Person */
 
@@ -49,7 +53,7 @@ export function castSchedule() {
 }
 function spawnCastEmployee(c) {
   if (S.people.some(q => q.cast === c.id && !q.dead)) return null; // (kvar sedan i går efter ett mjukt dygnsskifte)
-  const p = castify(makePerson('emp', LOBBY, -30), c);
+  const p = castify(makePerson('emp', LOBBY, -30, CASTG[c.id]), c);
   p.home = homeOf(c);
   if (!OFFICE_FLOORS.includes(p.home)) return null;
   const staff = SPOTS[p.home].map((s, i) => (s.staff ? i : -1)).filter(i => i >= 0);

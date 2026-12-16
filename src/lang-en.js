@@ -1801,6 +1801,8 @@ export default {
   "Inne i hiss {0} – den ska redan till {1}": "In elevator {0} – it's already going to {1}",
   "Framme på perrongen – tåget står inne!": "On the platform – the train is in!",
   "Väntar på tåget på perrongen": "Waiting for the train on the platform",
+  "Tåget står inne – kliver på": "The train is in – getting on",
+  "Kliver på när nästa tåg står inne": "Gets on when the next train is in",
   "{0} har redan stängt – vänder direkt": "{0} has already closed – turning straight back",
   "Inga fler tåg i natt – går upp till entrén": "No more trains tonight – going up to the lobby",
   "Tittar på tidtabellen": "Checking the timetable",

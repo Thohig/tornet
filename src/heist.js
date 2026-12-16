@@ -350,8 +350,8 @@ export function heistTick(dt) {
   else if (Hs.van === 'out') { Hs.vanX -= 150 * dt; if (Hs.vanX < -300) Hs.van = 'gone'; }
   if (Hs.ph === 'done') {
     // sedan gänget har gått (gripna eller borta) är kuppen över
-    // (skåpbilen som blev kvar bärgas av polisen)
-    if (!gang().length) { if (Hs.van === 'park') Hs.van = 'out'; else if (Hs.van !== 'in') S.heist = null; }
+    // (skåpbilen som blev kvar kör polisen bort: kuppen är över när den är borta)
+    if (!gang().length) { if (Hs.van === 'park') Hs.van = 'out'; else if (Hs.van === 'gone') S.heist = null; }
     return;
   }
   // gänget går till sina platser (heistSpot), eller mot flyktvägen

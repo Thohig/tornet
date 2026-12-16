@@ -44,19 +44,26 @@ export function trigger(type, target = null) {
 }
 /** incidenternas egen slump (våningen som börjar brinna, hissen som går sönder – systems.js) */
 export const incPick = pick;
+/** Trappresor sedan incidenten började (räknaren stairs0 på dag day0). Det mjuka dygnsskiftet byter S.stats mitt i
+ *  incidenten: då räknas gårdagens rest (S.yesterday) och dagens resor ihop. */
+function stairsSince(stairs0, day0) {
+  if (S.day === day0) return S.stats.stairs - stairs0;
+  const y = S.yesterday && S.yesterday.day === day0 ? S.yesterday.stats.stairs - stairs0 : 0;
+  return Math.max(0, y) + S.stats.stairs;
+}
 export function incidentStarted(floor) {
   S.stats.incidents++;
   hooks.incident(floor);
 }
 // --- Brand ---
 /** Branden (S.fire) @typedef {{ floor: number, t0: number, mode: string, brigadeAt: number, brigade: boolean, outAt: number|null,
- *   attackBy: number, smoked: number, evac: number, stairs0: number, assembled: number }} Fire */
+ *   attackBy: number, smoked: number, evac: number, stairs0: number, day0: number, assembled: number }} Fire */
 /** Brandkåren på plats (S.brigade): när, brandhissen och brandvåningen @typedef {{ t0: number, car: number|null, floor: number }} Brigade */
 /** Brand på våning f. Larmet återkallar hissarna automatiskt (auto = false: spelaren/testet väljer själv). */
 export function startFire(f = pick(OFFICE_FLOORS.slice(1)), auto = true) {
   if (S.fire) return;
   S.fire = { floor: f, t0: S.t, mode: 'none', brigadeAt: S.t + rand(22, 30), brigade: false, outAt: null, attackBy: 0,
-    smoked: 0, evac: 0, stairs0: S.stats.stairs, assembled: 0 };
+    smoked: 0, evac: 0, stairs0: S.stats.stairs, day0: S.day, assembled: 0 };
   log(sv`🔥 BRAND på våning ${fl(f)}! Larmet går – våning ${fl(f - 1)} och uppåt utryms`, 'alert');
   for (const p of S.people) {
     if (!inFireZone(p.floor)) continue;
@@ -176,7 +183,7 @@ export function endFire() {
     if (p.ff && p.state === 'office') p.timer = Math.min(p.timer, rand(1, 3));
     if (p.state === 'assembly') p.backAt = S.t + rand(2, 14);
   }
-  const back = S.people.filter(p => p.state === 'assembly').length, stairs = S.stats.stairs - F.stairs0;
+  const back = S.people.filter(p => p.state === 'assembly').length, stairs = stairsSince(F.stairs0, F.day0);
   incidentOver('fire', '✅ Branden är släckt',
     sv`Branden på våning ${fl(F.floor)} varade ${Math.round(S.t - F.t0)} s. ${F.evac} utrymdes${back ? sv` – ${back} väntade på återsamlingsplatsen och går in igen` : ''}`
     + `${stairs ? sv`, ${stairs} tog trapporna` : ''}. ${F.smoked ? sv`${F.smoked} fick rök i sig.` : 'Ingen fick rök i sig.'}`, { floor: F.floor });
@@ -227,13 +234,13 @@ function brigadeTick() {
 // --- Strömavbrott ---
 /** Strömavbrottet (S.outage). busy = hissen som nödsänks just nu; för efterspelet: orsak, instängda, längst instängd …
  * @typedef {{ t0: number, backAt: number, genAt: number|null, gen: boolean, auto: boolean, busy: number|null,
- *   cause: string|null, trapIds: number[], maxTrap: number, stairs0: number, rescued: number, nextTalk: number }} Outage */
+ *   cause: string|null, trapIds: number[], maxTrap: number, stairs0: number, day0: number, rescued: number, nextTalk: number }} Outage */
 export function startOutage() {
   if (!S.power) return;
   S.power = false;
   S.outage = { t0: S.t, backAt: S.t + rand(40, 55), genAt: null, gen: false, auto: false, busy: null,
     // för efterspelet: orsak, vilka som satt fast, längst instängd, trappresor och räddade hissar; när någon säger något
-    cause: null, trapIds: [], maxTrap: 0, stairs0: S.stats.stairs, rescued: 0, nextTalk: S.t + rand(3, 6) };
+    cause: null, trapIds: [], maxTrap: 0, stairs0: S.stats.stairs, day0: S.day, rescued: 0, nextTalk: S.t + rand(3, 6) };
   for (const e of S.elevators) { e.v = 0; if (e.state === 'moving') e.stuck = true; }
   for (const p of S.people) if (p.state === 'wait') p.assigned = null;
   rebuildPicks();
@@ -290,8 +297,8 @@ export function endOutage() {
   const trapped = Math.round(S.stats.trappedSec);
   S.outage = null;
   for (const e of S.elevators) { e.stuck = false; if (e.mode === 'dead' || e.mode === 'rescue') restoreElevator(e); }
-  // (de som sitter fast efter ett linbrott sitter kvar – strömmen hjälper inte dem)
-  for (const e of S.elevators) if (e.mode !== 'snapped') for (const p of e.passengers) { if (p.trapNoted) pev(p, 'Strömmen är tillbaka – hissen rullar igen!'); p.trapT = 0; p.trapNoted = false; }
+  // (de som sitter fast efter ett linbrott eller i en korg som tvärstannat sitter kvar – strömmen hjälper inte dem)
+  for (const e of S.elevators) if (e.mode !== 'snapped' && !(e.mode === 'broken' && e.fault && e.fault.trapped)) for (const p of e.passengers) { if (p.trapNoted) pev(p, 'Strömmen är tillbaka – hissen rullar igen!'); p.trapT = 0; p.trapNoted = false; }
   // hissarna startar om en i taget, nerifrån och upp (inte alla motorer på en gång)
   S.elevators.forEach((e, i) => { e.restartAt = S.t + 0.8 + i * 0.7; });
   log(sv`💡 Strömmen är tillbaka! (totalt ${trapped} instängd-sekunder idag) – hissarna startar om en i taget`, 'alert');
@@ -301,7 +308,7 @@ export function endOutage() {
     if (c) { c.heat = Math.max(c.heat, 1.02); log(sv`🌡️ Startströmmen värmer motorn i ${c.name} – överhettningsskyddet löser ut`, 'alert', c.color); }
   }
   if (O) {
-    const n = O.trapIds.length, st = S.stats.stairs - O.stairs0;
+    const n = O.trapIds.length, st = stairsSince(O.stairs0, O.day0);
     incidentOver('power', '💡 Strömmen är tillbaka',
       `Avbrottet${O.cause === 'blixt' ? ' (blixtnedslaget)' : ''} varade ${Math.round(S.t - O.t0)} s. `
       + (n ? sv`${n} satt fast i hissarna, längst ${Math.round(O.maxTrap)} s.` : 'Ingen satt fast i hissarna.')

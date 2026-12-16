@@ -18,6 +18,7 @@
 import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { createServer } from 'node:net';
 
 const arg = (k, d) => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').split('=')[1] || d;
 const SEEDS = arg('seeds', '21,5,77').split(',').map(Number);
@@ -25,7 +26,12 @@ const LANG = arg('lang', 'en');
 const PARTS = arg('del', 'kaos,ögon').split(',');
 const KEEP = process.argv.includes('--keep');
 const ACCEPT = process.argv.includes('--godta');
-const PORT = 8100 + Math.floor(Math.random() * 80);
+// en ledig port: en slumpad kunde vara upptagen (t.ex. 8123/8124 från en annan worktree), och då dog den egna
+// servern tyst och sidan laddades från den andra
+const PORT = await new Promise((ok, no) => {
+  const s = createServer().once('error', no);
+  s.listen(0, '127.0.0.1', () => { const a = s.address(); s.close(() => ok(typeof a === 'object' && a ? a.port : 0)); });
+});
 const OUT = new URL('./playtest-out/', import.meta.url).pathname;
 const EYES = `${OUT}ögon/`;
 // Snöflingor och regndroppar hamnar olika mellan körningar (en handfull pixlar långt isär). Bilden delas därför i
@@ -112,8 +118,16 @@ const TEXTS_JS = async () => {
   return [...document.querySelectorAll('#side, #lower, #err')].map(e => e.innerText).concat(hints);
 };
 
-const server = spawn('python3', ['serve.py', String(PORT)], { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore' });
-await new Promise(r => setTimeout(r, 800));
+const server = spawn('python3', ['serve.py', String(PORT)], { cwd: new URL('..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'ignore'] });
+// serve.py skriver ”Tornet körs på …” först när porten är bunden – vänta på det, och avbryt om servern dog
+await new Promise((ok, no) => {
+  let out = '';
+  const fail = why => { server.kill(); no(new Error(`serve.py startade inte på port ${PORT}: ${why}`)); };
+  const timer = setTimeout(() => fail('svarade inte inom 10 s'), 10000);
+  server.stdout.on('data', d => { out += d; if (out.includes('Tornet körs på')) { clearTimeout(timer); server.removeAllListeners('exit'); ok(undefined); } });
+  server.once('exit', code => { clearTimeout(timer); fail(`avslutades med kod ${code}`); });
+  server.once('error', e => { clearTimeout(timer); fail(e.message); });
+});
 const browser = await chromium.launch();
 const errors = [], left = new Map(), overlaps = new Map(), diffs = [];
 const watch = (page, where) => {

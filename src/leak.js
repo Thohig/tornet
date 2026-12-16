@@ -135,8 +135,7 @@ export function leakTick(dt) {
       // risken växer med de blöta våningarna i hissens eget schakt (vattnet längre upp rinner inte här)
       if (rng() < SHORT_K * dt * n) {
         L.shorts.push(e.id);
-        log(sv`⚡ Vattnet når styrningen i ${e.name} – kortslutning!`, 'alert', e.color);
-        triggerFault(e);
+        if (triggerFault(e)) log(sv`⚡ Vattnet når styrningen i ${e.name} – kortslutning!`, 'alert', e.color);
       }
     }
   }

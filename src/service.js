@@ -129,7 +129,9 @@ export function triggerFault(target = null) {
   if (!ok.length) return false;
   // helst en hiss med passagerare eller stopp kvar – då händer det snart
   const busy = ok.filter(e => e.passengers.length || e.carCalls.size);
-  const e = target && ok.includes(target) ? target : pick(busy.length ? busy : ok);
+  // (en utpekad hiss – förvarningen eller spelaren – som inte längre kan gå sönder byts inte mot en annan)
+  if (target && !ok.includes(target)) return false;
+  const e = target || pick(busy.length ? busy : ok);
   // ibland stannar korgen tvärt mellan två våningar med folk i (de sitter fast tills teknikern får igång den)
   if (target && e.passengers.length && rng() < TRAP_CHANCE) { e.trapNext = true; log(sv`🔧 ${e.name} hackar och gnisslar…`, 'alert', e.color); return true; }
   if (e.state === 'doors' && e.door >= 1 && e.stops.has(e.floor)) breakDown(e, pick(FAULTS));
@@ -309,7 +311,8 @@ function techTick(dt) {
   // instängda (linbrott, eller korgen har stannat mellan två våningar) går före allt: om ingen tekniker är ledig
   // eller redan på väg lämnar en av dem det hen håller på med (arbetet sparas) och går dit
   // (före släppet nedan, så att en påbörjad service avbryts i samma steg)
-  const waiting = S.elevators.find(x => trapping(x) && x.techId === null);
+  // (en hiss i brandzonen kan ingen ta – chooseJob – så för den lämnar ingen sitt jobb)
+  const waiting = S.elevators.find(x => trapping(x) && x.techId === null && !inFireZone(jobFloor(x)));
   if (waiting && !crew.some(t => !hasJob(t))) {
     const t = crew.find(q => !trapping(S.elevators[q.job]));
     if (t) {
@@ -661,7 +664,8 @@ export function triggerHeat(target = null) {
   const ok = S.elevators.filter(e => e.mode === 'normal' && !e.hot && !e.hold);
   if (!ok.length) return false;
   const busy = ok.filter(e => e.passengers.length || e.carCalls.size);
-  const e = target && ok.includes(target) ? target : pick(busy.length ? busy : ok);
+  if (target && !ok.includes(target)) return false; // (som triggerFault: ingen annan hiss i den varnades ställe)
+  const e = target || pick(busy.length ? busy : ok);
   e.heat = Math.max(e.heat, 1.05);
   log(sv`🌡️ Kylningen i ${e.name}s maskinrum hakar upp sig – motorn blir het`, 'alert', e.color);
   return true;

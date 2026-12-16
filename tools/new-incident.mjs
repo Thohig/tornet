@@ -11,7 +11,7 @@
 //   tests/suite.js      ett test: den går att framkalla och tar slut av sig själv
 // Sedan står det TODO där innehållet ska in. Skelettet drar inga slumptal förrän incidenten börjar och är inte med
 // i dygnets tidtabell (weight) – facit ändras inte förrän du lägger till det. --visa skriver ut i stället för att ändra.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const SHOW = process.argv.includes('--visa');
@@ -26,6 +26,13 @@ const file = p => root + p;
 if (existsSync(file(`src/${key}.js`))) { console.error(`src/${key}.js finns redan`); process.exit(2); }
 for (const [p, re] of [['src/state.js', new RegExp(`^\\s*${key}:`, 'm')], ['src/systems.js', new RegExp(`key: '${key}'`)]]) {
   if (re.test(readFileSync(file(p), 'utf8'))) { console.error(`${p} har redan ${key}`); process.exit(2); }
+}
+// slumpströmmens namn är nyckeln, och ett namn får bara användas en gång (rng.js kastar annars när modulen laddas);
+// strömmarna heter ofta något annat än modulen (panik i panic.js, krasch i crash.js)
+for (const f of readdirSync(file('src')).filter(f => f.endsWith('.js'))) {
+  if (new RegExp(`stream\\(\\s*['"\`]${key}['"\`]`).test(readFileSync(file(`src/${f}`), 'utf8'))) {
+    console.error(`slumpströmmen '${key}' finns redan i src/${f} – välj en annan nyckel`); process.exit(2);
+  }
 }
 const Type = key[0].toUpperCase() + key.slice(1);
 const q = s => s.replace(/'/g, "\\'");

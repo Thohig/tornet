@@ -26,6 +26,7 @@ import { INSATS, chiefOnDuty } from './chief.js';
 import { incUi } from './incui.js';
 import { CREW_BY } from './crew.js';
 import { guideName } from './visning.js';
+import { trainDoors } from './train.js';
 import { doAction, extraActions } from './input.js';
 import { sh, trDom } from './lang.js';
 import { allStatsHtml, avgWait, grade, lastDay, safetyGrade } from './summary.js';
@@ -467,6 +468,7 @@ export function personHtml(p) {
     case 'away': now = 'Är inte i huset just nu'; logic = sv`Kommer tillbaka: ${phaseName(p.returnAt).toLowerCase()}`; break;
     case 'incar': now = sv`Kör in i garaget på ${fl(p.floor)}`; logic = 'Parkerar och går sedan till hissarna'; break;
     case 'assembly': now = 'Väntar på återsamlingsplatsen'; logic = 'Går in igen när branden är släckt'; break;
+    case 'platform': now = 'Väntar på tåget på perrongen'; logic = trainDoors() > 0 ? 'Tåget står inne – kliver på' : 'Kliver på när nästa tåg står inne'; break;
   }
   return `<div class="track"><div class="tk-top"><div class="pic"></div><div class="tk-id"><div class="tk-name">${esc(p.name)}</div>`
     + `<div class="tk-role">${esc(role)}</div><div class="tk-state" style="--c:${col};--ct:${PAL.on(col)}">${esc(label)}</div></div></div>`

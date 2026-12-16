@@ -9,7 +9,7 @@ import { ARR, fl } from './util.js';
 import { CAR_H, EL, floorY, shaftCX } from './config.js';
 import { S, log } from './state.js';
 import { elevatorAllows, pev, pn, toStairs } from './people.js';
-import { allowed, eta, isFull, operational, outLong, rebuildPicks, posOf } from './dispatch.js';
+import { allowed, allowedPos, eta, isFull, operational, outLong, rebuildPicks, posOf } from './dispatch.js';
 import { kidPressed, kidRate } from './cast.js';
 /** @typedef {import('./elevators.js').Elevator} Elevator */
 /** @typedef {import('./people.js').Person} Person */
@@ -169,7 +169,9 @@ export function assignCalls(reopt = false) {
   let changed = false;
   for (const c of Object.values(S.calls)) {
     if (!allowed(c.f)) { if (c.car !== null) { c.car = null; changed = true; } continue; }
-    const cars = S.elevators.filter(e => e.group === c.g && operational(e) && !e.indep && e.serves.has(c.f) && !e.vipLock);
+    // (brandzon: en dubbeldäckare tar inte anropet om dess andra däck skulle stå i zonen)
+    const cars = S.elevators.filter(e => e.group === c.g && operational(e) && !e.indep && e.serves.has(c.f) && !e.vipLock
+      && allowedPos(e, posOf(e, c.f)));
     const cur = c.car !== null ? S.elevators[c.car] : null;
     if (!cars.length) { if (c.car !== null) { c.car = null; changed = true; } continue; }
     if (cur && cars.includes(cur) && !reopt) continue;

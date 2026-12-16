@@ -195,7 +195,7 @@ export const stars = Array.from({ length: 50 }, () => ({ x: vrand(0, W), y: vran
 export const skyline = [];
 for (let x = -20; x < W + 20;) {
   const w = vrand(40, 90);
-  skyline.push({ x, w, h: vrand(300, 1200), win: Math.random() });
+  skyline.push({ x, w, h: vrand(300, 1200), win: vrand(0, 1) });
   x += w + vrand(-10, 6);
 }
 /** @type {[number, string, string][]} */
