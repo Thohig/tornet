@@ -12,6 +12,10 @@ Byggdes 27–28/11 men rullades tillbaka (se `CHANGELOG.md`, 2026-11-28). Koden 
 - **Skywalken till granntornet Kronan** – grannar över bron, lunch i Kronan, utrymning över bron, Kronans hissar som kraschar och höjdskräck mitt på bron (`add8848`, `dd47cc9`).
 - **Två vyer** – Våningarna (rummen, inga hissar) och Hissarna (schakten) (`879c826`, `1ce30ff`).
 
+## Multiplayer
+
+- **Styra tillsammans** – rum där alla spelare kan styra samma hus, med lockstep via en Node-server på Hetzner. Utredning och plan i sju faser: `UTREDNING-multiplayer.md` (16/12). Fas 1–3 går att bygga lokalt utan server.
+
 ## Fler olyckor att fundera på
 
 Inga just nu.
