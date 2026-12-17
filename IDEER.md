@@ -14,7 +14,7 @@ Byggdes 27–28/11 men rullades tillbaka (se `CHANGELOG.md`, 2026-11-28). Koden 
 
 ## Multiplayer
 
-- **Styra tillsammans** – rum där alla spelare kan styra samma hus, med lockstep via en Node-server på Hetzner. Utredning och plan i sju faser: `UTREDNING-multiplayer.md` (16/12). Fas 1–3 går att bygga lokalt utan server.
+- **Styra tillsammans** – rum där alla spelare kan styra samma hus, med lockstep via en Node-server på Hetzner. Huset lever dygnet runt på servern, och spelet görs bara för dator (mobilvyn avvecklas). Utredning och plan i åtta faser (0–7): `UTREDNING-multiplayer.md` (16–17/12). Fas 0–4 går att bygga lokalt utan server; fas 3 (spara och läsa in `S`) är det stora jobbet.
 
 ## Fler olyckor att fundera på
 
