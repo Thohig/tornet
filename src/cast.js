@@ -49,8 +49,10 @@ function castify(p, c) {
 
 // ---------- De anställda stamgästerna kommer på sina vanliga tider ----------
 export function castSchedule() {
-  return CAST.filter(c => c.kind === 'emp').map(c => ({ at: c.at, run: () => spawnCastEmployee(c) }));
+  return CAST.filter(c => c.kind === 'emp').map(c => ({ at: c.at, id: c.id }));
 }
+/** stamgästen kommer till jobbet (schemat i sim.js) @param {string} id */
+export const spawnCast = id => spawnCastEmployee(castDef(id));
 function spawnCastEmployee(c) {
   if (S.people.some(q => q.cast === c.id && !q.dead)) return null; // (kvar sedan i går efter ett mjukt dygnsskifte)
   const p = castify(makePerson('emp', LOBBY, -30, CASTG[c.id]), c);

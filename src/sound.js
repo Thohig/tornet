@@ -16,6 +16,7 @@ import { musicGrid, musicOn, onGrid, updateMusic } from './music.js';
 import { musicHush, scoreGrid, updateScore } from './score.js';
 import { vrand } from './rng.js';
 import { incUi } from './incui.js';
+import { LOC } from './local.js';
 
 const KEY = 'hiss.sound';
 const MAX_VOICES = 4;      // tak för samtidiga engångsljud (rusningen ska inte låta som en flipper)
@@ -226,7 +227,7 @@ function incidentSounds() {
 function listenCar() {
   const t = camTarget();
   if (t?.kind === 'car') return S.elevators[t.id];
-  if (t?.kind === 'person' && S.sel?.state === 'ride' && S.sel.car) return S.sel.car;
+  if (t?.kind === 'person' && LOC.sel?.state === 'ride' && LOC.sel.car) return LOC.sel.car;
   return null;
 }
 
@@ -245,7 +246,7 @@ export function updateSound(intro = false, talking = false) {
   const grid = !musicOn() ? null : lc ? musicGrid() : scoreGrid();
   const at = onGrid(now, grid);
   const gap = grid ? Math.max(0.15, Math.min(0.3, 2 * grid.st)) : 0.2;
-  const still = S.paused || !S.started;
+  const still = LOC.paused || !LOC.started;
   for (const e of S.elevators) {
     const c = cars[e.id];
     const near = nearness(e), pan = panOf(e);

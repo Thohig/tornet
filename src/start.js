@@ -23,6 +23,7 @@ import { repaintAll } from './panels.js';
 import { startAuto } from './director.js';
 import { VIEW } from './view.js';
 import { sv } from './sv.js';
+import { LOC } from './local.js';
 
 const KEY = { boot: 'tornet.boot', seen: 'tornet.intro', offer: 'tornet.visning', prefs: 'tornet.val', lang: 'tornet.lang' };
 const store = {
@@ -51,7 +52,7 @@ let moment = /** @type {import('./repro.js').Repro|null} */ (null);
 /** Spara spelarens val när de ändras (anropas med panelen, main.js). */
 export function rememberPrefs() {
   if (moment) return;
-  if (!S.started || !S.chief) return;
+  if (!LOC.started || !S.chief) return;
   if (!(S.chief.stratBy === 'chief' && S.strategy === 'peak')) ownStrat = S.strategy;
   const now = JSON.stringify({ strategy: ownStrat, incLevel: S.incLevel, chief: S.chief.on, mistakes: S.mistakes, maint: S.maint, dir: VIEW.autoWant });
   if (now === saved) return;
@@ -88,8 +89,8 @@ export function startGame(repro) {
   });
 }
 function go() {
-  S.started = true;
-  if (moment) { S.paused = true; VIEW.autoWant = false; followMoment(moment.follow); return; } // (ingen logg, ingen regissör: ögonblicket som det var)
+  LOC.started = true;
+  if (moment) { LOC.paused = true; VIEW.autoWant = false; followMoment(moment.follow); return; } // (ingen logg, ingen regissör: ögonblicket som det var)
   if (prefs().dir) startAuto();
   log('Dag 1 börjar – dörrarna öppnas!', 'sys');
   // första gången: Berit erbjuder en rundvisning (i panelen – hon börjar när hon har kommit till disken)

@@ -17,10 +17,11 @@ import { ants, ARROW, box, g, INK, keepIn, label, line, lo, pill, place, R, rese
 import { blinkOf, drawCarTalkPx, hoseSpray } from './pixcars.js';
 import { BENCH, benchSeat } from './pixhall.js';
 import { sv } from './sv.js';
+import { LOC } from './local.js';
 /** @typedef {import('./people.js').Person} Person */
 
 /** @param {Person} p */
-export const hotOf = p => (p.mood || 0) === 2 && Math.sin(S.anim * 8 + p.id) > 0;
+export const hotOf = p => (p.mood || 0) === 2 && Math.sin(LOC.anim * 8 + p.id) > 0;
 
 /** den som sitter på bänken på perrongen: överkroppen ovanför sitsen, benen hänger ner framför den @param {Person} p */
 function seated(p, fx, bot) {
@@ -67,12 +68,12 @@ export function drawHallPeople() {
     if (p.ff && lp.face && S.fire && p.floor === S.fire.floor && p.state === 'office') hoseSpray(p, fx, fy);
     // guiden på Stadsturen håller upp flaggan som gruppen följer
     if (p.guide) {
-      const px = fx + (dir > 0 ? 6 : -7), wv = Math.sin(S.anim * 6 + p.id) > 0 ? 1 : 0, fw = dir > 0 ? 1 : -6;
+      const px = fx + (dir > 0 ? 6 : -7), wv = Math.sin(LOC.anim * 6 + p.id) > 0 ? 1 : 0, fw = dir > 0 ? 1 : -6;
       R(px, fy - 33, 1, 23, '#c8a46e'); box(px + fw, fy - 34 + wv, 7, 5, '#ff8c42');
     }
     // ånga ur öronen när någon är riktigt sur
     if ((p.mood || 0) === 2) for (let i = 0; i < 2; i++) {
-      const k = (S.anim * 1.4 + i * 0.5 + p.id * 0.13) % 1;
+      const k = (LOC.anim * 1.4 + i * 0.5 + p.id * 0.13) % 1;
       R(fx + (i ? 4 : -5), fy - 25 - Math.round(k * 7), k < 0.5 ? 2 : 1, k < 0.5 ? 2 : 1, `rgba(255,255,255,${1 - k})`);
     }
     g.globalAlpha = 1;
@@ -81,13 +82,13 @@ export function drawHallPeople() {
   const tiny = tinyText();
   // tankebubblan för den som spåras först (den ska alltid synas), sedan pratbubblorna från stamgästerna (de är
   // viktigast), korgarnas repliker, de andras tankebubblor och namnbrickorna
-  const sel = list.find(q => q.p === S.sel && q.p.state === 'wait');
+  const sel = list.find(q => q.p === LOC.sel && q.p.state === 'wait');
   if (sel) thought(sel.p, X(sel.lp.x) + 3, Y(surf(sel.p.floor) + sel.p.depth * 0.6) - 30, 1);
   // (den man följer först, småpratet om incidenten sist: det ritas bara där det finns plats)
-  const says = list.filter(({ p, lp }) => (!tiny || p === S.sel) && talking(p) && lp.a > 0.5);
-  says.sort((a, b) => +(b.p === S.sel) - +(a.p === S.sel));
+  const says = list.filter(({ p, lp }) => (!tiny || p === LOC.sel) && talking(p) && lp.a > 0.5);
+  says.sort((a, b) => +(b.p === LOC.sel) - +(a.p === LOC.sel));
   const say = ({ p, lp }) => speech(p, X(lp.x), Y(surf(p.floor) + p.depth * 0.6) - 38 - (p.state === 'wait' ? 12 : 0));
-  const chat = q => !!q.p.say?.chat && q.p !== S.sel;
+  const chat = q => !!q.p.say?.chat && q.p !== LOC.sel;
   says.filter(q => !chat(q)).forEach(say);
   drawCarTalkPx();
   says.filter(chat).forEach(say);
@@ -95,8 +96,8 @@ export function drawHallPeople() {
   // utom den som spåras och när namnbrickorna är på
   const groups = new Map();
   for (const { p, lp } of list) {
-    if (p.state !== 'wait' || (tiny && p !== S.sel) || p === S.sel) continue;
-    const k = S.tags || p === S.sel ? `p${p.id}` : `${p.floor}|${p.dest}|${p.assigned}|${buttonsMode() ? p.dir : ''}|${p.fixAt ? 1 : 0}`;
+    if (p.state !== 'wait' || (tiny && p !== LOC.sel) || p === LOC.sel) continue;
+    const k = LOC.tags || p === LOC.sel ? `p${p.id}` : `${p.floor}|${p.dest}|${p.assigned}|${buttonsMode() ? p.dir : ''}|${p.fixAt ? 1 : 0}`;
     const gr = groups.get(k);
     if (gr) gr.push({ p, lp }); else groups.set(k, [{ p, lp }]);
   }
@@ -106,7 +107,7 @@ export function drawHallPeople() {
   }
   // namnbrickor: alla med ID-knappen, stamgästerna alltid (med en stjärna)
   for (const { p, lp } of list) {
-    if (tiny || !(S.tags || p.cast) || p.state === 'wait' || lp.a <= 0.5 || talking(p)) continue;
+    if (tiny || !(LOC.tags || p.cast) || p.state === 'wait' || lp.a <= 0.5 || talking(p)) continue;
     const s = plain((p.cast ? '* ' : '') + p.name), w = textW(s) + 5, cx = X(lp.x), y = place(Math.round(cx - w / 2), Y(surf(p.floor) + p.depth * 0.6) - 36, w, 9, [0, -10]);
     if (y !== null) label(s, cx, y, p.cast ? '#ffe14d' : '#ffffff');
   }
@@ -118,14 +119,14 @@ function poodleExtras(p, fx, fy, dir, cg) {
   const hx = fx + dir * 2, hy = fy - 9;
   const cx = fx + cg.dx + (dir > 0 ? 6 : cg.c.width - 7), cy = fy - cg.c.height + 5;
   line(hx, hy, cx, cy, '#ff4fa3');
-  if (Math.sin(S.anim * 0.8 + p.id * 2.3) > 0.97) bark(fx + cg.dx + Math.round(cg.c.width / 2), fy - cg.c.height - 1);
+  if (Math.sin(LOC.anim * 0.8 + p.id * 2.3) > 0.97) bark(fx + cg.dx + Math.round(cg.c.width / 2), fy - cg.c.height - 1);
 }
 /** den lösa pudeln: springer (två gångsteg), sitter när den stannar, och skäller ibland @param {Person} p */
 function looseDog(p, fx, fy, dir, walking, frame) {
   const d = cargoSprite(walking ? (frame % 2 ? 'pudel2' : 'pudel') : 'pudelS', dir);
   if (!d) return;
   g.drawImage(d.c, fx - Math.round(d.c.width / 2), fy - d.c.height + 1);
-  if (Math.sin(S.anim * 1.7 + p.id) > 0.9) bark(fx, fy - d.c.height);
+  if (Math.sin(LOC.anim * 1.7 + p.id) > 0.9) bark(fx, fy - d.c.height);
 }
 /** skallet ritas bara där det finns plats (det kommer snart igen) */
 export function bark(cx, y) {
@@ -137,7 +138,7 @@ export const talking = p => !!(p.say && S.t < p.say.until);
 /** pratbubbla med namn och replik, med en liten pil ner mot personen @param {Person} p */
 export function speech(p, cx, y) {
   // (småpratet om den senaste incidenten ritas bara där det finns plats – utom för den man följer)
-  bubble(`${p.name}: "${p.say.text}"`, cx, y, '#ffffff', !!p.say.chat && S.sel !== p);
+  bubble(`${p.name}: "${p.say.text}"`, cx, y, '#ffffff', !!p.say.chat && LOC.sel !== p);
 }
 /** en replik som måste synas letar plats allt högre upp (med ett streck ner till personen) innan den ger upp */
 const UP = [0, -11, -22, -33, -44, -55, -66, -77, -88];
@@ -193,14 +194,14 @@ function thought(p, x, y, n = 1) {
   // KNAPPAR: personen vet bara vilken knapp hen tryckt – ingen hiss är "hens"
   const buttons = buttonsMode() && !p.vip;
   const e = !buttons && p.assigned !== null ? S.elevators[p.assigned] : null;
-  const txt = plain((S.tags ? p.name + ' ' : '') + (buttons ? (p.fixAt ? '?! ' : ARR(p.dir) + ' ') : '') + '→' + fl(p.dest));
+  const txt = plain((LOC.tags ? p.name + ' ' : '') + (buttons ? (p.fixAt ? '?! ' : ARR(p.dir) + ' ') : '') + '→' + fl(p.dest));
   const tw = textW(txt), chip = e ? textW(e.name) + 4 : 0, many = n > 1 ? `x${n}` : '', mw = many ? textW(many) + 3 : 0;
   const w = tw + 6 + (e ? chip + 2 : 0) + mw, h = 9, bx = x - Math.round(w / 2), y0 = y - h;
-  const by = place(bx, y0, w, h, p === S.sel ? UP : [0, -10, -20]) ?? (p === S.sel ? y0 : null);
+  const by = place(bx, y0, w, h, p === LOC.sel ? UP : [0, -10, -20]) ?? (p === LOC.sel ? y0 : null);
   if (by === null) return; // ingen plats: personen syns ändå i kön, och spåras man syns bubblan alltid
   R(x - 1, y + 2, 2, 2, INK); R(x + 1, y, 2, 2, INK); R(x + 1, y, 1, 1, '#ffffff');
   if (by < y0) for (let yy = by + h + 1; yy < y; yy += 3) R(x + 1, yy, 1, 1, INK);
-  pill(bx, by, w, h, p === S.sel ? '#ffe14d' : '#ffffff');
+  pill(bx, by, w, h, p === LOC.sel ? '#ffe14d' : '#ffffff');
   text(g, txt, bx + 3, by + 1, INK);
   if (e) { const cx = bx + tw + 5; R(cx, by + 1, chip, 7, e.color); text(g, e.name, cx + 2, by + 1, PAL.on(e.color)); }
   if (many) text(g, many, bx + w - mw, by + 1, '#606878');
@@ -236,7 +237,7 @@ export function drawCallPx() {
     R(at.x - 3, at.y - 1, 6, 9, INK); R(at.x - 2, at.y, 4, 7, '#3a3f4a'); R(at.x - 2, at.y + 1, 4, 2, '#7cf06b'); R(at.x + 1, at.y - 4, 1, 3, INK);
   }
   // ringvågorna växer ut från luren
-  const n = Math.floor(S.anim * 5) % 4;
+  const n = Math.floor(LOC.anim * 5) % 4;
   for (let k = 1; k <= n; k++) {
     const x = at.x + 2 + k * 2;
     R(x, at.y - k + 2, 1, 2 * k - 1, '#ffe14d'); R(x - 1, at.y - k + 1, 1, 1, '#ffe14d'); R(x - 1, at.y + k + 1, 1, 1, '#ffe14d');
@@ -249,7 +250,7 @@ export function drawCallPx() {
 
 // ---------- Spårning, muspekare, pratbubblor ----------
 export function drawSelectionPx() {
-  const p = S.sel;
+  const p = LOC.sel;
   if (!p || p.dead) return;
   if (p.state === 'wait' && p.assigned !== null) {
     const e = S.elevators[p.assigned], x = X(shaftX(e.id) + 4), yt = Y(floorY(e.pos) - 4 - CAR_H);
@@ -259,7 +260,7 @@ export function drawSelectionPx() {
   const h = personHead(p);
   if (!h) return;
   if (h.hidden) { trackNote(p, X(DOOR_X) + 14, Y(floorY(p.floor)) - 14, true); return; }
-  const bob = Math.round(Math.sin(S.anim * 6) * 1.5);
+  const bob = Math.round(Math.sin(LOC.anim * 6) * 1.5);
   const hx = X(h.x), hy = Y(h.y) - (p.state === 'wait' ? 17 : 8) + bob;
   g.drawImage(ARROW(), hx - 3, hy - 7);
   trackNote(p, hx, hy - 9, false);
@@ -279,13 +280,13 @@ function trackNote(p, x, yb, side) {
   text(g, detail, bx + 4, by + 9, PAL.noteText);
 }
 export function drawHoverPx() {
-  if (S.hoverDoor !== null && S.hoverDoor !== undefined && !S.hover) {
-    const f = S.hoverDoor, n = peopleBehindDoor(f).length;
+  if (LOC.hoverDoor !== null && LOC.hoverDoor !== undefined && !LOC.hover) {
+    const f = LOC.hoverDoor, n = peopleBehindDoor(f).length;
     const t = n ? sv`${FL[f].short}: ${n} inne – klicka för att spåra` : sv`${FL[f].short}: ingen inne`;
     label(t, X(LAND_X0) + 3, Y(floorY(f) - 80) - 4, '#ffffff', INK, 'left');
   }
-  const p = S.hover;
-  if (!p || p === S.sel) return;
+  const p = LOC.hover;
+  if (!p || p === LOC.sel) return;
   const h = personHead(p);
   if (!h || h.hidden) return;
   const t = p.state === 'office' ? `${p.name} · ${FL[p.floor].short}` : `${p.name} · ${fl(p.floor)}→${fl(p.dest)}`;
@@ -344,7 +345,7 @@ function workLines(p) {
 }
 let gags = [], gagT = 2;
 export function drawGagsPx(dt) {
-  if (S.started && !S.paused) {
+  if (LOC.started && !LOC.paused) {
     gagT -= dt;
     if (gagT <= 0) {
       gagT = vrand(1.8, 4);

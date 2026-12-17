@@ -11,7 +11,7 @@ import { S, hooks, hour, log, newStats, notice } from './state.js';
 import { spawnEmployee, spawnStaff, spawnVisitor, updatePerson, spawnPizza, rerouteStranded, spawnDogOwner } from './people.js';
 import { canTake, costBased, dispatchPerson, rebuildPicks, reoptimize, stopFloors, trafficMode, keyed, prio, learnBlend, emptyLearn, outReason } from './dispatch.js';
 import { keptFault, restoreFault, serviceTick } from './service.js';
-import { castSchedule } from './cast.js';
+import { castSchedule, spawnCast } from './cast.js';
 import { makeElevator, updateElevator, releaseCalls } from './elevators.js';
 import { buttonsMode, buttonWaitTick, dispatchCalls } from './buttons.js';
 import { incidentTick, planIncidents } from './incidents.js';
@@ -23,6 +23,7 @@ import { chaosReset, chaosTick } from './chaos.js';
 import { systems } from './systems.js';
 import { crewArrivals, crewRoll, crewStart, spawnCrew } from './crew.js';
 import { crashed } from './crash.js';
+import { runActs } from './actions.js';
 /** @typedef {import('./elevators.js').Elevator} Elevator */
 
 // ---------- Planerad rutt (för HUD) ----------
@@ -66,23 +67,33 @@ function baseRate(h) {
   return 0;
 }
 // Kvälls- och nattpersonalens schema (klockslag 6–30)
+// Schemat är data (inga funktioner), så att huset kan sparas (sync.js): vad varje sort gör står i SCHED_RUN.
+/** @type {Record<string, (arg: any) => void>} */
+const SCHED_RUN = {
+  staff: (/** @type {[string, number]} */ [role, n]) => { for (let i = 0; i < n; i++) spawnStaff(role); },
+  pizza: () => spawnPizza(),
+  serverlarm: () => spawnVisitor(LOBBY, -30, floorWith('server'), 'Akut serverlarm – ringde in från jouren'),
+  cast: id => spawnCast(id),
+  crew: id => spawnCrew(id),
+};
+/** @returns {import('./state.js').SchedEv[]} */
 function makeSchedule() {
   return [
-    { at: 17.5, run: () => { for (let i = 0; i < 3; i++) spawnStaff('städare'); } },
-    { at: 20.5, run: () => spawnStaff('vaktmästare') },
-    { at: 21.5, run: () => spawnStaff('nattdj') },
-    { at: 22, run: () => spawnStaff('väktare') },
-    { at: 22.2, run: () => spawnStaff('nattekniker') },
-    { at: 24.5, run: () => spawnPizza() },
-    { at: 26.8, run: () => spawnVisitor(LOBBY, -30, floorWith('server'), 'Akut serverlarm – ringde in från jouren') },
-    ...castSchedule(), // stamgästerna kommer på sina vanliga tider
-    ...crewArrivals().map(({ at, id }) => ({ at, run: () => spawnCrew(id) })), // husets personal (crew.js)
+    { at: 17.5, kind: 'staff', arg: ['städare', 3] },
+    { at: 20.5, kind: 'staff', arg: ['vaktmästare', 1] },
+    { at: 21.5, kind: 'staff', arg: ['nattdj', 1] },
+    { at: 22, kind: 'staff', arg: ['väktare', 1] },
+    { at: 22.2, kind: 'staff', arg: ['nattekniker', 1] },
+    { at: 24.5, kind: 'pizza', arg: null },
+    { at: 26.8, kind: 'serverlarm', arg: null },
+    ...castSchedule().map(({ at, id }) => ({ at, kind: 'cast', arg: id })), // stamgästerna kommer på sina vanliga tider
+    ...crewArrivals().map(({ at, id }) => ({ at, kind: 'crew', arg: id })), // husets personal (crew.js)
   ];
 }
 export function spawnTick(dt) {
   const h = hour();
   if (S.fire) return; // vid brand släpps ingen in
-  for (const ev of S.sched) if (!ev.done && h >= ev.at) { ev.done = true; ev.run(); }
+  for (const ev of S.sched) if (!ev.done && h >= ev.at) { ev.done = true; SCHED_RUN[ev.kind](ev.arg); }
   if (S.people.length >= MAXP) return;
   // en del av de anställda kommer med tunnelbanan i stället (train.js tar med dem)
   if (EMP.rng() < arrivalRate(h) * (STATION >= 0 ? 1 - TRAIN_SHARE : 1) * dt) spawnEmployee();
@@ -140,6 +151,7 @@ function nightModeTick(dt) {
   }
 }
 export function step(dt) {
+  runActs(); // (spelarens åtgärder som gäller i det här steget, actions.js)
   S.t += dt;
   S.clock += dt * timeScale(hour());
   spawnTick(dt);
@@ -209,6 +221,8 @@ export function step(dt) {
     if (S.roll === 'mjuk') { hooks.dayEnd(); rollDay(); }
     else if (!S.summaryShown) { S.summaryShown = true; hooks.dayEnd(); }
   }
+  // (stegräknaren: ett vanligt tal, aldrig |0 eller >> – den passerar 2³¹ efter drygt två år på servern)
+  S.step++;
 }
 // Fast tidssteg: verklig tid samlas på hög och simuleringen tar alltid exakt lika långa steg.
 // Då beter sig spelet likadant oavsett bildfrekvens och hastighet.
@@ -228,7 +242,7 @@ export function resetDay() {
   const kept = S.day > 1 && S.elevators.length === EL.length ? S.elevators.map(keptFault) : null;
   // lärande parkering: gårdagens anrop vägs in i minnet (följer med till nästa dygn, som slitaget)
   learnBlend(); S.learnToday = emptyLearn();
-  S.t = 0; S.clock = 0; S.sched = makeSchedule(); S.acc = 0; S.summaryShown = false; S.nextId = 1; S.sel = null; S.wl = null; S.reoptT = 0;
+  S.t = 0; S.clock = 0; S.sched = makeSchedule(); S.acc = 0; S.summaryShown = false; S.nextId = 1; S.wl = null; S.reoptT = 0;
   S.people = []; S.stats = newStats(); S.calls = {};
   S.fire = null; S.power = true; S.outage = null; S.foreman = null; S.pano = null;
   S.techCallAt = null; S.techCall = null; S.extraAt = null; S.powerBack = null; S.brigade = null; S.peakMode = null; S.wakeAt = 0;
@@ -280,7 +294,7 @@ export function rollDay() {
 }
 export function newSim(seed, opts = {}) {
   S.seed = seed >>> 0; S.day = opts.day || 1; S.log = []; S.fx = []; S.elevators = [];
-  S.learnMem = null; S.learnToday = null; S.notices = []; S.noticeId = 1; S.dismissed = new Set();
+  S.learnMem = null; S.learnToday = null; S.notices = []; S.noticeId = 1; S.step = 0; S.acts = [];
   S.heistDay = 0; // (en ny simulering: ingen kupp har varit – annars följer en tidigare simulerings kupp med i samma process)
   if (opts.strategy) S.strategy = opts.strategy;
   // slumpen: incLevel (av/lugn/normal/kaos), eller autoInc (sant = normal, falskt = av) som förr

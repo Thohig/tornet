@@ -5,10 +5,11 @@
 // spelarens åtgärder via `act()` (tabellen `ACTIONS`), `changeStrategy`, `triggers()` (registrets incidenter och
 // händelserna i `EXTRA_TRIGGERS` – allt som kan framkallas: `act('trigger', typ, mål)` där mål är våning för brand
 // och hiss-id för fel/värme/linbrott)
-import { STRAT_NAMES } from './config.js';
-import { S, log } from './state.js';
+import { BX0, LOBBY, STRAT_NAMES, WAIT_X1, surf } from './config.js';
+import { S, clockStr, hooks, log } from './state.js';
+import { clamp } from './util.js';
 import { pev, spawnVisitor } from './people.js';
-import { spawnBus } from './tour.js';
+import { busFrom, spawnBus } from './tour.js';
 import { endVisning, nextVisning, orderVisning } from './visning.js';
 import { heistChoice } from './heist.js';
 import { systems } from './systems.js';
@@ -75,8 +76,8 @@ export const ACTIONS = {
   stormMode: m => { if (!S.storm) return; setStormMode(m); playerChose('storm', m === 'sway' ? 'Svajläge' : 'Kör som vanligt', { inc: 'storm' }); },
   fan: id => { startFan(car(id)); if (car(id).hot) playerChose(`heat${id}`, sv`Extrafläkten i ${car(id).name}`, { inc: 'heat', car: id }); },
   service: id => orderService(car(id)),
-  visitor: (f, x) => spawnVisitor(f, x),
-  bus: () => spawnBus(),
+  visitor: (f, x) => visitorNow(f, x),
+  bus: () => busNow(),
   // Murphys lag: kaosknappen – allt som kan gå fel går fel, en gång per dygn (chaos.js)
   chaos: () => startChaos(),
   // kuppen: polisens val – strömmen (cut/wait), var insatsstyrkan går in (garage/tak), tåget (stop/go), gå in nu (storm)
@@ -107,7 +108,49 @@ export const ACTIONS = {
   moveWind: c => { if (!S.move) return; setMoveWind(c); playerChose('move', c === 'varu' ? 'Lasset vid luckan i varuhissen' : 'Lasset vid luckan väntar'); },
 };
 
-/** Utför en spelaråtgärd. */
+/** Utför en spelaråtgärd direkt (testerna; gränssnittet går via kön, queueAct). */
 export function act(name, ...args) {
   return ACTIONS[name](...args);
+}
+
+// ---------- Kön: åtgärder som gäller i ett bestämt steg ----------
+// En åtgärd gäller i steget `at` (S.step), före allt annat i steget. I enspelarläget lägger gränssnittet den i
+// nuvarande steg (den körs i nästa steg som tas, eller direkt om spelet står pausat). I multiplayer bestämmer
+// servern steget (nu + en fördröjning) och skickar åtgärden till alla, så att alla kör den i samma steg. Kön ligger
+// i S (S.acts), så att den följer med när huset sparas. Svaret går till gränssnittet genom hooks.acted.
+
+/** Lägg en åtgärd i kön. who = vem som gjorde den (spelaren; '' = det här fönstret). Samma steg: i den ordning de kom.
+ * @param {number} at @param {string} who @param {string} name @param {...any} args */
+export function queueAct(at, who, name, ...args) {
+  if (!Object.hasOwn(ACTIONS, name)) throw new Error(`queueAct: okänd åtgärd ${name}`);
+  let i = S.acts.length;
+  while (i > 0 && S.acts[i - 1].at > at) i--;
+  S.acts.splice(i, 0, { at, who, name, args });
+}
+/** Kör de åtgärder i kön som gäller i det här steget (eller borde ha gällt tidigare). Anropas först i step (sim.js). */
+export function runActs() {
+  while (S.acts.length && S.acts[0].at <= S.step) {
+    const a = /** @type {import('./state.js').QueuedAct} */ (S.acts.shift());
+    hooks.acted(a, ACTIONS[a.name](...a.args));
+  }
+}
+
+/** Turistbussen: texten i hallen och loggen när den inte kan komma (då finns inget att se). */
+function busNow() {
+  const n = spawnBus();
+  if (n < 0) return n; // (en buss står redan vid hållplatsen)
+  const x = BX0 + 200, y = surf(LOBBY) - 90;
+  if (n) { S.fx.push({ x, y, text: 'TURISTBUSS!', color: '#ff8c42', life: 2, size: 30 }); return n; }
+  const h = busFrom();
+  S.fx.push({ x, y, text: h === null ? 'STÄNGT – KOM IMORGON!' : sv`FÖRST KL ${clockStr(h)}!`, color: '#ff5d52', life: 2.5, size: 24 });
+  log(h === null ? 'Bussen vände – takterrassen och Sky Café hinner inte ta emot en tur till i dag'
+    : sv`Bussen vände – takterrassen och Sky Café är stängda, Stadsturen kan komma från ${clockStr(h)}`, 'sys');
+  return n;
+}
+/** En besökare på våningen f vid x (inte vid brand): ”+1!” eller ”STÄNGT!” i hallen. @param {number} f @param {number} x */
+function visitorNow(f, x) {
+  if (S.fire) return null;
+  const v = spawnVisitor(f, clamp(x, BX0 + 40, WAIT_X1 - 20));
+  S.fx.push(v ? { x, y: surf(f) - 70, text: '+1!', color: '#7cf06b', life: 1.2 } : { x, y: surf(f) - 70, text: 'STÄNGT!', color: '#ff5d52', life: 1.2 });
+  return v;
 }

@@ -58,7 +58,7 @@ att någon ser det, och driften. Kravet bryts ner i faserna:
 
 | Risk | Vad som görs | Fas |
 |---|---|---|
-| Något växer över dygnen (minne, ögonblicksbildens storlek) | test på **1 000 dygn** i följd i Node (≈35 min, långsamt test som inte körs i snabbläget) med tak på `saveState()` | 3 |
+| Något växer över dygnen (minne, ögonblicksbildens storlek) | **1 000 dygn** i följd i Node (`npm run year`, ≈12 min, eget kommando utanför check och CI) med tak på `saveState()` | 3 |
 | Räknare som växer för evigt (`S.nextId` ≈ 10⁸ efter ett år, namn byggda på id) | id räknas med vanliga tal, aldrig `\|0`; namn byggs inte på id:t | 3 |
 | `S.step` ≈ 10⁹ efter ett år, ≈2,1·10⁹ efter drygt två år | aldrig heltalsoperationer (`\|0`, `>>`) på steget; testet sätter steget nära 2³¹ och kör vidare | 4 |
 | Ett tillstånd som fastnar (en hiss som aldrig lagas, en incident som aldrig tar slut, en evig kö) | **vakten i drift** (fas 5): servern kör reglerna ur `watcher()` | 5 |
@@ -110,7 +110,7 @@ håller `npm run check` grönt och kan committas för sig.
   `S.noticeId` nollställdes inte av `newSim` (och `S.lastInc.id` bygger på den).
 - Kvar: köra `/tests.html` för hand i Safari och Firefox.
 
-### Fas 3 – spara och läsa in huset (tidigare fas 7)
+### Fas 3 – spara och läsa in huset (klar 18 december 2026)
 - `saveState()` / `loadState(data)` i `sync.js`. Referenser mellan objekt (personer, hissar, tilldelningar,
   incidenternas personer) skrivs som id och knyts ihop igen vid inläsningen. Typerna i `state.js` och
   `INIT`/`newStats()` anger vilka fält som finns, så det går att göra systematiskt i stället för fält för fält.
@@ -129,8 +129,28 @@ håller `npm run check` grönt och kan committas för sig.
 - **Äldre ögonblicksbilder.** När koden ändras måste huset kunna läsas in med den nya koden. Fält som saknas i en
   äldre bild får sitt värde ur `INIT`, och bilden bär ett versionsnummer. Ett test läser in en sparad bild (fil i
   `tests/`) med den aktuella koden.
+- *Byggt:* `saveState()`/`loadState()` i `sync.js`. Varje objekt står en gång i en tabell och hänvisas till med
+  nummer (delade objekt och cykler blir rätt), config-data sparas som sin sökväg (`SPOTS.3.2`, hissarnas `legs`),
+  och NaN/±∞/−0/undefined har egna märken. Dygnets schema (`S.sched`) var closures och är nu data
+  (`{ at, kind, arg }`, `SCHED_RUN` i sim.js). Bara `S`, slumpströmmarna och tempot ändras under dygnet; de andra
+  variablerna på modulnivå är cacher. En bild kl 17 i det långa dygnet: ≈650 kB, ≈110 kB gzip; spara 5 ms,
+  läsa in 11 ms.
+- *Testerna:* spara → läsa in → fortsätta (18 sparningar mitt i brand, storm, flytt, linbrott, kaos …, med ett
+  annat hus emellan) ger samma kontrollsumma varje sekund; 30 dygn i följd utan att bilden växer (tak 1 500 kB);
+  äldre bilder i `tests/snapshots/` (`npm run snapshot`, en per `SAVE_VERSION`) läses in och går vidare, och testet
+  larmar om en person eller hiss har fått ett fält som bilden saknar (höj `SAVE_VERSION`, skriv en översättning i
+  `MIGRATIONS`). Fält som saknas i `S` får sitt värde ur `initialState()`.
+- *Ett år:* `npm run year` (`tests/year.mjs`) kör 1 000 korta dygn med driftchefen och slumpen Normalt, sparar och
+  läser in var 100:e dygn och larmar för en bild över taket, en hiss som inte är i drift, en incident som står kvar
+  eller en person som är kvar i huset vid tre dygnsskiften i rad. Det tar ≈12 min och ligger därför utanför
+  `npm run check` och CI.
+  *Första körningen (18 december, frö 42):* 1 000 dygn på 11 min med 10 omstarter. Största bilden 519 kB, högst
+  112 personer, slitage högst 0,94, `nextId` ≈110 000. Längst ur drift i ett sträck 0,97 dygn (X2), längst
+  pågående incident en flytt på 3,4 korta dygn (≈20 min i verklig tid), och ingen person kvar över ett
+  dygnsskifte. Inget växte och inget fastnade. Node-processens heap nådde ≈200 MB (med skräp som inte hunnit
+  samlas in): mät minnet på servern innan `MemoryMax` sätts i fas 7.
 
-### Fas 4 – åtgärder som gäller i ett bestämt steg
+### Fas 4 – åtgärder som gäller i ett bestämt steg (klar 18 december 2026)
 - `S.step` (heltal) räknas upp i `step()`. `queueAct(steg, namn, ...args)` lägger åtgärden i en kö, och `step`
   kör stegets åtgärder först. Lokalt (utvecklingsläget, testerna) gäller åtgärden i nästa steg, vilket inte märks.
 - `S.step` når ≈10⁹ efter ett år och passerar 2³¹ efter drygt två. Steget går aldrig genom heltalsoperationer
@@ -144,6 +164,13 @@ håller `npm run check` grönt och kan committas för sig.
   returvärdet finns inte längre när åtgärden skickas över nätet, och feedbacken görs i stället i åtgärden enligt
   ovan.
 - Ett test kontrollerar att en åtgärd via kön ger samma dygn som samma åtgärd direkt i samma steg.
+- *Byggt:* `S.step` och kön `S.acts` (sparas med huset), `queueAct(steg, vem, namn, …)` och `runActs()` först i
+  `step` (actions.js). Gränssnittets `act()` (input.js) lägger åtgärden i nuvarande steg och kör den direkt när
+  spelet står pausat. Fönstrets fält ligger i `LOC` (nya `local.js`): också `anim`, `camTarget`, `dismissed` och
+  `trackDirty`, utöver listan ovan. Bussens och besökarens texter och loggrad görs i åtgärden; att följa besökaren
+  sker genom `hooks.acted` hos den som lade till hen (`who`). Simuleringen når gränssnittet bara genom `hooks`
+  (`pev` ersätter `S.sel` i people.js). Testerna: kön ger samma hus som direkta åtgärder, och åtgärderna körs i sitt
+  steg och i den ordning de kom kring 2³¹.
 
 ### Fas 5 – servern (Node, ny mapp `server/`)
 - WebSocket-server (`ws`) som importerar `src/` direkt. **Ett enda hus** för alla, utan rumskoder: man går in i

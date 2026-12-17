@@ -17,6 +17,7 @@ import { BASE_Y, SEAM_Y, shaftTop, stackedAbove, UX1 } from './pixbuilding.js';
 import { stairSign, winFig } from './pixhall.js';
 import { blinkOf, drawTrappedPx } from './pixcars.js';
 import { sv } from './sv.js';
+import { LOC } from './local.js';
 /** @typedef {import('./elevators.js').Elevator} Elevator */
 
 // ---------- Flyttdagen ----------
@@ -59,7 +60,7 @@ export function drawHoistPx() {
   R(tip - 2, ay - 10, 5, 5, INK); R(tip - 1, ay - 9, 3, 3, PAL.steel); // blocket
   if (out < 1) return;
   // linorna (talja: två parter) och kroken – svänger i blåsten
-  const sway = Math.round(Math.sin(S.anim * 2.1) * wind * 8);
+  const sway = Math.round(Math.sin(LOC.anim * 2.1) * wind * 8);
   const hy = Y(H.y), hx = tip + sway;
   if (hy < -60 || ay > lo.height + 60) return;
   line(tip - 1, ay - 7, hx - 1, hy - 8, '#3a3f4a'); line(tip + 1, ay - 7, hx + 1, hy - 8, '#3a3f4a');
@@ -74,7 +75,7 @@ export function drawHoistPx() {
       g.drawImage(cg.c, lx, ly);
     }
   }
-  if (H.halted && Math.sin(S.anim * 5) > -0.2) label(H.halted === 'blåst' ? 'VINDSTOPP' : 'STOPP', hx, hy - 24, '#ff5d52', '#ffffff');
+  if (H.halted && Math.sin(LOC.anim * 5) > -0.2) label(H.halted === 'blåst' ? 'VINDSTOPP' : 'STOPP', hx, hy - 24, '#ff5d52', '#ffffff');
 }
 
 /** det som står packat i trapphallen utanför lägenheten och det som väntar vid flyttbilen på lastkajen */
@@ -112,22 +113,22 @@ export function drawRoofPx() {
       const k = Math.min(1, (e.heat - WARM_AT * 0.85) / 0.4);
       R(X(cx) - 9, Y(cy) + 7, 18, 2, `rgba(255,${Math.round(140 - k * 100)},40,${0.4 + k * 0.5})`);
       for (let i = 0; i < 3; i++) {
-        const t = (S.anim * 0.8 + i / 3) % 1;
+        const t = (LOC.anim * 0.8 + i / 3) % 1;
         g.globalAlpha = (1 - t) * (0.4 + k * 0.6);
         g.drawImage(PUFF(2 + Math.round(t * 2)), X(cx) - 4 + i * 3, Y(cy) - 12 - Math.round(t * 12));
         g.globalAlpha = 1;
       }
     }
     // överhettad: luften dallrar över maskinen
-    if (e.hot) for (let i = 0; i < 6; i++) { const t = (S.anim * 1.2 + i / 6) % 1; R(X(cx) - 6 + i * 2 + Math.round(Math.sin(S.anim * 6 + i) * 1.5), Y(cy) - 10 - Math.round(t * 10), 1, 2, 'rgba(255,220,160,.45)'); }
+    if (e.hot) for (let i = 0; i < 6; i++) { const t = (LOC.anim * 1.2 + i / 6) % 1; R(X(cx) - 6 + i * 2 + Math.round(Math.sin(LOC.anim * 6 + i) * 1.5), Y(cy) - 10 - Math.round(t * 10), 1, 2, 'rgba(255,220,160,.45)'); }
     // förvarning: motorn brummar ansträngt och börjar glöda
     if (S.warn && S.warn.type === 'heat' && S.warn.car === e.id) {
       const k = clamp((S.t - S.warn.t0) / (S.warn.until - S.warn.t0), 0, 1);
-      R(X(cx) - 9, Y(cy) + 7, 18, 2, `rgba(255,140,40,${(0.2 + 0.5 * k * (0.6 + 0.4 * Math.sin(S.anim * 9))).toFixed(2)})`);
-      if (Math.sin(S.anim * 5) > 0) label('BRUMMM…', X(cx), Y(cy) - 20, '#ffe9a8', INK);
+      R(X(cx) - 9, Y(cy) + 7, 18, 2, `rgba(255,140,40,${(0.2 + 0.5 * k * (0.6 + 0.4 * Math.sin(LOC.anim * 9))).toFixed(2)})`);
+      if (Math.sin(LOC.anim * 5) > 0) label('BRUMMM…', X(cx), Y(cy) - 20, '#ffe9a8', INK);
     }
     if (e.fan) {
-      const fx = X(cx) + 11, fy = Y(cy) - 3, a = S.anim * 14;
+      const fx = X(cx) + 11, fy = Y(cy) - 3, a = LOC.anim * 14;
       box(fx - 4, fy - 4, 9, 9, PAL.steel);
       for (let i = 0; i < 3; i++) { const b = a + i * 2.094; R(fx + Math.round(Math.cos(b) * 2.5), fy + Math.round(Math.sin(b) * 2.5), 1, 1, INK); }
       R(fx, fy, 1, 1, INK);
@@ -150,7 +151,7 @@ export function drawRoofPx() {
   box(bx, by, bw, bh, PAL.sign); R(bx + 1, by + 1, bw - 2, 1, PAL.signHi); R(bx + 1, by + bh - 2, bw - 2, 1, PAL.signLo);
   const nb = Math.floor((bw - 12) / 10);
   for (let i = 0; i < nb; i++) {
-    const on = S.power && (Math.floor(S.anim * 4) + i) % 3 === 0;
+    const on = S.power && (Math.floor(LOC.anim * 4) + i) % 3 === 0;
     for (const yy of [by + 3, by + bh - 5]) R(bx + 6 + i * 10, yy, 2, 2, on ? PAL.bulbOn : PAL.bulbOff);
   }
   const ts = Math.max(1, Math.min(4, Math.floor((bw - 10) / textW('SKYSKRAPAN'))));
@@ -161,10 +162,10 @@ export function drawRoofPx() {
   // vimpel i masten: står rakt ut i stormen
   const w = windAt(), fl0 = Y(40), flen = 5 + Math.round(w * 16);
   for (let i = 0; i < flen; i++) {
-    const wave = Math.round(Math.sin(S.anim * (3 + w * 9) - i * 0.6) * (1.5 - w) * (i / flen) * 2 + (1 - w) * i * 0.5);
+    const wave = Math.round(Math.sin(LOC.anim * (3 + w * 9) - i * 0.6) * (1.5 - w) * (i / flen) * 2 + (1 - w) * i * 0.5);
     R(ax + 2 + i, fl0 + wave, 1, Math.max(1, 4 - Math.floor(i * 3 / flen)), i % 6 < 3 ? '#ffe14d' : '#2a5db0');
   }
-  const blink = Math.sin(S.anim * 4) > 0;
+  const blink = Math.sin(LOC.anim * 4) > 0;
   if (blink) R(ax - 4, Y(20) - 4, 10, 10, `rgba(255,45,85,${0.35 + n * 0.3})`);
   box(ax - 2, Y(20) - 2, 6, 6, blink ? '#ff2d55' : '#7a2033');
 }
@@ -179,7 +180,7 @@ export function drawCleanerPx() {
   const wall = X(UX1 + 7), ay = Y(ROOF_Y - 10), ax0 = wall - 4, ax1 = wall + 26;
   // armen på taket med två linor
   R(ax0, ay - 8, 2, 9, INK); R(ax0, ay - 1, ax1 - ax0 + 2, 3, INK); R(ax0 + 1, ay, ax1 - ax0, 1, PAL.steel);
-  const sway = Math.round(Math.sin(S.anim * 2.6) * wind * 6);
+  const sway = Math.round(Math.sin(LOC.anim * 2.6) * wind * 6);
   const gx = wall + 3 + sway, gw = 22, gy = Y(G0.y);
   if (gy < -20 || ay > lo.height + 20) return;
   for (const cx of [gx + 3, gx + gw - 4]) line(cx - sway, ay + 2, cx, gy - 12, '#3a3f4a');
@@ -192,13 +193,13 @@ export function drawCleanerPx() {
     line(rx, ay + 2, rx, ry - PERSON_H + 2, '#ff8c42');
     g.drawImage(personSprite(winFig(hasse, 2), 'front', 0, 1, { blink: blinkOf(hasse) }), rx - PERSON_W / 2, ry - PERSON_H + 1);
   } else if (hasse) {
-    const bob = G0.scrub ? Math.round(Math.sin(S.anim * 5) * 1) : 0;
+    const bob = G0.scrub ? Math.round(Math.sin(LOC.anim * 5) * 1) : 0;
     g.drawImage(personSprite(winFig(hasse, wind > 0.5 ? 1 : 0), 'side', 0, -1, { blink: blinkOf(hasse) }), gx + 4, gy - PERSON_H + 1 + bob);
     if (G0.scrub && wind < 0.5) {
       // skrapan går upp och ner mot fasaden; det glittrar där det blivit rent
-      const sy = gy - 16 + Math.round(Math.sin(S.anim * 4) * 6);
+      const sy = gy - 16 + Math.round(Math.sin(LOC.anim * 4) * 6);
       line(gx + 6, gy - 11, wall + 1, sy, '#8a5a2b'); R(wall, sy - 3, 2, 7, INK); R(wall + 1, sy - 2, 1, 5, '#36c5d6');
-      if (Math.sin(S.anim * 7) > 0.6) R(wall - 2 + Math.round(vrand(0, 3)), sy + Math.round(vrand(-8, 8)), 1, 1, '#ffffff');
+      if (Math.sin(LOC.anim * 7) > 0.6) R(wall - 2 + Math.round(vrand(0, 3)), sy + Math.round(vrand(-8, 8)), 1, 1, '#ffffff');
     }
   }
   if (GS && GS.ph === 'stuck') { box(gx + gw / 2 - 3, gy - 22, 7, 7, '#ffd23f'); text(g, '!', gx + gw / 2, gy - 21, INK, 'center'); }
@@ -210,7 +211,7 @@ export function drawCleanerPx() {
   if (free(gx + 1, gy - 6, gw - 2, 7)) text(g, 'PUTS', gx + gw / 2, gy - 5, INK, 'center');
   // droppar från skrapan
   if (G0.scrub) for (let i = 0; i < 3; i++) {
-    const k = (S.anim * 0.9 + i / 3) % 1;
+    const k = (LOC.anim * 0.9 + i / 3) % 1;
     R(gx + 4 + i * 6, gy + 2 + Math.round(k * 40), 1, 2, `rgba(120,200,255,${1 - k})`);
   }
 }
@@ -220,11 +221,11 @@ export function drawHeliPx() {
   const bot = floorY(ROOF_F) - 4, x = X(476), y = Y(bot - 30 + Hh.y);
   const s = HELI();
   g.drawImage(s, x - 17, y - 8);
-  const span = Math.round(28 * Math.abs(Math.cos(S.anim * (Hh.state === 'parked' ? 4 : 25))));
+  const span = Math.round(28 * Math.abs(Math.cos(LOC.anim * (Hh.state === 'parked' ? 4 : 25))));
   R(x - span + 2, y - 10, span * 2, 2, INK); R(x - span + 3, y - 10, span * 2 - 2, 1, '#94a3b8');
   R(x + 2, y - 9, 2, 2, INK);
   text(g, 'VIP', x - 2, y - 2, '#ffe14d', 'left', 1, INK);
-  if (Hh.state !== 'parked') for (let i = 0; i < 4; i++) { const k = (S.anim * 2 + i / 4) % 1; const r = Math.round(15 + k * 25); R(x - r, Y(bot) - 2 - i, 4, 1, 'rgba(255,255,255,.6)'); R(x + r, Y(bot) - 2 - i, 4, 1, 'rgba(255,255,255,.6)'); }
+  if (Hh.state !== 'parked') for (let i = 0; i < 4; i++) { const k = (LOC.anim * 2 + i / 4) % 1; const r = Math.round(15 + k * 25); R(x - r, Y(bot) - 2 - i, 4, 1, 'rgba(255,255,255,.6)'); R(x + r, Y(bot) - 2 - i, 4, 1, 'rgba(255,255,255,.6)'); }
 }
 /** hur långt släckningen har kommit (0–1): från att brandmännen är framme tills branden är ute */
 export const fireProg = F => (F.outAt !== null ? clamp(1 - (F.outAt - S.t) / 28, 0, 1) : 0);
@@ -236,7 +237,7 @@ export function drawSmokePx() {
     if (!W || W.type !== 'fire') return;
     const k0 = clamp((S.t - W.t0) / (W.until - W.t0), 0, 1), top = floorY(W.floor + 1) + 4;
     for (let i = 0; i < 4; i++) {
-      const k = (S.anim * 0.3 + i / 4) % 1, x = DOOR_X + 6 + i * 9 + Math.sin(S.anim * 1.5 + i) * 4;
+      const k = (LOC.anim * 0.3 + i / 4) % 1, x = DOOR_X + 6 + i * 9 + Math.sin(LOC.anim * 1.5 + i) * 4;
       g.globalAlpha = (1 - k) * 0.25 * (0.4 + k0); g.drawImage(PUFF(2 + Math.round(k * 2)), X(x) - 2, Y(top + 40 - k * 40) - 2);
     }
     g.globalAlpha = 1;
@@ -245,8 +246,8 @@ export function drawSmokePx() {
   const prog = fireProg(F);
   const top = floorY(F.floor + 1) + 4;
   for (let i = 0; i < 14; i++) {
-    const k = (S.anim * 0.35 + i / 14) % 1;
-    const x = 120 + (i * 37) % 820 + Math.sin(S.anim + i) * 10;
+    const k = (LOC.anim * 0.35 + i / 14) % 1;
+    const x = 120 + (i * 37) % 820 + Math.sin(LOC.anim + i) * 10;
     if (x < LAND_X0 - 20) continue;
     const y = top + 30 - k * FLOOR_H * 1.8, r = Math.round((10 + k * 22) / PX);
     g.globalAlpha = (1 - k) * 0.55 * (1 - prog);
@@ -270,7 +271,7 @@ export function drawOutagePx() {
   }
   const O = S.outage;
   R(X(LAND_X0 - 20), Y(ROOF_Y - 4), lo.width, Y(BASE_Y) - Y(ROOF_Y - 4), `rgba(8,4,28,${O && O.gen ? 0.48 : 0.62})`);
-  const on = Math.sin(S.anim * 5) > 0;
+  const on = Math.sin(LOC.anim * 5) > 0;
   for (let f = 0; f < FLOORS; f++) {
     const top = Y(floorY(f + 1) + 4);
     if (top < -60 || top > lo.height) continue;
@@ -282,7 +283,7 @@ export function drawOutagePx() {
   if (O && O.gen) {
     const gx = X(UX1 - 40), gy = Y(ROOF_Y - 70);
     box(gx - 15, gy, 30, 11, PAL.green); text(g, 'RESERV', gx, gy + 2, '#ffffff', 'center');
-    for (let i = 0; i < 2; i++) { const k = (S.anim * 0.9 + i * 0.5) % 1; g.globalAlpha = 1 - k; g.drawImage(PUFF(2 + Math.round(k * 2)), gx + 9, gy - 4 - Math.round(k * 10)); g.globalAlpha = 1; }
+    for (let i = 0; i < 2; i++) { const k = (LOC.anim * 0.9 + i * 0.5) % 1; g.globalAlpha = 1 - k; g.drawImage(PUFF(2 + Math.round(k * 2)), gx + 9, gy - 4 - Math.round(k * 10)); g.globalAlpha = 1; }
   }
 }
 export function drawBannersPx() {
@@ -294,7 +295,7 @@ export function drawBannersPx() {
   // (view.js) – mitt i hela bilden hamnar skylten halvvägs utanför. Får den inte plats blir texten mindre.
   const [vx0, vx1] = visibleX(), vw = vx1 - vx0;
   list.forEach(([t, c], i) => {
-    const s = plain(t), on = Math.sin(S.anim * 6) > -0.3, y = Math.round(VIEW.camY / PX) - CY + 6 + i * 18;
+    const s = plain(t), on = Math.sin(LOC.anim * 6) > -0.3, y = Math.round(VIEW.camY / PX) - CY + 6 + i * 18;
     const sc = textW(s) * 2 + 16 <= vw - 4 ? 2 : 1, w = textW(s) * sc + 16, h = sc === 2 ? 16 : 11;
     const cx = Math.round(clamp(vx0 + vw / 2, vx0 + w / 2 + 2, vx0 + vw - w / 2 - 2)), x = Math.round(cx - w / 2);
     pill(x, y, w, h, on ? c : INK);
@@ -312,7 +313,7 @@ export function drawSnowPx(dt) {
   if (snow.length > want) snow.length = want;
   const outside = (x, y) => y < ROOF_Y - 6 || x > BX1 + 8 || (x > UX1 + 8 && y < SEAM_Y - 6) || y > GROUND_Y + 2 && x > BX1;
   for (const f of snow) {
-    if (S.started && !S.paused) { f.y += f.v * dt * S.speed; f.x += (Math.sin(S.anim + f.p) * 8 + w * 90) * dt * S.speed; }
+    if (LOC.started && !LOC.paused) { f.y += f.v * dt * LOC.speed; f.x += (Math.sin(LOC.anim + f.p) * 8 + w * 90) * dt * LOC.speed; }
     if (f.y > VIEW.camY + VIEW.viewH + 20 || f.x > W + 10) { f.y = VIEW.camY - vrand(0, 40); f.x = vrand(LAND_X0 - 100, W); }
     if (outside(f.x, f.y)) R(X(f.x), Y(f.y), 1, 1, 'rgba(255,255,255,.85)');
   }
@@ -339,7 +340,7 @@ export function drawMedicPx() {
   if (!A || A.state === 'done' || A.state === 'called') return;
   const top = Y(floorY(LOBBY + 1) + 4), bot = Y(floorY(LOBBY) - 4), x0 = X(LAND_X0);
   if (bot < 0 || top > lo.height) return;
-  const on = Math.sin(S.anim * 12) > 0;
+  const on = Math.sin(LOC.anim * 12) > 0;
   if (on) R(x0, top, X(INNER_X1) - x0, bot - top, 'rgba(60,120,255,.12)');
   const x1 = X(INNER_X1);
   box(x1 - 22, top + 3, 7, 5, on ? '#3f7cff' : '#1b2a6e');
@@ -354,7 +355,7 @@ export function drawWeatherPx() {
   // regnet piskar snett i vinden
   const w = windAt(), n = Math.round(40 + w * 80), slant = Math.round(1 + w * 3);
   for (let i = 0; i < n; i++) {
-    const rx = ((i * 97 + S.anim * (60 + w * 90)) % (lo.width + 40)) - 20, ry = ((i * 53 + S.anim * 260) % (lo.height + 20)) - 10;
+    const rx = ((i * 97 + LOC.anim * (60 + w * 90)) % (lo.width + 40)) - 20, ry = ((i * 53 + LOC.anim * 260) % (lo.height + 20)) - 10;
     R(Math.round(rx), Math.round(ry), 1, 3, 'rgba(180,200,255,.35)'); R(Math.round(rx) + slant, Math.round(ry) + 3, 1, 2, 'rgba(180,200,255,.25)');
   }
 }
@@ -374,7 +375,7 @@ export function drawLightningPx() {
 export function drawPolicePx() {
   const Hs = S.heist;
   if (!Hs || !Hs.police || (Hs.ph === 'done' && !Hs.caught)) return;
-  const on = Math.sin(S.anim * 10) > 0;
+  const on = Math.sin(LOC.anim * 10) > 0;
   for (const f of Hs.plan === 'garage' && DOCK >= 0 ? [LOBBY, DOCK] : [LOBBY]) {
     const top = Y(floorY(f + 1) + 4), bot = Y(floorY(f) - 4);
     if (bot < 0 || top > lo.height) continue;
@@ -391,7 +392,7 @@ export function drawBrigadePx() {
   if (bot < 0 || top > lo.height) return;
   const x0 = X(LAND_X0), x1 = X(INNER_X1);
   if (S.brigade || (S.fire && S.fire.brigade)) {
-    const on = Math.sin(S.anim * 11) > 0;
+    const on = Math.sin(LOC.anim * 11) > 0;
     R(x0, top, x1 - x0, bot - top, on ? 'rgba(255,45,85,.10)' : 'rgba(60,120,255,.10)');
     box(x1 - 32, top + 3, 7, 5, on ? '#ff2d55' : '#7a2033'); box(x1 - 22, top + 3, 7, 5, on ? '#1b2a6e' : '#3f7cff');
     lobbySign('brigade');

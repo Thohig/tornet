@@ -17,6 +17,7 @@ import { BUS_LEN, BUS_STOP_X } from './tour.js';
 import { buttonsMode, hallLit } from './buttons.js';
 import { assignedTo, keyed } from './dispatch.js';
 import { box, cloudSprite, CY, g, INK, layer, line, lo, MOON, nightStep, once, pill, R, reserve, SUN, X, X0, Y } from './pixcore.js';
+import { LOC } from './local.js';
 /** @typedef {import('./elevators.js').Elevator} Elevator */
 
 // ---------- Himmel (förberäknad, med rastrerad övergång som på 16-bitarstiden) ----------
@@ -51,14 +52,14 @@ export function drawSkyAll(h) {
   g.drawImage(sc, 0, -CY);
   const n = nightness(h);
   if (n > 0.05) for (const s of stars) {
-    const tw = Math.sin(S.anim * 3 + s.x) > 0.3;
+    const tw = Math.sin(LOC.anim * 3 + s.x) > 0.3;
     R(X(s.x), Y(s.y), 1, 1, tw ? `rgba(255,255,220,${n})` : `rgba(255,255,220,${n * 0.5})`);
     if (s.r > 1.6 && tw) { R(X(s.x) - 1, Y(s.y), 3, 1, `rgba(255,255,220,${n * 0.6})`); R(X(s.x), Y(s.y) - 1, 1, 3, `rgba(255,255,220,${n * 0.6})`); }
   }
   const tt = clamp((h - 6.5) / 13, 0, 1);
   if (n < 0.8) {
     const sx = W - 40 - tt * (W - 80), sy = 100 - Math.sin(tt * Math.PI) * 60;
-    const k = Math.floor(S.anim * 2) % 2;
+    const k = Math.floor(LOC.anim * 2) % 2;
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + k * Math.PI / 8; R(X(sx) + Math.round(Math.cos(a) * 11), Y(sy) + Math.round(Math.sin(a) * 11), 2, 2, '#ffb627'); }
     const s = SUN(); g.drawImage(s, X(sx) - 8, Y(sy) - 8);
   } else { const m = MOON(); g.drawImage(m, X(870) - 10, Y(60) - 10); }
@@ -148,8 +149,8 @@ export function drawStreetPx(dt, h) {
   R(lx, gy - 34, 2, 34, '#3a3f48'); R(lx - 6, gy - 35, 8, 2, '#3a3f48'); R(lx - 7, gy - 33, 4, 2, S.power && n > 0.3 ? '#ffe14d' : '#9aa3ad');
   if (S.power && n > 0.3) for (let r = 0; r < 30; r++) { const w = 3 + Math.round(r * 0.6); R(lx - 5 - (w >> 1), gy - 31 + r, w, 1, `rgba(255,236,170,${(0.1 * n).toFixed(3)})`); }
   // fotgängare: fler i rusningen, nästan inga på natten
-  if (S.started && !S.paused) {
-    walkerT -= dt * S.speed;
+  if (LOC.started && !LOC.paused) {
+    walkerT -= dt * LOC.speed;
     const rate = n > 0.7 ? 0.1 : (h > 7 && h < 9.5) || (h > 16 && h < 18.5) ? 0.9 : 0.4;
     if (walkerT <= 0 && walkers.length < 6 && S.people.length) {
       walkerT = vrand(1, 3) / rate;
@@ -159,7 +160,7 @@ export function drawStreetPx(dt, h) {
         tie: vrand(0, 1) < 0.3, tieC: vpick(SHIRT), stripe: vrand(0, 1) < 0.5, acc: vpick([0, 0, 1, 2, 3, 5]) };
       walkers.push({ x: dir > 0 ? BX1 - 10 : W + 10, dir, v: vrand(24, 40), look, child: vrand(0, 1) < 0.1, mood: 0, id: 7000 + walkerN++, depth: vrand(0, 3) });
     }
-    for (const w of walkers) w.x += w.dir * w.v * dt * S.speed;
+    for (const w of walkers) w.x += w.dir * w.v * dt * LOC.speed;
   }
   for (let i = walkers.length - 1; i >= 0; i--) if (walkers[i].x < BX1 - 20 || walkers[i].x > W + 20) walkers.splice(i, 1);
   g.save(); g.beginPath(); g.rect(sx0, gy - 40, sx1 - sx0, 48); g.clip();
@@ -180,12 +181,12 @@ const truck = { x: /** @type {number|null} */ (null) };
 function truckTick(dt) {
   const F = S.fire;
   const want = !!(S.brigade || (F && (F.brigade || F.brigadeAt - S.t < 3.5)));
-  const step = S.started && !S.paused ? TRUCK_V * dt * S.speed : 0;
+  const step = LOC.started && !LOC.paused ? TRUCK_V * dt * LOC.speed : 0;
   if (want) truck.x = truck.x === null || truck.x < TRUCK_PARK ? (truck.x === null ? BX1 + 440 : TRUCK_PARK) : Math.max(TRUCK_PARK, truck.x - step);
   else if (truck.x !== null) { truck.x -= step; if (truck.x < BX1 - TRUCK_LEN - 20) truck.x = null; }
 }
 function drawFireTruckPx(x, gy) {
-  const w = Math.round(TRUCK_LEN / PX), h = 20, y = gy + 6 - h, on = Math.sin(S.anim * 11) > 0, parked = truck.x === TRUCK_PARK;
+  const w = Math.round(TRUCK_LEN / PX), h = 20, y = gy + 6 - h, on = Math.sin(LOC.anim * 11) > 0, parked = truck.x === TRUCK_PARK;
   // skåpet med rulljalusier och den vita randen, hytten fram (bilen kör åt vänster)
   box(x + 13, y + 2, w - 13, h - 5, '#c81e3a');
   R(x + 14, y + 11, w - 15, 2, '#ffffff');
@@ -213,7 +214,7 @@ function drawTruckLadderPx(x, gy) {
   line(x0, y0, x1 + 2, y1, '#cfd4da'); line(x0 + 2, y0, x1 + 4, y1 + 1, '#9aa3ad');
   R(x1 + 1, y1 - 3, 4, 4, '#c81e3a');
   for (let i = 0; i < 8; i++) {
-    const k = (S.anim * 1.8 + i / 8) % 1;
+    const k = (LOC.anim * 1.8 + i / 8) % 1;
     R(x1 - Math.round(k * 14), y1 - 2 + Math.round(k * k * 6), 2, 1, k < 0.8 ? '#9fd3ff' : '#ffffff');
   }
 }
@@ -223,7 +224,7 @@ function drawTruckLadderPx(x, gy) {
 function drawBusPx(T, gy, n) {
   const w = Math.round(BUS_LEN / PX), h = 21, x = X(T.x), y = gy + 4 - h;
   const standing = T.ph !== 'in' && T.ph !== 'out' && Math.abs(T.x - BUS_STOP_X) < 1;
-  const shake = T.honked && T.ph === 'back' && Math.sin(S.anim * 30) > 0.6 ? 1 : 0;
+  const shake = T.honked && T.ph === 'back' && Math.sin(LOC.anim * 30) > 0.6 ? 1 : 0;
   const y0 = y - shake, lit = S.power && n > 0.3;
   box(x, y0, w, h - 3, '#008080');
   R(x + 1, y0 + 1, w - 2, 1, light('#008080', 0.3));
@@ -314,7 +315,7 @@ function drawDockTrucksPx() {
     const p = at(clamp(u, 0, 1));
     g.save(); g.beginPath(); g.rect(rx0, top, X(BX1 + 7) - rx0 + 30, bot - top); g.clip();
     dockTruck(p.x, p.y, kind, open && u >= 1);
-    if (u < 1 && Math.floor(S.anim * 4) % 2) R(p.x - 1, p.y - 7, 1, 2, '#ff5d52'); // (backljuset)
+    if (u < 1 && Math.floor(LOC.anim * 4) % 2) R(p.x - 1, p.y - 7, 1, 2, '#ff5d52'); // (backljuset)
     g.restore();
   };
   // leveransbilen: x i simuleringen går från −260 (gatan) till 70 (vid kajen)
@@ -616,7 +617,7 @@ export function terminal(f) {
   const on = S.power || (S.outage && S.outage.gen);
   R(x + 1, y + 2, 9, 6, on ? '#0b1a10' : '#15171c');
   if (!on) return;
-  if (S.fire && S.fire.mode !== 'none') { if (Math.sin(S.anim * 8) > 0) text(g, '!', x + 5, y + 2, '#ff2d55', 'center'); return; }
+  if (S.fire && S.fire.mode !== 'none') { if (Math.sin(LOC.anim * 8) > 0) text(g, '!', x + 5, y + 2, '#ff2d55', 'center'); return; }
   // senaste tilldelningen på våningen (inom ett par sekunder): hissens namn i hissens färg
   let best = null;
   for (const p of S.people) {
@@ -624,5 +625,5 @@ export function terminal(f) {
     if (S.t - p.waitStart < 2.5 && (!best || p.waitStart > best.waitStart)) best = p;
   }
   if (best) { const e = S.elevators[best.assigned]; text(g, e.name, x + 5, y + 2, light(e.color, 0.25), 'center'); }
-  else if (Math.floor(S.anim * 2) % 2) R(x + 2, y + 6, 2, 1, '#7dff9a'); // blinkande markör: väntar på nästa
+  else if (Math.floor(LOC.anim * 2) % 2) R(x + 2, y + 6, 2, 1, '#7dff9a'); // blinkande markör: väntar på nästa
 }

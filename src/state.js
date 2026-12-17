@@ -4,13 +4,18 @@ import { START_H } from './config.js';
 // ---------- Tillstånd ----------
 /** En rad i loggen (S.log, nyast först) @typedef {{ time: string, text: string, kind: string, color: string|null, pid: number|null }} LogLine */
 /** En ljudeffekt/text som flyter upp i bilden (S.fx; bara grafiken räknar ner life och sätter band = våningsbandet där lika texter slås ihop) @typedef {{ x: number, y: number, text: string, color: string, life: number, size?: number, band?: number }} Fx */
-/** Kvälls- och nattpersonalens schema och stamgästerna (sim.js) @typedef {{ at: number, run: () => void, done?: boolean }} SchedEv */
+/** En spelaråtgärd som väntar på sitt steg: vem (spelaren), namnet i ACTIONS och argumenten (rena data) @typedef {{ at: number, who: string, name: string, args: any[] }} QueuedAct */
+/** Kvälls- och nattpersonalens schema och stamgästerna (sim.js) (data, inte funktioner: SCHED_RUN i sim.js gör det kind säger) @typedef {{ at: number, kind: string, arg: any, done?: boolean }} SchedEv */
 /** Väntande per våning och riktning, byggs om varje steg (sim.js) @typedef {{ u: import('./people.js').Person[], d: import('./people.js').Person[] }[]} WaitLists */
 
 // Alla fält i S deklareras här, även de som bara ett delsystem använder: S har typen av den här literalen
 // (GameState), så typkontrollen larmar för fält som inte finns (S.felstavat). Nytt fält = ny rad här.
-const INIT = {
-  started: false, paused: false, speed: 1, strategy: 'smart', tags: false,
+// En funktion, så att en äldre ögonblicksbild får värdena ur en ny kopia för fält den saknar (sync.js).
+const makeInit = () => ({
+  strategy: 'smart',
+  // stegräknaren (sim.js: räknas upp i varje steg, 0 i newSim) och spelaråtgärderna som väntar på sitt steg
+  // (queueAct i actions.js – multiplayer: servern bestämmer i vilket steg en åtgärd gäller)
+  step: 0, acts: /** @type {QueuedAct[]} */ ([]),
   t: 0, clock: 0, day: 1, anim: 0, tempo: 'lang', // tempo: dygnets längd (TEMPOS i config)
   seed: 0, acc: 0, // dygnets frö (newSim) och tid som inte hunnit bli ett steg (advance)
   // hur simuleringen startades (newSim): det som behövs för att starta om exakt samma dygn (repro.js)
@@ -22,10 +27,6 @@ const INIT = {
   // nytt dygn: 'mjuk' = huset rullar vidare kl 06 (rollDay i sim.js), 'ny' = dygnet börjar om från början (resetDay);
   // yesterday = gårdagens statistik efter ett mjukt dygnsskifte
   roll: 'ny', yesterday: /** @type {{ day: number, stats: Stats }|null} */ (null),
-  sel: /** @type {import('./people.js').Person|null} */ (null), hover: /** @type {import('./people.js').Person|null} */ (null), hoverDoor: /** @type {number|null} */ (null), carCycle: 0,
-  rosterFilter: 'all', logFilter: 'all',
-  // bara gränssnittet: kamerans mål (världs-y), hur länge kameran håller kvar det man klickat på, spårlappen behöver ritas om
-  camTarget: /** @type {number|null} */ (null), followHold: 0, trackDirty: false,
   // incidenter
   // slumpen: hur ofta incidenterna kommer av sig själva (av/lugn/normal/kaos, se INC_LEVELS i incidents.js)
   incLevel: 'normal', power: true, fire: /** @type {import('./incidents.js').Fire|null} */ (null), outage: /** @type {import('./incidents.js').Outage|null} */ (null),
@@ -70,15 +71,16 @@ const INIT = {
   notices: /** @type {Notice[]} */ ([]), noticeId: 1,
   // lärande parkering: dagens anrop per timme och våning, och minnet från tidigare dygn (följer med som slitaget)
   learnToday: /** @type {number[][]|null} */ (null), learnMem: /** @type {number[][]|null} */ (null),
-  // bara gränssnittet: informationsrutor som spelaren har stängt (läses aldrig av simuleringen)
-  dismissed: /** @type {Set<string>} */ (new Set()),
   // vem som sitter på vilken plats (plats i SPOTS → personens id). Ligger i tillståndet, inte i config,
   // så att config förblir ren data och flera simuleringar i samma process inte delar beläggning.
   occ: /** @type {Map<import('./config.js').Spot, number>} */ (new Map()),
-};
+});
+const INIT = makeInit();
 /** (mappad typ: typeof INIT ensam är öppen i en JS-fil och godtar vilket fält som helst) @typedef {{ [K in keyof typeof INIT]: (typeof INIT)[K] }} GameState */
 /** Speltillståndet. @type {GameState} */
 export const S = INIT;
+/** S med startvärdena, som en ny kopia (sync.js: fält som en äldre ögonblicksbild saknar) @returns {GameState} */
+export const initialState = () => makeInit();
 /**
  * En händelse som spelaren bara informeras om (snubbel, kall dag …). Ritas som en ruta i incidentpanelen.
  * @typedef {{ id: number, kind: string, title: string, text: string, t0: number, floor: number|null, car: number|null, act?: string, actLabel?: string }} Notice
@@ -103,8 +105,10 @@ export const occOf = s => S.occ.get(s) ?? null;
 /** sätt (id) eller töm (null) platsen */
 export function setOcc(s, id) { if (id === null) S.occ.delete(s); else S.occ.set(s, id); }
 // Krokar som gränssnittet kopplar in sig på. Simuleringen rör aldrig DOM själv.
-/** @type {{ incident: (floor: number|null) => void, dayEnd: () => void }} */
-export const hooks = { incident() {}, dayEnd() {} };
+// pev: en person fick en ny rad i sin dagbok (spårlappen ritas om); acted: en spelaråtgärd ur kön har körts i ett
+// steg (gränssnittet visar ”+1!” och följer besökaren hos den som gjorde den, input.js)
+/** @type {{ incident: (floor: number|null) => void, dayEnd: () => void, pev: (p: import('./people.js').Person) => void, acted: (a: QueuedAct, result: any) => void }} */
+export const hooks = { incident() {}, dayEnd() {}, pev() {}, acted() {} };
 /** @typedef {ReturnType<typeof newStats>} NewStats */
 /** Dygnets siffror (S.stats). Alla räknare deklareras i newStats – en ny räknare = en ny rad där (mappad typ, se GameState).
  * @typedef {{ [K in keyof NewStats]: NewStats[K] }} Stats */

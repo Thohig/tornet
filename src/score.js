@@ -20,6 +20,7 @@ import { trafficMode } from './dispatch.js';
 import { incUi } from './incui.js';
 import { hz } from './music.js';
 import { CUES, PIECES, layout, partOf } from './scoreData.js';
+import { LOC } from './local.js';
 
 const VOL = 0.2;            // husmusiken ligger under hissmusiken och ljudeffekterna
 const AHEAD = 0.25;         // så långt i förväg tonerna läggs ut (sekunder)
@@ -197,7 +198,7 @@ export function updateScore(ctx, dest, on, house, intro, duck = 1) {
   init(ctx, dest);
   const m = /** @type {NonNullable<typeof M>} */ (M);
   const now = ctx.currentTime, dt = Math.min(0.1, Math.max(0, now - lastNow)); lastNow = now;
-  const live = on && S.started && !S.paused;
+  const live = on && LOC.started && !LOC.paused;
   // det som redan hänt när musiken slås på (eller ett nytt dygn laddas) spelas inte upp i efterhand
   if (!live || !primed) {
     heardWarn = S.warn ? S.warn.t0 : -1; heardChaos = S.chaos ? S.chaos.t0 : -1; heardInc = S.lastInc ? S.lastInc.id : -1;

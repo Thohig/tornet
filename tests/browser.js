@@ -1,10 +1,14 @@
 // Kör testsviten i webbläsaren (tests.html) och visar resultatet.
-import { tests, Fail, setGolden } from './suite.js';
+import { tests, Fail, setGolden, setSnapshots, SNAPSHOT_FILES } from './suite.js';
 
 const list = document.getElementById('list');
 async function runAll() {
   list.innerHTML = '';
   try { setGolden(await (await fetch('tests/golden.json', { cache: 'no-store' })).json()); } catch (e) { setGolden(null); }
+  /** @type {Record<string, any>} */
+  const snaps = {};
+  for (const f of SNAPSHOT_FILES) { try { snaps[f] = await (await fetch(`tests/snapshots/${f}`, { cache: 'no-store' })).json(); } catch (e) { /* saknas: testet säger till */ } }
+  setSnapshots(snaps);
   const results = [];
   let passed = 0;
   const t0 = performance.now();

@@ -6,9 +6,9 @@ import { ellipseSprite, fromCells, light, plain, PX, sprite, text, TEXTLOG, text
 import { H, W } from './config.js';
 import { clamp } from './util.js';
 import { cv, nightness, VIEW } from './view.js';
-import { S } from './state.js';
 import { profLayer, profOn } from './prof.js';
 import { getLang } from './lang.js';
+import { LOC } from './local.js';
 /** @typedef {import('./elevators.js').Elevator} Elevator */
 /** @typedef {import('./people.js').Person} Person */
 
@@ -61,7 +61,7 @@ export function pill(x, y, w, h, fill, outline = INK) {
 }
 /** marscherande myror runt en ruta (spårning, följ) */
 export function ants(x, y, w, h, c, speed = 8) {
-  const ph = Math.floor(S.anim * speed);
+  const ph = Math.floor(LOC.anim * speed);
   g.fillStyle = c;
   const per = 2 * (w + h);
   for (let i = 0; i < per; i++) {

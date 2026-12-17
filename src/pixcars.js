@@ -19,6 +19,7 @@ import { shaftBot, shaftTop } from './pixbuilding.js';
 import { bark, DOGS, hotOf, phoneOn, speech, talking } from './pixfolk.js';
 import { sv } from './sv.js';
 import { crashRun } from './crash.js';
+import { LOC } from './local.js';
 /** @typedef {import('./elevators.js').Elevator} Elevator */
 /** @typedef {import('./people.js').Person} Person */
 
@@ -32,7 +33,7 @@ export function drawPanoPx() {
   const way = P.setup || P.how, rider = P.rider ? S.people.find(p => p.id === P.rider.id) : null, rp = rider ? riderPos(rider) : null;
   if (way === 'ladder') {
     // stegbilen under korgen: hytt, flak och blåljus
-    const tx = cx - 44, on = Math.sin(S.anim * 11) > 0;
+    const tx = cx - 44, on = Math.sin(LOC.anim * 11) > 0;
     box(tx, gy - 12, 34, 10, '#c81e3a'); box(tx + 33, gy - 16, 11, 14, '#c81e3a'); R(tx + 35, gy - 15, 7, 5, '#bfeaff');
     R(tx + 2, gy - 9, 30, 1, '#ffd23f'); text(g, '112', tx + 17, gy - 10, '#ffffff', 'center');
     box(tx + 36, gy - 19, 5, 3, on ? '#3f7cff' : '#1b2a6e');
@@ -56,7 +57,7 @@ export function drawPanoPx() {
   }
   // den som är på väg ner: framifrån, i sele (repet) eller med händerna på stegen
   if (rider && rp) {
-    const sx = X(rp.x) - PERSON_W / 2, sy = Y(rp.y) + Math.round(Math.sin(S.anim * 3 + rider.id) * (way === 'rope' ? 1 : 0));
+    const sx = X(rp.x) - PERSON_W / 2, sy = Y(rp.y) + Math.round(Math.sin(LOC.anim * 3 + rider.id) * (way === 'rope' ? 1 : 0));
     g.drawImage(personSprite(winFig(rider, rider.mood || 0), 'front', 0, 1, { blink: blinkOf(rider) }), sx, sy);
     if (way === 'rope') { R(sx + 2, sy + 11, PERSON_W - 4, 1, '#ff8c42'); R(sx + PERSON_W / 2, sy + 9, 1, 4, '#ff8c42'); }
   }
@@ -66,7 +67,7 @@ export function drawPanoPx() {
 /** korgens läge i lågupplösta pixlar, null om den är utanför bilden @param {Elevator} e */
 function carGeom(e) {
   // nivåfel: korgen står en aning för lågt eller högt när linorna töjer sig (överdrivet så att det syns)
-  const lv = (e.level || 0) * 2.5 + (e.mode === 'broken' && e.fault && e.fault.kind === 'level' ? Math.sin(S.anim * 9) * 0.03 : 0);
+  const lv = (e.level || 0) * 2.5 + (e.mode === 'broken' && e.fault && e.fault.kind === 'level' ? Math.sin(LOC.anim * 9) * 0.03 : 0);
   const x = X(shaftX(e.id) + 4), cw = CAR_W / PX, chh = CAR_H / PX;
   const ybOf = k => Y(floorY(e.pos + k + lv) - 4);
   const top = e.deck2 ? 1 : 0, yb = ybOf(0), yt = ybOf(top) - chh; // yt = överkanten på den översta korgen
@@ -115,7 +116,7 @@ export function drawRopesPx(e) {
     }
     const ropeFault = e.mode === 'broken' && e.fault && e.fault.kind === 'rope';
     const amp = exposure(e) * Math.max(0, windAt() - 0.3) * 7 + (ropeFault ? 1.5 : 0);
-    const sway = y => (amp ? Math.round(Math.sin((y + CY) / 23 + S.anim * 2.3) * amp * Math.sin(Math.PI * (y - st) / Math.max(1, yt - st))) : 0);
+    const sway = y => (amp ? Math.round(Math.sin((y + CY) / 23 + LOC.anim * 2.3) * amp * Math.sin(Math.PI * (y - st) / Math.max(1, yt - st))) : 0);
     if (amp) for (let y = st; y < cwY; y++) R(cwX + 2 + sway(y), y, 1, 1, INK); else R(cwX + 2, st, 1, cwY - st, INK);
     box(cwX, cwY, 5, cwH, PAL.basement); for (let k = 1; k < 5; k++) R(cwX + 1, cwY + k * 4, 3, 1, '#4a4170');
     for (const dx of [-6, -2, 2, 6]) {
@@ -124,7 +125,7 @@ export function drawRopesPx(e) {
     }
     R(x + cw / 2 - 9, yt - 4, 19, 1, INK); R(x + cw / 2 - 9, yt - 4, 1, 4, INK); R(x + cw / 2 + 9, yt - 4, 1, 4, INK);
     // linorna slår i schaktväggen i stormen
-    if (amp > 3.5 && Math.sin(S.anim * 3.1 + e.id * 1.3) > 0.85) {
+    if (amp > 3.5 && Math.sin(LOC.anim * 3.1 + e.id * 1.3) > 0.85) {
       const sy = Math.round(st + (yt - st) * 0.45);
       for (let n = 0; n < 4; n++) R(x - 2 + Math.round(vrand(0, 3)), sy + Math.round(vrand(-4, 4)), 1, 1, vpick(['#ffffff', '#ffd23f']));
       label('SMACK!', x - 4, sy - 4, '#ffffff', INK);
@@ -132,8 +133,8 @@ export function drawRopesPx(e) {
     // förvarning: slitna linor fransar sig och knarrar
     if (e.creak) {
       const fy = Math.round(st + (yt - st) * 0.5);
-      for (const dx of [-6, -2, 2, 6]) { R(x + cw / 2 + dx - 1, fy, 3, 1, '#c9a26b'); if (Math.sin(S.anim * 5 + dx) > 0.5) R(x + cw / 2 + dx + 1, fy + 1, 1, 1, '#c9a26b'); }
-      if (Math.sin(S.anim * 2.7) > 0.3) label('KNARR…', x + cw / 2, fy - 10, '#ffe9a8', INK);
+      for (const dx of [-6, -2, 2, 6]) { R(x + cw / 2 + dx - 1, fy, 3, 1, '#c9a26b'); if (Math.sin(LOC.anim * 5 + dx) > 0.5) R(x + cw / 2 + dx + 1, fy + 1, 1, 1, '#c9a26b'); }
+      if (Math.sin(LOC.anim * 2.7) > 0.3) label('KNARR…', x + cw / 2, fy - 10, '#ffe9a8', INK);
     }
   }
 }
@@ -157,15 +158,15 @@ function faultPx(e, x, cw, chh, yt, yb) {
   const F = e.fault, kind = F ? F.kind : '';
   if (F && F.trapped) { R(x + 2, yt + 2, cw - 4, chh - 4, 'rgba(255,214,120,.14)'); R(x + Math.round(cw / 2) - 2, yt + 1, 5, 1, '#ffe9a8'); }
   if (kind === 'motor') for (let i = 0; i < 3; i++) {
-    const k = (S.anim * 0.7 + i / 3) % 1;
+    const k = (LOC.anim * 0.7 + i / 3) % 1;
     g.globalAlpha = (1 - k) * 0.6;
     g.drawImage(PUFF(2 + Math.round(k * 3)), x + cw / 2 - 4 + i * 3, yt - 8 - Math.round(k * 14));
     g.globalAlpha = 1;
   }
-  if (kind === 'brake' && Math.sin(S.anim * 9) > 0.2) for (const sx of [x - 2, x + cw + 1]) for (let n = 0; n < 3; n++) {
+  if (kind === 'brake' && Math.sin(LOC.anim * 9) > 0.2) for (const sx of [x - 2, x + cw + 1]) for (let n = 0; n < 3; n++) {
     R(sx + Math.round(vrand(-1, 1)), yb - Math.round(vrand(2, chh - 2)), 1, 1, vpick(['#ffd23f', '#ffffff', '#ff9f1c']));
   }
-  if (kind === 'level') { const up = Math.sin(S.anim * 3) > 0; text(g, up ? '▲' : '▼', x + cw + 3, yt + chh / 2 - 3, '#ffe14d', 'left', 1, INK); }
+  if (kind === 'level') { const up = Math.sin(LOC.anim * 3) > 0; text(g, up ? '▲' : '▼', x + cw + 3, yt + chh / 2 - 3, '#ffe14d', 'left', 1, INK); }
 }
 /** Linbrott: hur långt ner i schaktet linorna når (0–1 av vägen till korgen), null = hela linor @param {Elevator} e */
 function ropesCut(e) {
@@ -204,11 +205,11 @@ function drawCableRescue(e, G) {
   }
   // teknikern på korgtaket (med pannlampa); vid linbytet står hen och drar i de nya linorna
   if (here) {
-    const px = x + Math.round(cw / 2) - PERSON_W / 2 + (evac ? 2 : (Math.sin(S.anim * 2) > 0 ? 1 : 0)), py = yt - 1 - PERSON_H;
+    const px = x + Math.round(cw / 2) - PERSON_W / 2 + (evac ? 2 : (Math.sin(LOC.anim * 2) > 0 ? 1 : 0)), py = yt - 1 - PERSON_H;
     g.drawImage(personSprite(here, 'front', 0, 1, { blink: blinkOf(here) }), px, py);
     R(px + PERSON_W / 2, py + 2, 1, 1, '#fff6a8');
     phoneOn(here, px, py);
-    if (!evac && Math.sin(S.anim * 9 + e.id) > 0.4) for (let n = 0; n < 3; n++) R(px - 2 - Math.round(vrand(0, 3)), py + 6 + Math.round(vrand(0, 5)), 1, 1, vpick(['#ffd23f', '#ffffff']));
+    if (!evac && Math.sin(LOC.anim * 9 + e.id) > 0.4) for (let n = 0; n < 3; n++) R(px - 2 - Math.round(vrand(0, 3)), py + 6 + Math.round(vrand(0, 5)), 1, 1, vpick(['#ffd23f', '#ffffff']));
   }
   // den som är på väg ut klättrar uppför stegen
   const c = evac ? climber(e) : null;
@@ -237,14 +238,14 @@ export function drawCarPx(e) {
   if (VIEW.follow === e.id) ants(x - 3, yt - 3, cw + 6, yb - yt + 6, '#7dff9a');
   if (e.mode === 'broken' && !(e.fault && e.fault.cable)) faultPx(e, x, cw, chh, yt, yb);
   if (e.sleep) for (let i = 0; i < 3; i++) {
-    const k = (S.anim * 0.5 + i / 3) % 1;
+    const k = (LOC.anim * 0.5 + i / 3) % 1;
     const zx = x + cw / 2 + 3 + Math.round(k * 7), zy = yt - 3 - Math.round(k * 13);
     const zs = i === 2 ? 2 : 1;
     if (topSign.has(e.id) && zy + 5 * zs > yt - 12) continue; // (korgens skylt ovanför, t.ex. → SERVICE, går före)
     g.globalAlpha = 1 - k; text(g, 'Z', zx, zy, '#bfeaff', 'left', zs, INK); g.globalAlpha = 1;
   }
   // förvarning: det gnisslar och hackar i korgen
-  if (S.warn && S.warn.type === 'fault' && S.warn.car === e.id && e.mode === 'normal' && Math.sin(S.anim * 13) > 0.6) {
+  if (S.warn && S.warn.type === 'fault' && S.warn.car === e.id && e.mode === 'normal' && Math.sin(LOC.anim * 13) > 0.6) {
     for (let n = 0; n < 2; n++) R(x - 1 + (n ? cw + 1 : 0), yt + Math.round(vrand(4, chh - 4)), 1, 1, '#ffd23f');
   }
   carSigns(e, G);
@@ -269,19 +270,19 @@ function carSigns(e, G) {
     slot.top('HJÄLP!', '#ffffff', '#ff2d55', false);
     if (!help && knock) slot.mid('KNACK KNACK', '#ffffff', INK, false);
   }
-  if (e.overloadFlash > 0) slot.top('ÖVERLAST!', '#ff2d55', '#ffffff', Math.sin(S.anim * 18) > -0.2);
+  if (e.overloadFlash > 0) slot.top('ÖVERLAST!', '#ff2d55', '#ffffff', Math.sin(LOC.anim * 18) > -0.2);
   else if (e.fullFlash > 0) slot.top('FULLT!', '#ffffff', '#ff2d55');
-  if (e.mode === 'snapped') slot.mid('LINBROTT!', '#ff2d55', '#ffffff', Math.sin(S.anim * 7) > -0.3);
+  if (e.mode === 'snapped') slot.mid('LINBROTT!', '#ff2d55', '#ffffff', Math.sin(LOC.anim * 7) > -0.3);
   if (e.mode === 'broken' && e.fault && e.fault.cable) slot.mid('LINBYTE', '#ffd23f');
   else if (e.mode === 'broken') {
     const F = e.fault;
     if (F && F.trapped) {
-      const knock = Math.sin(S.anim * 4 + e.id) <= 0 && Math.sin(S.anim * 2.3 + e.id) > 0.4;
-      if (Math.sin(S.anim * 4 + e.id) > 0) slot.top('INSTÄNGDA!', '#ffffff', '#ff2d55');
+      const knock = Math.sin(LOC.anim * 4 + e.id) <= 0 && Math.sin(LOC.anim * 2.3 + e.id) > 0.4;
+      if (Math.sin(LOC.anim * 4 + e.id) > 0) slot.top('INSTÄNGDA!', '#ffffff', '#ff2d55');
       else slot.top('FEL!', '#ff2d55', '#ffffff', !knock);
       if (knock) slot.mid('KNACK KNACK', '#ffffff', INK, true, 4);
-    } else slot.top('FEL!', '#ff2d55', '#ffffff', Math.sin(S.anim * 6) > -0.4);
-    if (F && F.kind === 'board') slot.mid('ERR 0x1F', '#7cf06b', INK, Math.sin(S.anim * 8) > 0);
+    } else slot.top('FEL!', '#ff2d55', '#ffffff', Math.sin(LOC.anim * 6) > -0.4);
+    if (F && F.kind === 'board') slot.mid('ERR 0x1F', '#7cf06b', INK, Math.sin(LOC.anim * 8) > 0);
   }
   if (e.off) slot.mid('UR DRIFT', '#ffe14d');
   if (e.zoneLock) slot.top('SPÄRRAD', '#ff2d55', '#ffffff');
@@ -292,7 +293,7 @@ function carSigns(e, G) {
   if (e.mode === 'service') slot.top(e.serviceAsap ? 'NIVÅJUSTERING' : 'SERVICE', '#ffd23f');
   if (e.hold && e.mode === 'normal') slot.top('→ SERVICE', '#ffd23f');
   if (e.mode === 'normal' && !e.hold) {
-    if (e.hot) slot.top('ÖVERHETTAD!', '#ff5d52', '#ffffff', Math.sin(S.anim * 5) > -0.3);
+    if (e.hot) slot.top('ÖVERHETTAD!', '#ff5d52', '#ffffff', Math.sin(LOC.anim * 5) > -0.3);
     else if (e.windLock) slot.top('STÄNGD – STORM', '#5b8fb9', '#ffffff');
     else if (e.ffCar) slot.top('BRANDHISS', '#ffffff', '#c81e3a');
     else if (e.indep) slot.top('FLYTT · NYCKEL', '#d4a017');
@@ -302,7 +303,7 @@ function carSigns(e, G) {
     else if (e.vipLock) slot.top('RESERVERAD', '#d4a017', INK);
   }
   // förvarning: det gnisslar i korgen
-  if (S.warn && S.warn.type === 'fault' && S.warn.car === e.id && e.mode === 'normal') slot.top('GNISSEL…', '#ffe9a8', INK, Math.sin(S.anim * 6) > 0);
+  if (S.warn && S.warn.type === 'fault' && S.warn.car === e.id && e.mode === 'normal') slot.top('GNISSEL…', '#ffe9a8', INK, Math.sin(LOC.anim * 6) > 0);
   if (e.mode === 'normal' && S.power && e.restartAt && S.t < e.restartAt) slot.top('OMSTART', '#7dff9a');
   if (e.mode === 'normal' && !e.hold && e.heat >= WARM_AT && e.state === 'moving') slot.top('VARM', '#ff8c42');
   if (crashRun(e)) slot.top('NÖDLÄGE', '#3f7cff', '#ffffff'); // (Hiss-O-Matic har kraschat – crash.js)
@@ -310,7 +311,7 @@ function carSigns(e, G) {
 /** strömavbrott: folk sitter fast i en korg som stannade mellan våningarna @param {Elevator} e */
 const trappedInOutage = e => !S.power && e.mode === 'normal' && e.passengers.length > 0;
 /** HJÄLP! blinkar, och emellanåt knackar någon på dörren @param {Elevator} e */
-const trappedNow = e => ({ help: Math.sin(S.anim * 4 + e.id) > 0, knock: Math.sin(S.anim * 2.3 + e.id * 1.7) > 0.6 });
+const trappedNow = e => ({ help: Math.sin(LOC.anim * 4 + e.id) > 0, knock: Math.sin(LOC.anim * 2.3 + e.id * 1.7) > 0.6 });
 /** Strömavbrottet: nödbelysningen och ficklampan i korgarna där folk sitter fast, och deras HJÄLP! – ritas efter
  *  mörkret (drawOutagePx), på platserna som carSigns höll åt dem */
 export function drawTrappedPx() {
@@ -320,7 +321,7 @@ export function drawTrappedPx() {
     const { x, cw, chh, yt } = G;
     R(x + 2, yt + 2, cw - 4, chh - 4, 'rgba(255,214,120,.16)');
     R(x + Math.round(cw / 2) - 2, yt + 1, 5, 1, '#ffe9a8');
-    const sx = x + 6 + Math.round((Math.sin(S.anim * 1.3 + e.id) + 1) / 2 * (cw - 14)), sy = yt + 9;
+    const sx = x + 6 + Math.round((Math.sin(LOC.anim * 1.3 + e.id) + 1) / 2 * (cw - 14)), sy = yt + 9;
     for (let i = 0; i < 9; i++) R(sx - Math.floor(i / 3), sy + i, 1 + Math.floor(i / 1.5), 1, 'rgba(255,246,168,.35)');
     const { help, knock } = trappedNow(e);
     if (help) label('HJÄLP!', x + cw / 2, yt - 11, '#ffffff', '#ff2d55');
@@ -379,7 +380,7 @@ function cabinPx(e, k, x, yb, body, head) {
     const d = cargoSprite(dog + 'F', 1); if (!d) continue;
     const px = x + Math.round(carSlotX(s) / PX) + 2, py = yb - 1 - d.c.height;
     g.drawImage(d.c, px, py);
-    if (Math.sin(S.anim * 0.8 + p.id * 2.3) > 0.97) bark(px + 4, py);
+    if (Math.sin(LOC.anim * 0.8 + p.id * 2.3) > 0.97) bark(px + 4, py);
   }
   // flyttlasset från terrassen (panoramahissen i lastläge)
   if (k === 0 && e.mode === 'lift' && S.hoist && S.hoist.liftItem !== null && S.move) {
@@ -389,17 +390,17 @@ function cabinPx(e, k, x, yb, body, head) {
   // hissteknikern står i den öppna korgen och skruvar
   const fixer = k === 0 && (e.mode === 'broken' || e.mode === 'service') && e.techId !== null ? S.people.find(p => p.id === e.techId && p.state === 'office' && p.floor === e.floor) : null;
   if (fixer) {
-    const px = x + Math.round(cw / 2) - PERSON_W / 2 + (Math.sin(S.anim * 3) > 0 ? 1 : 0), py = yb - 1 - PERSON_H;
+    const px = x + Math.round(cw / 2) - PERSON_W / 2 + (Math.sin(LOC.anim * 3) > 0 ? 1 : 0), py = yb - 1 - PERSON_H;
     g.drawImage(personSprite(fixer, 'front', 0, 1, { blink: blinkOf(fixer) }), px, py);
     phoneOn(fixer, px, py);
     // gnistor från verktyget
-    if (Math.sin(S.anim * 11 + e.id) > 0.3) for (let n = 0; n < 3; n++) R(px + PERSON_W + 1 + Math.round(vrand(0, 4)), py + 10 + Math.round(vrand(0, 6)), 1, 1, vpick(['#ffd23f', '#ffffff', '#ff9f1c']));
+    if (Math.sin(LOC.anim * 11 + e.id) > 0.3) for (let n = 0; n < 3; n++) R(px + PERSON_W + 1 + Math.round(vrand(0, 4)), py + 10 + Math.round(vrand(0, 6)), 1, 1, vpick(['#ffd23f', '#ffffff', '#ff9f1c']));
   }
   g.restore();
   // dörrarna är av tonat glas, så att man ser vilka som åker med
   // dörrfel: dörrarna slår upp och igen
   const flap = e.mode === 'broken' && e.fault && e.fault.kind === 'door' && !e.fault.trapped;
-  const half = iw / 2, open = Math.round(half * (1 - (flap ? 0.5 + 0.5 * Math.sin(S.anim * 7) : e.door)));
+  const half = iw / 2, open = Math.round(half * (1 - (flap ? 0.5 + 0.5 * Math.sin(LOC.anim * 7) : e.door)));
   if (open > 0) for (const side of [0, 1]) {
     const px = side ? ix + iw - open : ix;
     R(px, iy, open, ih, PAL.doorGlass);
@@ -424,7 +425,7 @@ function cabinPx(e, k, x, yb, body, head) {
   R(ix, yb - 3, Math.round(iw * fr), 2, kg > e.ratedKg ? '#ff2d55' : kg >= e.ratedKg * FULL_LOAD ? '#ff8c42' : '#7cf06b');
 }
 /** @param {Person} p */
-export const blinkOf = p => Math.sin(S.anim * 0.9 + p.id * 1.7) > 0.985;
+export const blinkOf = p => Math.sin(LOC.anim * 0.9 + p.id * 1.7) > 0.985;
 /** brandmannens vattenstråle: en båge av droppar från munstycket mot lågorna (fx, fy = fötterna, figuren tittar åt vänster).
  *  Innan släckningen börjat (kåren väntar på att alla ska vara framme) sprutar bara den första. @param {Person} p */
 export function hoseSpray(p, fx, fy) {
@@ -434,7 +435,7 @@ export function hoseSpray(p, fx, fy) {
   R(nx - 2, ny, 3, 2, '#9aa3ad');
   if (len < 6 || (F.outAt === null && p.id % 3)) return;
   for (let i = 0; i < 12; i++) {
-    const k = ((S.anim * 1.6 + i / 12 + p.id * 0.37) % 1);
+    const k = ((LOC.anim * 1.6 + i / 12 + p.id * 0.37) % 1);
     const x = Math.round(nx - 2 - k * len), y = Math.round(ny - Math.sin(k * Math.PI) * 9 + k * 8);
     R(x, y, k < 0.8 ? 2 : 1, 1, k < 0.85 ? '#9fd3ff' : '#ffffff');
   }

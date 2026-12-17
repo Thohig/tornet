@@ -6,23 +6,22 @@
 // `input.js` – klick, tangenter och alla knappar: `doAction` för `data-act`, nya gränssnittsåtgärder läggs i
 // `extraActions`; vänsterklick i bilden följer person, hiss, korridor (nästa person därinne) eller våning – det
 // finns ingen högerklicksmeny
-import { act, ACTIONS } from './actions.js';
+import { ACTIONS, queueAct, runActs } from './actions.js';
 import { clamp } from './util.js';
-import { BX0, CAR_H, CAR_W, DOOR_X, FLOOR_H, GROUND_Y, H, INNER_X1, LOBBY, ROOF_Y, STRAT_NAMES, TOP, WAIT_X1, floorY, shaftX, surf } from './config.js';
-import { S, clockStr, hour, log } from './state.js';
-import { busFrom } from './tour.js';
+import { BX0, CAR_H, CAR_W, DOOR_X, FLOOR_H, GROUND_Y, H, INNER_X1, LOBBY, ROOF_Y, TOP, floorY, shaftX } from './config.js';
+import { S, hooks, hour } from './state.js';
 import { VIEW, camTarget, cv, detachCam, followCar, lookAt, scrollBy, scrollToFloor } from './view.js';
 import { personHead, peopleBehindDoor } from './render.js';
 import { foldInc, select } from './hud.js';
 import { toggleSound, unlockSound } from './sound.js';
 import { toggleMusic } from './music.js';
 import { toggleAuto } from './director.js';
-import { sv } from './sv.js';
+import { LOC } from './local.js';
 /** @typedef {import('./people.js').Person} Person */
 
 // ---------- Uppspelning och inställningar ----------
 export const SPEEDS = [0.25, 0.5, 1, 2];
-export function setSpeed(v) { skip = null; S.speed = v; }
+export function setSpeed(v) { skip = null; LOC.speed = v; }
 // ⏩ Spola fram natten: kvällen och natten är långa att sitta igenom, så huset kan köras i SKIP_SPEED× till
 // morgonen. Det stannar av sig självt kl SKIP_TO, när något händer (förvarning eller ny incident) eller när
 // spelaren väljer en fart. Bara uppspelningen går fortare – simuleringen tar samma steg (advance i sim.js).
@@ -30,27 +29,27 @@ export const SKIP_SPEED = 12, SKIP_FROM = 21, SKIP_TO = 29.9;
 /** @type {{ prev: number, inc: number }|null} */
 let skip = null;
 export const skipping = () => !!skip;
-export const canSkip = () => S.started && !S.summaryShown && hour() >= SKIP_FROM && hour() < SKIP_TO - 0.15;
+export const canSkip = () => LOC.started && !S.summaryShown && hour() >= SKIP_FROM && hour() < SKIP_TO - 0.15;
 export function toggleSkip() {
   if (skip) { const p = skip.prev; setSpeed(p); return; }
   if (!canSkip()) return;
-  skip = { prev: S.speed, inc: S.stats.incidents };
-  S.speed = SKIP_SPEED; S.paused = false;
+  skip = { prev: LOC.speed, inc: S.stats.incidents };
+  LOC.speed = SKIP_SPEED; LOC.paused = false;
 }
 /** varje gång panelen uppdateras (main.js): spolningen stannar på morgonen eller när något händer */
 export function skipTick() {
   if (!skip) return;
   if (hour() >= SKIP_TO || hour() < SKIP_FROM || S.warn || S.stats.incidents !== skip.inc || S.summaryShown) setSpeed(skip.prev);
 }
-export function togglePause() { if (!S.summaryShown) S.paused = !S.paused; }
+export function togglePause() { if (!S.summaryShown) LOC.paused = !LOC.paused; }
 const STRATS = ['smart', 'peak', 'eco', 'nearest', 'random', 'buttons'];
 export function cycleStrategy() { act('strategy', STRATS[(STRATS.indexOf(S.strategy) + 1) % STRATS.length]); }
-export function toggleTags() { S.tags = !S.tags; }
+export function toggleTags() { LOC.tags = !LOC.tags; }
 
 // ---------- Följa ----------
 /** låt kameran följa en person (och följ hen i panelen) @param {Person} p */
 export function followPerson(p) {
-  if (S.sel !== p) select(p); else { VIEW.camSel = true; S.followHold = 0; }
+  if (LOC.sel !== p) select(p); else { VIEW.camSel = true; LOC.followHold = 0; }
   VIEW.follow = null; VIEW.camFloor = null; VIEW.auto = false;
   lookAt((personHead(p) || { y: GROUND_Y }).y, 0);
 }
@@ -72,33 +71,31 @@ export function reattachCam() {
   }
 }
 /** F: koppla loss kameran om den följer något, annars koppla på den igen */
-export function toggleCam() { if (camTarget()) { detachCam(); VIEW.freeAt = S.anim; } else reattachCam(); }
+export function toggleCam() { if (camTarget()) { detachCam(); VIEW.freeAt = LOC.anim; } else reattachCam(); }
 /** följ nästa person som är inne på våningen f (klick på korridoren) */
 export function followInside(f) {
   const inside = peopleBehindDoor(f);
-  if (inside.length) followPerson(inside[(inside.indexOf(S.sel) + 1) % inside.length]);
+  if (inside.length) followPerson(inside[(inside.indexOf(LOC.sel) + 1) % inside.length]);
 }
+// ---------- Spelarens åtgärder ----------
+// Allt spelaren gör går genom kön (queueAct i actions.js) och gäller i ett bestämt steg – i enspelarläget nästa
+// steg som tas, eller direkt när spelet står pausat. I multiplayer skickas åtgärden till servern i stället.
+/** @param {string} name @param {...any} args */
+export function act(name, ...args) {
+  queueAct(S.step, '', name, ...args);
+  if (LOC.paused || !LOC.started) runActs();
+}
+// svaret på en åtgärd ur kön: den som lade till en besökare följer hen
+hooks.acted = (a, result) => {
+  if (a.who === '' && a.name === 'visitor' && result) followPerson(result);
+};
 function bus() {
-  if (!S.started || S.fire) return;
-  const n = act('bus');
-  if (n < 0) return; // (en buss står redan vid hållplatsen)
-  const x = VIEW.x0 + 200, y = surf(LOBBY) - 90; // (i hallen – rummen till vänster om VIEW.x0 syns inte)
-  if (!n) {
-    const h = busFrom();
-    const text = h === null ? 'STÄNGT – KOM IMORGON!' : sv`FÖRST KL ${clockStr(h)}!`;
-    S.fx.push({ x, y, text, color: '#ff5d52', life: 2.5, size: 24 });
-    log(h === null ? 'Bussen vände – takterrassen och Sky Café hinner inte ta emot en tur till i dag'
-      : sv`Bussen vände – takterrassen och Sky Café är stängda, Stadsturen kan komma från ${clockStr(h)}`, 'sys');
-    return;
-  }
-  S.fx.push({ x, y, text: 'TURISTBUSS!', color: '#ff8c42', life: 2, size: 30 });
+  if (!LOC.started || S.fire) return;
+  act('bus');
 }
 function visitor(f, x = BX0 + 60) {
-  if (!S.started || S.fire) return;
-  const v = act('visitor', f, clamp(x, BX0 + 40, WAIT_X1 - 20));
-  if (!v) { S.fx.push({ x, y: surf(f) - 70, text: 'STÄNGT!', color: '#ff5d52', life: 1.2 }); return; }
-  S.fx.push({ x, y: surf(f) - 70, text: '+1!', color: '#7cf06b', life: 1.2 });
-  followPerson(v);
+  if (!LOC.started || S.fire) return;
+  act('visitor', f, x);
 }
 
 // ---------- Knapparna (data-act) ----------
@@ -120,7 +117,7 @@ export function doAction(cmd) {
   else if (a === 'music') toggleMusic();
   else if (a === 'bus') bus();
   else if (a === 'visit') visitor(+b);
-  else if (a === 'trig') { if (S.started) act('trigger', b, c !== undefined && c !== '' ? +c : null); }
+  else if (a === 'trig') { if (LOC.started) act('trigger', b, c !== undefined && c !== '' ? +c : null); }
   else if (a === 'chief') act('chiefBack', b);
   else if (a === 'fire') act('fireMode', b);
   else if (a === 'storm') act('stormMode', b);
@@ -130,18 +127,18 @@ export function doAction(cmd) {
   else if (a === 'moveBlankets') act('moveBlankets', b === '1');
   else if (a === 'moveWind') act('moveWind', b);
   else if (a === 'pano') act('panoRescue', b);
-  else if (a === 'dismiss') S.dismissed.add(b); // (bara gränssnittet – simuleringen läser det aldrig)
+  else if (a === 'dismiss') LOC.dismissed.add(b); // (bara gränssnittet – simuleringen läser det aldrig)
   else if (a === 'incfold') foldInc(b);
   else if (a === 'show') followFloor(+b);
   else if (a === 'inside') followInside(+b);
   else if (a === 'follow') { if (VIEW.follow === +b) unfollow(); else followCarOnly(+b); }
   else if (a === 'person') {
     const p = S.people.find(q => q.id === +b && !q.dead);
-    if (p && VIEW.camSel && S.sel === p) { detachCam(); VIEW.freeAt = -1e9; } else if (p) followPerson(p);
+    if (p && VIEW.camSel && LOC.sel === p) { detachCam(); VIEW.freeAt = -1e9; } else if (p) followPerson(p);
   }
   else if (a === 'unfollow') unfollow();
   else if (a === 'auto') toggleAuto();
-  else if (a === 'cam') { if (b === 'off') { detachCam(); VIEW.freeAt = S.anim; } else reattachCam(); }
+  else if (a === 'cam') { if (b === 'off') { detachCam(); VIEW.freeAt = LOC.anim; } else reattachCam(); }
   else if (a === 'pow') {
     if (b === 'gen') act('generator');
     if (b === 'auto') act('autoRescue');
@@ -199,7 +196,7 @@ window.addEventListener('keydown', ev => {
   if (ev.code === 'KeyM') toggleSound();
   if (ev.code === 'KeyF') toggleCam();
   if (ev.code === 'KeyA') toggleAuto();
-  if (ev.code === 'KeyS') { cycleStrategy(); log(`Styrlogik: ${STRAT_NAMES[S.strategy]}`, 'sys'); }
+  if (ev.code === 'KeyS') cycleStrategy(); // (bytet loggas av driftchefen, playerChose)
   if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(ev.code)) {
     ev.preventDefault();
     const step = { ArrowUp: -FLOOR_H, ArrowDown: FLOOR_H, PageUp: -VIEW.viewH * 0.8, PageDown: VIEW.viewH * 0.8, Home: -H, End: H }[ev.code];
@@ -210,7 +207,7 @@ window.addEventListener('keydown', ev => {
   if (m) setSpeed(m);
   // − och + stegar mellan farterna (¼× ½× 1× 2×)
   const d = { Minus: -1, NumpadSubtract: -1, Equal: 1, NumpadAdd: 1 }[ev.code];
-  if (d) setSpeed(SPEEDS[clamp(SPEEDS.indexOf(S.speed) + d, 0, SPEEDS.length - 1)]);
+  if (d) setSpeed(SPEEDS[clamp(SPEEDS.indexOf(LOC.speed) + d, 0, SPEEDS.length - 1)]);
   uiHooks.repaint();
 });
 
@@ -253,15 +250,15 @@ export function hitFloor(x, y) {
 }
 cv.addEventListener('mousemove', ev => {
   const { x, y } = toWorld(ev);
-  S.hover = hitPerson(x, y);
-  const car = hitCar(x, y), door = S.hover ? null : hitDoor(x, y);
-  S.hoverDoor = door;
-  cv.style.cursor = S.hover || car || door !== null || hitFloor(x, y) !== null ? 'pointer' : 'crosshair';
+  LOC.hover = hitPerson(x, y);
+  const car = hitCar(x, y), door = LOC.hover ? null : hitDoor(x, y);
+  LOC.hoverDoor = door;
+  cv.style.cursor = LOC.hover || car || door !== null || hitFloor(x, y) !== null ? 'pointer' : 'crosshair';
 });
-cv.addEventListener('mouseleave', () => { S.hover = null; S.hoverDoor = null; });
+cv.addEventListener('mouseleave', () => { LOC.hover = null; LOC.hoverDoor = null; });
 cv.addEventListener('contextmenu', ev => ev.preventDefault()); // ingen högerklicksmeny
 cv.addEventListener('click', ev => {
-  if (!S.started) return;
+  if (!LOC.started) return;
   const { x, y } = toWorld(ev);
   const p = hitPerson(x, y);
   if (p) followPerson(p);

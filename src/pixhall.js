@@ -43,6 +43,7 @@ import { fireProg } from './pixroof.js';
 import { wetFloor, wetShaft } from './leak.js';
 import { escalatorClosed, escalatorStopped } from './rulltrappa.js';
 import { sv } from './sv.js';
+import { LOC } from './local.js';
 /** @typedef {import('./people.js').Person} Person */
 
 // ---------- Hallen på varje våning ----------
@@ -97,14 +98,14 @@ function glimpse(f, th, ix, iy, iw, ih, n) {
   g.save(); g.beginPath(); g.rect(ix, iy, iw, ih); g.clip();
   if (sp) g.drawImage(sp, ix + Math.round((iw - sp.width) / 2), iy + ih - sp.height);
   // tv:n hemma och skärmarna i spelstudion flimrar på kvällen
-  if (th === 'apartments' && n > 0.4) R(ix, iy, iw, ih, `rgba(111,168,255,${(0.12 + 0.12 * Math.abs(Math.sin(S.anim * 5.3 + f))).toFixed(3)})`);
-  if (th === 'server' && Math.sin(S.anim * 9 + f) > 0.6) R(ix + 4, iy + ih - 6, 1, 1, '#7cf06b');
+  if (th === 'apartments' && n > 0.4) R(ix, iy, iw, ih, `rgba(111,168,255,${(0.12 + 0.12 * Math.abs(Math.sin(LOC.anim * 5.3 + f))).toFixed(3)})`);
+  if (th === 'server' && Math.sin(LOC.anim * 9 + f) > 0.6) R(ix + 4, iy + ih - 6, 1, 1, '#7cf06b');
   // en skugga som går förbi längst in (någon är inne)
   if (OCC_IN[f] > 0) {
-    const per = 7 + (f % 3) * 2, t = (S.anim / per + f * 0.37) % 1;
+    const per = 7 + (f % 3) * 2, t = (LOC.anim / per + f * 0.37) % 1;
     if (t < 0.45) {
       const k = t / 0.45, dir = f % 2 ? 1 : -1, sx = dir > 0 ? ix - 4 + Math.round(k * (iw + 8)) : ix + iw + 4 - Math.round(k * (iw + 8));
-      const by = iy + ih - 1, bob = Math.floor(S.anim * 8) % 2;
+      const by = iy + ih - 1, bob = Math.floor(LOC.anim * 8) % 2;
       R(sx - 1, by - 9 - bob, 3, 3, 'rgba(27,16,51,.55)'); R(sx - 2, by - 6 - bob, 5, 6 + bob, 'rgba(27,16,51,.55)');
     }
   }
@@ -171,7 +172,7 @@ function revolvingDoor(cx, cy, cw, ch, h) {
   // vingarna (fyra, sedda från sidan): x = cos(vinkeln)
   // (inte personHead/landPos här: de räknar gångriktningen och får bara anropas en gång per bildruta och person)
   const busy = S.people.some(p => p.floor === LOBBY && (p.state === 'exiting' || p.state === 'toQueue'));
-  const a = (busy ? S.anim * 2.2 : 0) % (Math.PI / 2);
+  const a = (busy ? LOC.anim * 2.2 : 0) % (Math.PI / 2);
   for (let k = 0; k < 4; k++) {
     const c = Math.cos(a + k * Math.PI / 2), wx = cx + cw / 2 + Math.round(c * (cw / 2 - 3));
     if (Math.sin(a + k * Math.PI / 2) < 0) continue; // bara de främre vingarna
@@ -218,7 +219,7 @@ export function drawEscalatorPx() {
   const xb = X(DOOR_X) + 84, yb = Y(floorY(LOBBY) - 4) - 3, xt = xb + 70, yt = Y(floorY(MEZZ) - 4) - 3;
   if (yb < -10 || yt > lo.height + 10) return;
   // (står rulltrappan still rör sig inte stegen; är den avspärrad sitter band över båda ändarna, rulltrappa.js)
-  const stopped = escalatorStopped(), L = xt - xb, ph = stopped ? 0 : Math.floor(S.anim * 10) % 4;
+  const stopped = escalatorStopped(), L = xt - xb, ph = stopped ? 0 : Math.floor(LOC.anim * 10) % 4;
   for (let i = -8; i <= L + 8; i++) {
     const k = clamp(i / L, 0, 1), x = xb + i, y = Math.round(yb + (yt - yb) * k);
     R(x, y - 9, 1, 8, 'rgba(191,234,255,.35)'); // glasräcket
@@ -232,7 +233,7 @@ export function drawEscalatorPx() {
     if (p.dead || !p.escalator || p.state !== 'instairs') continue;
     const up = p.dest > p.floor, done = clamp(1 - p.timer / (p.escT || 1.6), 0, 1), k = up ? done : 1 - done;
     const x = Math.round(xb + L * k), y = Math.round(yb + (yt - yb) * k);
-    const frame = stopped ? Math.floor(S.anim * 6 + p.id) % 4 : 0;
+    const frame = stopped ? Math.floor(LOC.anim * 6 + p.id) % 4 : 0;
     g.drawImage(personSprite(p, 'side', frame, up ? 1 : -1), x - PERSON_W / 2, y - PERSON_H);
   }
   if (!escalatorClosed()) return;
@@ -284,7 +285,7 @@ export function drawHall(f, h) {
     R(ix, iy, iw, ih, lit ? blend(acc, '#fff8d0', 0.55) : PAL.dim);
     if (lit) glimpse(f, th, ix, iy, iw, ih, n);
     // någon har svimmat därinne (ambulansen, visits.js): ett blinkande rött kors i korridoren tills båren kommer
-    if (S.people.some(p => p.collapsed && !p.dead && p.floor === f && p.state === 'office') && Math.sin(S.anim * 5) > -0.3) {
+    if (S.people.some(p => p.collapsed && !p.dead && p.floor === f && p.state === 'office') && Math.sin(LOC.anim * 5) > -0.3) {
       box(ix + Math.round(iw / 2) - 4, iy + 1, 9, 9, '#ffffff');
       R(ix + Math.round(iw / 2) - 1, iy + 2, 3, 7, '#c81e3a'); R(ix + Math.round(iw / 2) - 3, iy + 4, 7, 3, '#c81e3a');
     }
@@ -304,8 +305,8 @@ export function drawHall(f, h) {
   else hallProps(f, th, top, bot);
   if (f === DOCK) boilerDoor(top, bot);
   // spårad person därinne / muspekaren över korridoren
-  const sel = S.sel && !S.sel.dead && S.sel.floor === f && S.sel.state !== 'ride' && personHead(S.sel)?.hidden;
-  if (sel || S.hoverDoor === f) ants(cx - 6, cy - 6, cw + 12, ch + 6, sel ? '#ffe14d' : '#ffffff');
+  const sel = LOC.sel && !LOC.sel.dead && LOC.sel.floor === f && LOC.sel.state !== 'ride' && personHead(LOC.sel)?.hidden;
+  if (sel || LOC.hoverDoor === f) ants(cx - 6, cy - 6, cw + 12, ch + 6, sel ? '#ffe14d' : '#ffffff');
   // antal inne på våningen
   // antal inne: en liten skylt bredvid korridoren, som ett dörrnummer
   if (OCC_IN[f]) {
@@ -398,7 +399,7 @@ function controlRoom(top, bot) {
   const bb = CONTROL === DOCK ? boilerBox() : null;
   const wx = Math.max(X(DOOR_X) + 76, bb ? bb.dx + bb.dw + 3 : 0), ww = Math.min(108, X(INNER_X1) - 14 - wx), wy = top + 18, wh = bot - 3 - wy;
   if (ww < 50) return;
-  const power = S.power || (S.outage && S.outage.gen), alarmed = alarm(), blink = Math.floor(S.anim * 3) % 2 === 0;
+  const power = S.power || (S.outage && S.outage.gen), alarmed = alarm(), blink = Math.floor(LOC.anim * 3) % 2 === 0;
   // ramen och rummet (mörkt, upplyst av skärmarna)
   box(wx - 2, wy - 2, ww + 4, wh + 3, PAL.steel);
   R(wx, wy, ww, wh, power ? '#1d2433' : '#0d1018');
@@ -416,7 +417,7 @@ function controlRoom(top, bot) {
   // larmljuset: snurrar rött under incidenter och färgar rummet
   const lx = wx + ww - 6;
   if (alarmed) {
-    const sp = Math.sin(S.anim * 9);
+    const sp = Math.sin(LOC.anim * 9);
     box(lx, wy + 1, 4, 4, sp > 0 ? '#ff2d55' : '#7a2033');
     if (sp > 0.2) R(wx, wy + 6, ww, wh - 6, 'rgba(255,45,85,.14)');
   } else box(lx, wy + 1, 4, 4, '#4a2a33');
@@ -451,12 +452,12 @@ function controlRoom(top, bot) {
   if (prod) {
     const mx = qx - 11;
     box(mx, dy - 9, 10, 9, '#d4d0c8'); R(mx + 1, dy - 8, 8, 6, power ? '#10243a' : '#15171c');
-    if (power) { R(mx + 2, dy - 6, 6, 2, '#3f7cff'); if (Q && Math.floor(S.anim * 1.5) % 2) R(mx + 7, dy - 8, 1, 1, '#ff2d55'); }
+    if (power) { R(mx + 2, dy - 6, 6, 2, '#3f7cff'); if (Q && Math.floor(LOC.anim * 1.5) % 2) R(mx + 7, dy - 8, 1, 1, '#ff2d55'); }
   }
   // under larm står de upp (framifrån) och följer skärmarna, annars sitter de vid bordet
   for (const p of here) {
-    const view = alarmed ? 'front' : 'side', bob = alarmed ? Math.round(Math.sin(S.anim * 3 + p.id)) : 0;
-    const spr = personSprite(winFig(p, alarmed ? 1 : 0), view, 0, p.spot.face || 1, { blink: Math.sin(S.anim * 0.8 + p.id) > 0.97 });
+    const view = alarmed ? 'front' : 'side', bob = alarmed ? Math.round(Math.sin(LOC.anim * 3 + p.id)) : 0;
+    const spr = personSprite(winFig(p, alarmed ? 1 : 0), view, 0, p.spot.face || 1, { blink: Math.sin(LOC.anim * 0.8 + p.id) > 0.97 });
     const sx = X(winPos(p).x) - PERSON_W / 2, sy = Y(winPos(p).y) - (alarmed ? 5 : 0) + bob;
     g.drawImage(spr, sx, sy);
     if (p === P) chiefAt = { x: sx + PERSON_W / 2, y: sy };
@@ -466,7 +467,7 @@ function controlRoom(top, bot) {
   if (prod && !Q) { R(qx + 3, dy - 12, 6, 6, '#3a3f48'); R(qx + 4, dy - 11, 4, 4, '#5a6070'); }
   g.restore();
   box(wx + 2, dy, ww - 4, 6, '#8a909a'); R(wx + 3, dy + 1, ww - 6, 1, '#c0c6cc');
-  for (let i = 0; i < 6; i++) if (power) R(wx + 40 + i * 4, dy + 3, 2, 1, (Math.floor(S.anim * 2 + i * 1.7) % 3) ? ['#7cf06b', '#ffe14d', '#ff5d52'][i % 3] : '#3a3f48');
+  for (let i = 0; i < 6; i++) if (power) R(wx + 40 + i * 4, dy + 3, 2, 1, (Math.floor(LOC.anim * 2 + i * 1.7) % 3) ? ['#7cf06b', '#ffe14d', '#ff5d52'][i % 3] : '#3a3f48');
   // skärmen på bordet: chefens senaste beslut som en blinkande rad (eller RAST)
   const tx = px + 13, ty = dy - 8;
   box(tx, ty, 14, 9, '#d4d0c8'); R(tx + 1, ty + 1, 12, 6, power ? '#0b1a10' : '#15171c');
@@ -523,7 +524,7 @@ function breakRoom(top, bot, h) {
   R(sa + 4, wy + 15, sb - sa - 8, 1, '#6b4a2b');
   const kx = sa + 6;
   box(kx, wy + 8, 6, 7, '#2b2f36'); R(kx + 1, wy + 11, 4, 3, lit ? '#8a5a2b' : '#3a2a1a');
-  R(kx + 4, wy + 9, 1, 1, lit && Math.floor(S.anim * 2) % 2 ? '#ff5d52' : '#5a2a2a');
+  R(kx + 4, wy + 9, 1, 1, lit && Math.floor(LOC.anim * 2) % 2 ? '#ff5d52' : '#5a2a2a');
   for (let k = 0; k < 3; k++) R(kx + 9 + k * 4, wy + 12, 2, 3, ['#ffffff', '#ffd23f', '#3f7cff'][k]);
   // en affisch och väggklockan (visar husets klocka) ovanför bordet
   const ax = X(c1.x) + 4, cx = X(c2.x) + 5, cy = wy + 12;
@@ -542,11 +543,11 @@ function breakRoom(top, bot, h) {
   // folket: sittande i soffan och vid bordet, stående vid kylskåpet
   for (const p of who) {
     const sp = p.spot, sit = sp.k !== 'stand', dir = sp.face || 1, w = winPos(p);
-    const spr = personSprite(winFig(p, 0), 'side', 0, dir, { blink: Math.sin(S.anim * 0.7 + p.id) > 0.97 });
-    g.drawImage(spr, X(w.x) - PERSON_W / 2, Y(w.y) + (sit ? Math.round(Math.sin(S.anim * 1.3 + p.id) * 0.4) : 0));
+    const spr = personSprite(winFig(p, 0), 'side', 0, dir, { blink: Math.sin(LOC.anim * 0.7 + p.id) > 0.97 });
+    g.drawImage(spr, X(w.x) - PERSON_W / 2, Y(w.y) + (sit ? Math.round(Math.sin(LOC.anim * 1.3 + p.id) * 0.4) : 0));
     // ångan ur koppen
-    if (sit && lit && Math.sin(S.anim * 2 + p.id) > -0.3) {
-      const ux = X(sp.x) + dir * 6, uy = fy - 13 - (Math.floor(S.anim * 4 + p.id) % 3);
+    if (sit && lit && Math.sin(LOC.anim * 2 + p.id) > -0.3) {
+      const ux = X(sp.x) + dir * 6, uy = fy - 13 - (Math.floor(LOC.anim * 4 + p.id) % 3);
       R(ux, uy, 1, 1, 'rgba(255,255,255,.7)');
     }
   }
@@ -634,19 +635,19 @@ export function floorOverlays(f, h) {
   if (th !== 'roof') nightLight(f, th, x0, x1, top, bot, n);
   if (wetFloor(f)) wetHall(f, x0, x1, top, bot);
   if (S.fire) {
-    const on = Math.sin(S.anim * 10) > 0;
+    const on = Math.sin(LOC.anim * 10) > 0;
     box(x1 - 10, top + 3, 5, 5, on ? '#ff2d55' : '#7a2033');
     if (on) R(x1 - 12, top + 1, 9, 9, 'rgba(255,45,85,.3)');
     if (S.fire.mode === 'zone' && !allowed(f)) R(x0, top, x1 - x0, bot - top, 'rgba(255,45,85,.08)');
     if (f === S.fire.floor) {
       const F = S.fire, prog = fireProg(F);
-      R(x0, top, x1 - x0, bot - top, `rgba(255,100,20,${(0.2 + 0.08 * Math.sin(S.anim * 7)) * (1 - prog * 0.85)})`);
+      R(x0, top, x1 - x0, bot - top, `rgba(255,100,20,${(0.2 + 0.08 * Math.sin(LOC.anim * 7)) * (1 - prog * 0.85)})`);
       // lågorna slocknar en i taget medan brandmännen släcker (den närmast dem först), och det ångar där de var
       const fr = FLAMES();
       [DOOR_X - 10, DOOR_X + 10, DOOR_X + 46].forEach((wx, i) => {
-        if (prog < 0.9 - (2 - i) * 0.15) g.drawImage(fr[(Math.floor(S.anim * 9) + i) % 3], X(wx) - 6, bot - 13 - (i === 1 ? 4 : 0));
+        if (prog < 0.9 - (2 - i) * 0.15) g.drawImage(fr[(Math.floor(LOC.anim * 9) + i) % 3], X(wx) - 6, bot - 13 - (i === 1 ? 4 : 0));
         else if (prog < 1) for (let j = 0; j < 3; j++) {
-          const k = (S.anim * 0.8 + j / 3 + i * 0.29) % 1;
+          const k = (LOC.anim * 0.8 + j / 3 + i * 0.29) % 1;
           R(X(wx) - 2 + Math.round(Math.sin(k * 6 + j) * 2), bot - 6 - Math.round(k * 16), 3, 2, `rgba(235,240,245,${(0.7 * (1 - k)).toFixed(2)})`);
         }
       });
@@ -662,11 +663,11 @@ function wetHall(f, x0, x1, top, bot) {
   for (let i = 0; i < 6; i++) {
     const px = x0 + 8 + ((i * 53 + f * 17) % Math.max(1, x1 - x0 - 30));
     R(px, bot - 4, 14 + (i % 3) * 6, 2, waterC(0.5));
-    if (Math.sin(S.anim * 2 + i + f) > 0.7) R(px + 3, bot - 4, 2, 1, '#ffffff');
+    if (Math.sin(LOC.anim * 2 + i + f) > 0.7) R(px + 3, bot - 4, 2, 1, '#ffffff');
   }
   // dropp från taket (forsar där röret sprack, tills kranen är stängd)
   if (!shut) for (let i = 0; i < (src ? 7 : 4); i++) {
-    const dx = x0 + 20 + ((i * 41 + f * 29) % Math.max(1, x1 - x0 - 40)), k = (S.anim * (src ? 1.6 : 0.9) + i * 0.37) % 1;
+    const dx = x0 + 20 + ((i * 41 + f * 29) % Math.max(1, x1 - x0 - 40)), k = (LOC.anim * (src ? 1.6 : 0.9) + i * 0.37) % 1;
     if (src && i < 2) R(dx, top + 2, 2, bot - top - 5, waterC(0.55));
     else R(dx, top + 2 + Math.round(k * (bot - top - 8)), 1, 2, waterC(0.8));
   }
@@ -686,7 +687,7 @@ export function drawLeakPx() {
       if (f < e.minF || f > e.maxF) continue;
       const ya = Y(floorY(f + 1)), yb = Y(floorY(f));
       for (const ox of [2, Math.round(SHAFT_W / PX) - 4]) for (let y = ya; y < yb; y += 4) {
-        const k = (S.anim * 3 + y * 0.07 + ox) % 1;
+        const k = (LOC.anim * 3 + y * 0.07 + ox) % 1;
         R(sx + ox, y + Math.round(k * 4), 2, 3, waterC(0.75));
       }
     }

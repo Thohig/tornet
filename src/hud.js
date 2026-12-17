@@ -30,6 +30,7 @@ import { trainDoors } from './train.js';
 import { doAction, extraActions } from './input.js';
 import { sh, trDom } from './lang.js';
 import { allStatsHtml, avgWait, grade, lastDay, safetyGrade } from './summary.js';
+import { LOC } from './local.js';
 /** @typedef {import('./elevators.js').Elevator} Elevator */
 /** @typedef {import('./people.js').Person} Person */
 export { grade, safetyGrade };
@@ -175,11 +176,11 @@ export const ikon = (act, icon, name, hint = '', isOn = false, extra = '') =>
 export function carActs(e) {
   const b = [];
   b.push(e.off ? ikon(`car:off:${e.id}`, '▶', 'Sätt i drift', sv`${e.name} tar nya resenärer igen`) : ikon(`car:off:${e.id}`, '⏸', 'Ta ur drift', sv`${e.name} lämnar av dem som är ombord och tar inga nya`));
-  if (e.mode === 'normal' && !e.serviceAsap && !e.hold && S.started) b.push(ikon(`level:${e.id}`, '🛠️', 'Beställ service', 'Hissteknikern kommer direkt, även på dagen'));
+  if (e.mode === 'normal' && !e.serviceAsap && !e.hold && LOC.started) b.push(ikon(`level:${e.id}`, '🛠️', 'Beställ service', 'Hissteknikern kommer direkt, även på dagen'));
   if (!S.power && e.mode === 'normal' && e.passengers.length && !(e.state === 'doors' && e.door >= 0.95))
     b.push(`<button class="btn xs hot2" data-act="pow:rescue:${e.id}" ${canRescue(e) ? '' : 'disabled'}>🔋 Nödsänk (${e.passengers.length})</button>`);
   // framkalla något i just den här hissen
-  if (S.started && e.mode === 'normal') {
+  if (LOC.started && e.mode === 'normal') {
     b.push(`<span class="trig-car">Framkalla:${ikon(`trig:fault:${e.id}`, '🔧', 'Hissfel', 'Hissen går sönder vid nästa stopp (ibland mellan två våningar med folk i)')}`
       + ikon(`trig:heat:${e.id}`, '🌡️', 'Het motor', 'Kylningen hakar upp sig och motorn blir het', false, e.hot ? ' disabled' : '')
       + `${e.facade ? ikon('trig:pano', '🧗', 'Fast på fasaden', 'Hydrauliken låser sig nästa gång den kör med folk – korgen fastnar utanpå huset', false, e.panoNext || S.pano ? ' disabled' : '')
@@ -189,7 +190,7 @@ export function carActs(e) {
 }
 // ---------- Loggen och resultatet (vyer i panelen) ----------
 export function logHtml() {
-  const f = S.logFilter, sid = S.sel ? S.sel.id : -1;
+  const f = LOC.logFilter, sid = LOC.sel ? LOC.sel.id : -1;
   const keep = l => (f === 'person' ? l.kind === 'person' : f === 'button' ? l.kind === 'button'
     : f === 'lift' ? l.kind !== 'person' && l.kind !== 'button' : l.pid === sid);
   const rows = S.log.filter(l => f === 'all' || keep(l)).slice(0, 80);
@@ -247,7 +248,7 @@ export function incidentHtml() {
   // ---------- händelser som spelaren bara informeras om ----------
   const V = S.elevators.find(e => e.freight);
   const info = (key, cls, title, body, btns) => {
-    if (S.dismissed.has(key)) return;
+    if (LOC.dismissed.has(key)) return;
     parts.push(card(key, `info ${cls}`, title, `${line(body)}${btns ? acts(btns) : ''}`, false, true));
   };
   // linbrott: spelaren kan inte göra något – hissjouren räddar de instängda och byter linorna
@@ -313,7 +314,7 @@ export function incidentHtml() {
     // ambulansen i huset = den som bär båren (annars den andra sjukvårdaren)
     const crew = S.people.filter(p => p.medic && !p.dead);
     const amb = crew.find(p => p.cargo && p.cargo.kind.startsWith('bår')) || crew[0];
-    const on = amb && VIEW.camSel && S.sel === amb;
+    const on = amb && VIEW.camSel && LOC.sel === amb;
     info(`medic-${Math.round(A.t0)}`, 'medic', '🚑 Ambulans', what + how,
       (amb ? `<button class="btn xs${on ? ' on' : ''}" data-act="person:${amb.id}" aria-label="Följ ambulansen" data-hint="<b>${on ? 'Följer ambulansen' : 'Följ ambulansen'}</b><br>${on ? 'Sluta följa' : 'Följ'} ${esc(amb.name)} med båren">📹</button>` : '')
       + `${ikon(`show:${A.floor}`, '📍', 'Visa våningen', 'Kameran går dit ambulansen ska')}${V ? `${ikon(`follow:${V.id}`, '📦', 'Följ varuhissen', 'Kameran följer varuhissen')}` : ''}`);
@@ -392,13 +393,13 @@ export function incidentPanel() {
     n: cards.length, open: open.length, alert: cards.some(c => c.alert) };
 }
 export function rosterHtml() {
-  const f = S.rosterFilter;
+  const f = LOC.rosterFilter;
   /** @param {Person} p */
   const ok = p => f === 'all' || (f === 'crew' ? !!p.crewId || p.role === 'arbetsledare' : f === 'wait' ? (p.state === 'wait' || p.state === 'toQueue')
     : f === 'ride' ? (p.state === 'ride' || p.state === 'boarding') : (p.state === 'office' || p.state === 'exiting'));
   const order = { wait: 0, toQueue: 1, boarding: 2, ride: 3, rope: 3, stairs: 4, instairs: 4, exiting: 5, office: 6, incar: 7, away: 8, assembly: 8, platform: 4 };
   const list = S.people.filter(ok).sort((a, b) => (order[a.state] - order[b.state]) || (a.state === 'wait' ? a.waitStart - b.waitStart : a.id - b.id));
-  const sid = S.sel ? S.sel.id : -1;
+  const sid = LOC.sel ? LOC.sel.id : -1;
   return list.slice(0, 150).map(p => {
     const [, col] = stateInfo(p);
     let where, t = '';
@@ -489,7 +490,7 @@ export function drawPortrait(p) {
 }
 /** följ en person: spåra hen och låt kameran följa (null = sluta) @param {Person} p */
 export function select(p) {
-  S.sel = p; S.trackDirty = true; S.logDirty = true;
+  LOC.sel = p; LOC.trackDirty = true; S.logDirty = true;
   if (p) { VIEW.follow = null; VIEW.camFloor = null; VIEW.camSel = true; } else VIEW.camSel = false;
 }
 
@@ -501,11 +502,11 @@ export function hideOverlay() { $('overlay').classList.remove('show'); }
 // tiden medan den är öppen. Enter, mellanslag och Esc stänger den.
 let introKeys = /** @type {((ev: KeyboardEvent) => void)|null} */ (null);
 /** mode: 'start' = första gången, innan huset börjar (KÖR! → then), 'help' = under spelet (pausar) */
-export function showIntro(mode = S.started ? 'help' : 'start', then = /** @type {(() => void)|null} */ (null)) {
-  const help = mode !== 'start', wasPaused = S.paused;
+export function showIntro(mode = LOC.started ? 'help' : 'start', then = /** @type {(() => void)|null} */ (null)) {
+  const help = mode !== 'start', wasPaused = LOC.paused;
   // pekskärm (surfplatta, dator med pekskärm): inga tangenter och ingen mus att hålla över
   const touch = matchMedia('(pointer: coarse)').matches;
-  if (mode === 'help') S.paused = true;
+  if (mode === 'help') LOC.paused = true;
   showOverlay(`<div class="card intro"><h1>TORNET${help ? ' · HJÄLP' : ''}</h1>
     <p>Välkommen till <b>Tornet</b> – åtta hissar styrda av <b>Hiss-O-Matic 3000</b>, ${FL.length} våningar och en massa folk med bråttom. <b>Huset sköter sig självt:</b> driftchefen tar besluten och berättar varför, och regissören 🎬 klipper bilden till det som händer. Luta dig tillbaka och titta.</p>
     ${touch ? '<p class="intro-warn">💻 Tornet gör sig bäst på en dator med mus – med pekskärm blir bilden liten och allt får inte plats.</p>' : ''}
@@ -536,9 +537,9 @@ export function showIntro(mode = S.started ? 'help' : 'start', then = /** @type 
   const go = () => {
     if (introKeys) { removeEventListener('keydown', introKeys, true); introKeys = null; }
     hideOverlay();
-    if (help) { S.paused = wasPaused; return; }
+    if (help) { LOC.paused = wasPaused; return; }
     if (then) { then(); return; }
-    S.started = true; log('Dag 1 börjar – dörrarna öppnas!', 'sys');
+    LOC.started = true; log('Dag 1 börjar – dörrarna öppnas!', 'sys');
   };
   $('go').onclick = go;
   // (rundvisningen: guiden visar runt i huset som det är just nu, visning.js)
@@ -553,4 +554,4 @@ export function showIntro(mode = S.started ? 'help' : 'start', then = /** @type 
   };
   addEventListener('keydown', introKeys, true);
 }
-extraActions.help = () => { if (S.started && !$('overlay').classList.contains('show')) showIntro('help'); };
+extraActions.help = () => { if (LOC.started && !$('overlay').classList.contains('show')) showIntro('help'); };

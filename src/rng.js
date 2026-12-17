@@ -78,4 +78,11 @@ export const vrand = (a, b) => a + Math.random() * (b - a);
 export const vrandi = (a, b) => Math.floor(vrand(a, b + 1));
 export const vpick = a => a[Math.floor(Math.random() * a.length)];
 /** slumpströmmarnas lägen sorterade på namn, och dygnets frö (kontrollsumman i sync.js; fas 3: spara huset) */
-export const streamStates = () => ({ seed0, states: [...streams].map(([n, st]) => [n, st.s]).sort((a, b) => (a[0] < b[0] ? -1 : 1)) });
+export const streamStates = () => ({ seed0, states: [...streams].map(([n, st]) => /** @type {[string, number]} */ ([n, st.s])).sort((a, b) => (a[0] < b[0] ? -1 : 1)) });
+/** Läs in strömmarnas lägen (sync.js: ett sparat hus). En ström som inte fanns när huset sparades börjar om ur
+ * frö och namn, som vid dygnets start. @param {{ seed0: number, states: [string, number][] }} saved */
+export function setStreamStates(saved) {
+  seed0 = saved.seed0;
+  const got = new Map(saved.states);
+  for (const [name, st] of streams) st.s = got.has(name) ? /** @type {number} */ (got.get(name)) : seedOf(name);
+}

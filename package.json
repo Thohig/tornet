@@ -7,6 +7,8 @@
     "start": "python3 serve.py",
     "test": "node tests/run.mjs",
     "golden": "node tests/run.mjs --update-golden",
+    "snapshot": "node tests/run.mjs --save-snapshot",
+    "year": "node tests/year.mjs",
     "bench": "node tests/bench.mjs",
     "typecheck": "tsc -p jsconfig.json",
     "check": "npm run typecheck && node tools/lines.mjs && node tools/lang.mjs --check && node tools/determinism.mjs && npm test",

@@ -10,6 +10,7 @@ import { renderPixel } from './pixel.js';
 import { PX } from './pixart.js';
 import { PERSON_H, PERSON_W } from './pixpeople.js';
 import { windAt } from './weather.js';
+import { LOC } from './local.js';
 /** @typedef {import('./people.js').Person} Person */
 
 /** platser i korgen: bakre raden (0–3) och främre raden (4–7), utspridda över korgens bredd */
@@ -136,6 +137,6 @@ export function peopleBehindDoor(f) {
 
 export function render(dt) {
   // molnen driver fortare när det blåser
-  if (S.started && !S.paused) { const w = 1 + windAt() * 5; for (const c of clouds) { c.x += c.v * dt * S.speed * w; if (c.x > W + 80) c.x = -80; } }
+  if (LOC.started && !LOC.paused) { const w = 1 + windAt() * 5; for (const c of clouds) { c.x += c.v * dt * LOC.speed * w; if (c.x > W + 80) c.x = -80; } }
   renderPixel(dt);
 }

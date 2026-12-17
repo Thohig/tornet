@@ -105,8 +105,8 @@ const CANVAS_JS = async () => {
 
 /** Vänta tills spelet har startat (ett ögonblick i adressen: dygnet är framspolat och står pausat). */
 const STARTED_JS = async () => {
-  const st = await import('/src/state.js');
-  if (!st.S.started) throw new Error('spelet startade inte');
+  const { LOC } = await import('/src/local.js');
+  if (!LOC.started) throw new Error('spelet startade inte');
 };
 
 /** Texterna i panelen, textskylten, felrutan och verktygstipsen (översatta som när de visas). */
@@ -237,11 +237,11 @@ async function eyes() {
       await page.evaluate(async () => { await document.fonts.ready; (await import('/src/pixart.js')).TEXTLOG.on = true; });
       await page.evaluate(STARTED_JS);
       await page.clock.runFor(1500); // (kameran hinner fram till det den följer, panelen ritas)
-      // en sista bildruta med fast animationstid (S.anim räknas upp med bildrutornas tid: tv:n som flimrar …);
+      // en sista bildruta med fast animationstid (LOC.anim räknas upp med bildrutornas tid: tv:n som flimrar …);
       // klockan står still, så ingen ny bildruta hinner ritas före skärmdumpen
       await page.evaluate(async () => {
-        const st = await import('/src/state.js'), rn = await import('/src/render.js');
-        st.S.anim = 100;
+        const { LOC } = await import('/src/local.js'), rn = await import('/src/render.js');
+        LOC.anim = 100;
         rn.render(0);
       });
       noteTexts(await page.evaluate(TEXTS_JS), name);

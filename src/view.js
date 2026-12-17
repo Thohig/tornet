@@ -5,6 +5,7 @@ import { FLOOR_H, H, LAND_X0, W, floorY, shaftCX } from './config.js';
 import { S } from './state.js';
 import { personHead } from './render.js';
 import { PX } from './pixart.js';
+import { LOC } from './local.js';
 
 // ---------- Grafik: setup ----------
 /** @param {string} id */
@@ -22,7 +23,7 @@ export const VIEW = { scale: 1, dpr: 1, camY: 0, viewH: H, x0: LAND_X0, follow: 
   // regissören (director.js): automatisk kamera och den tagning den visar just nu. autoWant = spelaren vill ha
   // regissören (🎬/A, minns i start.js): auto slås av när spelaren tar kameran, och på igen när hen släpper den –
   // direkt när hen slutar följa något, efter en stund (AUTO_IDLE) när hen har scrollat fritt eller tittar på en våning. freeAt = när kameran
-  // senast flyttades för hand (S.anim)
+  // senast flyttades för hand (LOC.anim)
   auto: false, autoWant: false, freeAt: -1e9, shot: /** @type {(import('./director.js').Shot & { t0: number })|null} */ (null),
   // sidled (smal skärm): bilden är bredare än spelytan och flyttas panX css-pixlar åt vänster; panTo = dit den glider
   panX: 0, panW: 0, panTo: /** @type {number|null} */ (null),
@@ -66,7 +67,7 @@ export function resize() {
   // syns hela huset får ett finger scrolla sidan i stället
   cv.style.touchAction = camMax() > 0 || panMax() > 0 ? 'pinch-zoom' : 'auto';
   portrait.width = 64 * dpr; portrait.height = 76 * dpr;
-  S.trackDirty = true;
+  LOC.trackDirty = true;
 }
 /** Är pixelgrafikens text för liten för att läsas (en pixel i bilden mindre än 1,2 skärmpixlar)?
  * Då hoppar bilden över prat- och tankebubblorna, namnbrickorna, småpratet och ljudeffekterna – de blir bara fläckar. */
@@ -92,11 +93,11 @@ export function keepX(wx) {
 }
 export function lookAt(worldY, hold = 4) {
   // centrera kameran på en punkt; pausa följ-läget en stund så att den inte drar iväg direkt
-  S.camTarget = clamp(worldY - seeH() / 2, 0, camMax());
-  S.followHold = S.anim + hold;
+  LOC.camTarget = clamp(worldY - seeH() / 2, 0, camMax());
+  LOC.followHold = LOC.anim + hold;
 }
 export function scrollToFloor(f) {
-  detachCam(); VIEW.camFloor = f; VIEW.freeAt = S.anim;
+  detachCam(); VIEW.camFloor = f; VIEW.freeAt = LOC.anim;
   lookAt(floorY(f) - FLOOR_H / 2, 0);
   keepX(VIEW.x0); // (hallen ligger längst till vänster)
 }
@@ -105,7 +106,7 @@ export function peekFloor(f) { lookAt(floorY(f) - FLOOR_H / 2, 5); }
 /** vad kameran följer just nu (null = fri kamera) */
 export function camTarget() {
   if (VIEW.follow !== null) return /** @type {CamTarget} */ ({ kind: 'car', id: VIEW.follow });
-  if (VIEW.camSel && S.sel && !S.sel.dead) return /** @type {CamTarget} */ ({ kind: 'person', id: S.sel.id });
+  if (VIEW.camSel && LOC.sel && !LOC.sel.dead) return /** @type {CamTarget} */ ({ kind: 'person', id: LOC.sel.id });
   if (VIEW.camFloor !== null) return /** @type {CamTarget} */ ({ kind: 'floor', id: VIEW.camFloor });
   return null;
 }
@@ -117,27 +118,27 @@ export function detachCam() {
 }
 /** följ en hiss */
 export function followCar(id) {
-  detachCam(); VIEW.follow = id; S.followHold = 0;
+  detachCam(); VIEW.follow = id; LOC.followHold = 0;
 }
 export function updateCamera(dt) {
-  const p = S.sel;
+  const p = LOC.sel;
   if (VIEW.camSel && (!p || p.dead)) VIEW.camSel = false;
-  if (VIEW.follow !== null && S.anim > (S.followHold || 0)) {
+  if (VIEW.follow !== null && LOC.anim > (LOC.followHold || 0)) {
     // följ en hiss: håll korgen mitt i bild
     const y = floorY(S.elevators[VIEW.follow].pos) - FLOOR_H / 2;
-    S.camTarget = clamp(y - seeH() * 0.5, 0, camMax());
+    LOC.camTarget = clamp(y - seeH() * 0.5, 0, camMax());
     keepX(shaftCX(VIEW.follow));
-  } else if (VIEW.camSel && p && S.anim > (S.followHold || 0)) {
+  } else if (VIEW.camSel && p && LOC.anim > (LOC.followHold || 0)) {
     const h = personHead(p);
     if (h) {
       keepX(h.x);
       const y = h.y + 40, top = VIEW.camY + seeH() * 0.22, bot = VIEW.camY + seeH() * 0.78;
-      if (y < top || y > bot) S.camTarget = clamp(y - seeH() * 0.5, 0, camMax());
+      if (y < top || y > bot) LOC.camTarget = clamp(y - seeH() * 0.5, 0, camMax());
     }
   }
-  if (S.camTarget != null) {
-    VIEW.camY += (S.camTarget - VIEW.camY) * Math.min(1, dt * 5);
-    if (Math.abs(S.camTarget - VIEW.camY) < 0.5) { VIEW.camY = S.camTarget; S.camTarget = null; }
+  if (LOC.camTarget != null) {
+    VIEW.camY += (LOC.camTarget - VIEW.camY) * Math.min(1, dt * 5);
+    if (Math.abs(LOC.camTarget - VIEW.camY) < 0.5) { VIEW.camY = LOC.camTarget; LOC.camTarget = null; }
   }
   VIEW.camY = clamp(VIEW.camY, 0, camMax());
   if (VIEW.panTo != null) {
@@ -148,7 +149,7 @@ export function updateCamera(dt) {
 }
 export function scrollBy(dy, dx = 0) {
   // manuell scrollning kopplar loss kameran
-  detachCam(); S.camTarget = null; VIEW.panTo = null; VIEW.freeAt = S.anim;
+  detachCam(); LOC.camTarget = null; VIEW.panTo = null; VIEW.freeAt = LOC.anim;
   VIEW.camY = clamp(VIEW.camY + dy, 0, camMax());
   if (dx) setPan(VIEW.panX + dx * VIEW.scale);
 }

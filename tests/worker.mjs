@@ -1,9 +1,10 @@
 // En arbetare i den parallella testkörningen (run.mjs): laddar sviten en gång och kör de tester
 // huvudtråden skickar, ett i taget. Varje arbetare har egna moduler och alltså ett eget tillstånd S.
 import { parentPort, workerData } from 'node:worker_threads';
-import { tests, Fail, setGolden } from './suite.js';
+import { tests, Fail, setGolden, setSnapshots } from './suite.js';
 
 setGolden(workerData.golden);
+setSnapshots(workerData.snapshots);
 parentPort.on('message', i => {
   const start = performance.now();
   let ok = true, detail = '';

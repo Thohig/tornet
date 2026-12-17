@@ -52,7 +52,7 @@ import {
   activityRate, roomUnits, FLOOR_HOURS, FL, NAMES, ROLE_NAMES, floorOpen, OFFICE_FLOORS, SPOTS, STAIR_X, VISIT_WHY,
   WAIT_X1, WALK, LOBBY, CAFE, MEZZ, floorWith, EL, SKY, CAST, CREW, STATION, TRAIN_X0, TRAIN_X1, DOCK,
 } from './config.js';
-import { S, clockStr, hour, log, occOf, setOcc } from './state.js';
+import { S, clockStr, hooks, hour, log, occOf, setOcc } from './state.js';
 import { inFireZone, requestRide, loadKg, personKg, eta, keyed, posOf, costBased, prio, outLong, servesNow } from './dispatch.js';
 import { maybeStumble, fireCrank } from './service.js';
 import { moverTimer, moveBoard } from './visits.js';
@@ -102,7 +102,7 @@ export function freeName(G = G2) {
 export function pev(p, text) {
   p.hist.unshift({ time: clockStr(), text });
   if (p.hist.length > 60) p.hist.pop();
-  if (p === S.sel) S.trackDirty = true;
+  hooks.pev(p);
 }
 /** @param {Person['kind']} kind @param {number} floor @param {number} x @param {Stream} [G] @returns {Person} */
 export function makePerson(kind, floor, x, G = G2) {

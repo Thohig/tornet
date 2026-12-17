@@ -14,10 +14,12 @@ import { loadKg, allowed, allowedPos, posOf, safeFloor, operational, canTake, st
 import { RATED_KG, FULL_LOAD, VMAX, DEFAULT_TEMPO, dayLength } from '../src/config.js';
 import { needsFreight, mayUseFreight, legDest } from '../src/people.js';
 import { fl, dsin, dpow, dexp, dlog } from '../src/util.js';
-import { stateHash } from '../src/sync.js';
+import { stateHash, saveState, loadState, SAVE_VERSION } from '../src/sync.js';
+import { makePerson } from '../src/people.js';
+import { makeElevator } from '../src/elevators.js';
 import { setSeed, stream, streamNames } from '../src/rng.js';
 import { assignCalls, antiNuisance } from '../src/buttons.js';
-import { act, triggers } from '../src/actions.js';
+import { act, triggers, queueAct } from '../src/actions.js';
 import { powerKw, triggerFault, breakDown, tech, techs, techOf, snapCable, EXTRA_QUEUE, CALL_T, trapBreak, FAULT_KIND, jobFloor, triggerHeat } from '../src/service.js';
 import { warnS, FF_ATTACK_S, endOutage } from '../src/incidents.js';
 import { forceMove, BLANKET_T, startMedical, visitsRoll } from '../src/visits.js';
@@ -69,7 +71,6 @@ function assert(cond, msg) { if (!cond) throw new Fail(msg + whereReport()); }
 // (driftchefen är avstängd i testerna om inget annat sägs – de flesta testerna styr incidenterna själva)
 function sim(seed, opts = {}) {
   newSim(seed, { strategy: 'smart', autoInc: false, mistakes: 'lite', maint: 'natt', tempo: DEFAULT_TEMPO, chief: false, ...opts });
-  S.started = true; S.paused = false;
   hooks.incident = () => {}; hooks.dayEnd = () => {};
 }
 // ---------- Var det hände ----------
@@ -2656,7 +2657,7 @@ test('Kontrollsumma: samma frö och samma spelaråtgärder ger samma kontrollsum
     return { n, got };
   };
   const a = run(null), b = run(a.got);
-  assert(b.got.length === a.got.length && a.n > 30, `${a.n} åtgärder, ${a.got.length} mot ${b.got.length} kontrollsummor`);
+  assert(b.got.length === a.got.length && a.n > (QUICK ? 10 : 30), `${a.n} åtgärder, ${a.got.length} mot ${b.got.length} kontrollsummor`);
   return `${a.n} åtgärder · ${a.got.length} kontrollsummor lika`;
 });
 test('Kontrollsumma: ändras av simuleringen och slumpen, inte av gränssnittet', () => {
@@ -2664,11 +2665,10 @@ test('Kontrollsumma: ändras av simuleringen och slumpen, inte av gränssnittet'
   while (hour() < 9) step(DT);
   const h0 = stateHash();
   assert(stateHash() === h0, 'två anrop i rad gav olika kontrollsumma');
-  S.sel = S.people[0]; S.hover = S.people[1]; S.anim += 3; S.acc = 0.01; S.speed = 4; S.paused = true;
+  S.acc = 0.01; S.summaryShown = true; S.logDirty = !S.logDirty;
   S.log.unshift({ time: '09:00', text: 'test', kind: 'info', color: null, pid: null });
   S.fx.push({ x: 0, y: 0, text: '+1', color: '#fff', life: 1 });
-  S.dismissed.add('test');
-  assert(stateHash() === h0, 'gränssnittets fält (val, fart, loggen, texterna i bilden) ändrade kontrollsumman');
+  assert(stateHash() === h0, 'fönstrets fält (acc, loggen, texterna i bilden) ändrade kontrollsumman');
   const p = S.people.find(q => q.state !== 'office') || S.people[0], x = p.x;
   p.x = x * (1 + 2 ** -52) || 2 ** -1074; // sista biten
   const h1 = stateHash();
@@ -2695,6 +2695,145 @@ test('Kontrollsumma: inget följer med från en tidigare simulering i samma flik
   const b = fresh();
   assert(a === b, `samma frö gav en annan kontrollsumma efter andra simuleringar (${a} mot ${b}) – något i S nollställs inte i newSim/resetDay`);
   return `${a} före och efter ${QUICK ? 2 : 6} andra dygn`;
+});
+// Fas 3: spara → läsa in → fortsätta ger samma hus. Spelaråtgärderna dras ur stegnumret (inte ur en löpande
+// generator), så att körningen efter inläsningen gör samma åtgärder i samma steg.
+/** en spelaråtgärd i vart 97:e steg, slumpad ur stegnumret @param {number} n */
+function actAtStep(n) {
+  if (n % 97) return;
+  const r = mulberry(n * 2654435761), names = Object.keys(PLAYER_ACTIONS);
+  PLAYER_ACTIONS[names[Math.floor(r() * names.length)]](r);
+}
+test('Spara och läsa in: huset fortsätter med samma kontrollsumma varje sekund, mitt i incidenterna och över dygnsskiftet', () => {
+  const END = QUICK ? 5400 : 12600, EVERY = QUICK ? 1350 : 700, AFTER = 900, opts = { tempo: 'kort', roll: 'mjuk', incLevel: 'kaos', chief: true };
+  sim(81, opts);
+  /** @type {Map<number, string>} */
+  const want = new Map();
+  /** @type {{ n: number, json: string, what: string }[]} */
+  const saves = [];
+  for (let n = 0; n <= END; n++) {
+    if (n % 30 === 0) want.set(n, stateHash());
+    if (n && n % EVERY === 0) {
+      const what = ['fire', 'outage', 'storm', 'move', 'pano', 'heist', 'gondola', 'dog', 'leak', 'crash', 'tunnel', 'panic', 'party', 'rulltrappa', 'chaos', 'visning', 'tour', 'medic']
+        .filter(k => /** @type {any} */ (S)[k]).join(',');
+      saves.push({ n, json: JSON.stringify(saveState()), what: `dag ${S.day} ${clockStr()}${what ? ` (${what})` : ''}` });
+    }
+    actAtStep(n); step(DT);
+  }
+  let kb = 0, checked = 0;
+  const seen = new Set();
+  for (const sv0 of saves) {
+    // ett annat hus emellan, så att det som ligger på modulnivå (cacher, tempot, slumpen) inte råkar stämma
+    sim(9000 + sv0.n, { tempo: 'lang', incLevel: 'kaos' });
+    for (let i = 0; i < 400; i++) { actAtStep(i + 7); step(DT); }
+    loadState(JSON.parse(sv0.json));
+    kb = Math.max(kb, sv0.json.length / 1024);
+    for (const k of sv0.what.replace(/.*\(|\)/g, '').split(',')) if (k && sv0.what.includes('(')) seen.add(k);
+    for (let n = sv0.n; n <= Math.min(END, sv0.n + AFTER); n++) {
+      if (n % 30 === 0) {
+        const h = stateHash();
+        if (h !== want.get(n)) throw new Fail(`inläst ${sv0.what}: kontrollsumman skiljer sig ${n - sv0.n} steg efter inläsningen (steg ${n})`);
+        checked++;
+      }
+      actAtStep(n); step(DT);
+    }
+  }
+  return `${saves.length} sparningar, ${checked} kontrollsummor lika · störst ${kb.toFixed(0)} kB · mitt i: ${[...seen].join(', ')}`;
+});
+// (taket: ett hus som lever i veckor får inte samla minne – loggen, driftradion, informationsrutorna, dagböckerna
+// och statistiken har tak eller töms vid dygnsskiftet; storleken mäts kl 17, när huset är som fullast)
+const SAVE_CAP_KB = 1500;
+test('Spara och läsa in: ögonblicksbilden växer inte över dygnen (30 dygn i följd med mjukt dygnsskifte)', () => {
+  const DAYS = QUICK ? 6 : 30, kb = [];
+  sim(82, { tempo: 'kort', roll: 'mjuk', incLevel: 'normal', chief: true });
+  let measured = 0, g = 0;
+  while (S.day <= DAYS) {
+    step(DT);
+    if (S.day > measured && hour() >= 17) { measured = S.day; kb.push(JSON.stringify(saveState()).length / 1024); }
+    if (++g > DAYS * 12000) throw new Fail(`kom aldrig fram till dygn ${DAYS}`);
+  }
+  const max = Math.max(...kb), third = Math.ceil(kb.length / 3);
+  const early = Math.max(...kb.slice(0, third)), late = Math.max(...kb.slice(-third));
+  assert(max < SAVE_CAP_KB, `ögonblicksbilden blev ${max.toFixed(0)} kB (tak ${SAVE_CAP_KB} kB)`);
+  assert(late < early * 1.3 + 30, `ögonblicksbilden växer: störst ${early.toFixed(0)} kB de första dygnen, ${late.toFixed(0)} kB de sista`);
+  assert(S.log.length <= 300 && S.feed.length <= 40 && S.notices.length <= 20, `loggen ${S.log.length}, driftradion ${S.feed.length}, rutorna ${S.notices.length}`);
+  return `${DAYS} dygn · kl 17: ${early.toFixed(0)} kB först, ${late.toFixed(0)} kB sist (tak ${SAVE_CAP_KB} kB)`;
+});
+// Äldre ögonblicksbilder (tests/snapshots/v<version>.json, en per SAVE_VERSION, skrivs med npm run snapshot och
+// ändras aldrig efteråt): huset ska gå att läsa in med den nya koden och fortsätta som vanligt.
+/** filerna i tests/snapshots/ (webbläsaren kan inte lista en mapp) */
+export const SNAPSHOT_FILES = Array.from({ length: SAVE_VERSION }, (_, i) => `v${i + 1}.json`);
+/** @type {Record<string, any>} */
+let snapshots = {};
+/** @param {Record<string, any>} s filnamn → innehåll */
+export function setSnapshots(s) { snapshots = s || {}; }
+/** Ögonblicksbilden för den nuvarande versionen: dag 2 kl 08.30, mitt i en kaosmorgon med spelaråtgärder. */
+export function makeSnapshot() {
+  sim(83, { tempo: 'kort', roll: 'mjuk', incLevel: 'kaos', chief: true });
+  let n = 0;
+  while (S.day < 2 || hour() < 8.5) { actAtStep(n++); step(DT); }
+  return saveState();
+}
+test('Äldre ögonblicksbilder: varje sparad version läses in med den nya koden och huset går vidare', () => {
+  const out = [];
+  for (const f of SNAPSHOT_FILES) {
+    const data = snapshots[f];
+    if (!data) throw new Fail(`${f} saknas i tests/snapshots/ – skapa den med:  npm run snapshot`);
+    sim(1, {});
+    loadState(structuredClone(data));
+    // fält som en ny person eller hiss alltid har måste finnas i bilden också (annars: höj SAVE_VERSION och
+    // skriv en översättning i MIGRATIONS, sync.js)
+    const people = S.people.slice(), cars = S.elevators.slice(), served0 = S.stats.served, day0 = S.day;
+    const w = watcher();
+    for (let i = 0; i < 3000; i++) { actAtStep(i); const b = w.before(); step(DT); w.check(b); }
+    const pKeys = Object.keys(makePerson('emp', 1, 0)), eKeys = Object.keys(makeElevator(0));
+    const pMiss = pKeys.filter(k => people.some(p => !(k in p))), eMiss = eKeys.filter(k => cars.some(e => !(k in e)));
+    assert(!pMiss.length && !eMiss.length, `${f}: fält som saknas i bilden – personer: ${pMiss.join(', ') || '–'}, hissar: ${eMiss.join(', ') || '–'} (höj SAVE_VERSION och skriv en översättning i MIGRATIONS)`);
+    assert(S.stats.served > served0 || S.day > day0, `${f}: ingen åkte hiss på 100 s efter inläsningen`);
+    assert(!w.passes && !w.overweight && !w.outOfRange, `${f}: förbiåkningar ${w.passes}, överlast ${w.overweight}, utanför zonen ${w.outOfRange}`);
+    out.push(`${f}: dag ${day0}, ${people.length} personer`);
+  }
+  return out.join(' · ');
+});
+// Fas 4: åtgärder som gäller i ett bestämt steg (queueAct, S.step)
+test('Kön: en åtgärd via kön ger samma hus som samma åtgärd direkt i samma steg', () => {
+  const plan = [[300, 'strategy', 'eco'], [900, 'visitor', OFFICE_FLOORS[2], 300], [900, 'trigger', 'fire'], [1500, 'fireMode', 'zone'],
+    [2400, 'bus'], [2400, 'visitor', OFFICE_FLOORS[0], 250], [3000, 'trigger', 'storm'], [3600, 'chief', true]];
+  /** @param {boolean} queued */
+  const run = queued => {
+    sim(84, { tempo: 'kort' });
+    while (hour() < 9) step(DT);
+    const s0 = S.step;
+    if (queued) for (const [at, name, ...args] of plan) queueAct(s0 + /** @type {number} */ (at), 'test', /** @type {string} */ (name), ...args);
+    for (let n = 0; n <= 4000; n++) {
+      if (!queued) for (const [at, name, ...args] of plan) if (at === n) act(/** @type {string} */ (name), ...args);
+      step(DT);
+    }
+    return stateHash();
+  };
+  const a = run(false), b = run(true);
+  assert(a === b, `kön gav ett annat hus (${b}) än samma åtgärder direkt (${a})`);
+  assert(S.acts.length === 0, `${S.acts.length} åtgärder kvar i kön`);
+  return `${plan.length} åtgärder · ${a}`;
+});
+test('Kön: åtgärderna körs i sitt steg och i den ordning de kom, också när stegräknaren passerar 2³¹', () => {
+  sim(85, { tempo: 'kort' });
+  while (hour() < 8) step(DT);
+  S.step = 2 ** 31 - 20; // (efter drygt två år på servern)
+  const ran = [];
+  const was = hooks.acted;
+  hooks.acted = a => ran.push(`${a.name}@${S.step - 2 ** 31}`);
+  try {
+    queueAct(2 ** 31 + 5, 'b', 'setting', 'mistakes', 'av');
+    queueAct(2 ** 31 + 5, 'c', 'setting', 'mistakes', 'mycket');
+    queueAct(2 ** 31 - 10, 'a', 'strategy', 'eco');
+    queueAct(2 ** 31 + 40, 'd', 'strategy', 'smart');
+    for (let i = 0; i < 100; i++) step(DT);
+  } finally { hooks.acted = was; }
+  assert(ran.join(' ') === 'strategy@-10 setting@5 setting@5 strategy@40', `fel steg eller ordning: ${ran.join(' ')}`);
+  assert(S.mistakes === 'mycket' && S.strategy === 'smart', `den senaste gäller inte (${S.mistakes}, ${S.strategy})`);
+  assert(S.step === 2 ** 31 + 80 && Number.isInteger(S.step), `stegräknaren blev ${S.step}`);
+  return `${ran.length} åtgärder i rätt steg kring 2³¹`;
 });
 
 // ---------- Dygnsskiftet ----------

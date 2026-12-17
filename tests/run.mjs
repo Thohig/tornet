@@ -3,7 +3,8 @@
 //                                 npm test -- --jobs=4 (antal trådar; standard en per kärna, 1 = en tråd)
 //                                 npm run golden      (skriv om facit för regressionstestet)
 //                                 npm test -- --quick (snabbläget, samma som npm run quick utan typkontrollen)
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+//                                 npm run snapshot    (ögonblicksbilden för den nuvarande SAVE_VERSION, om den saknas)
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { goldenDiff } from './goldendiff.js';
@@ -12,7 +13,21 @@ const goldenPath = new URL('./golden.json', import.meta.url);
 const args = process.argv.slice(2);
 // snabbläget måste vara satt innan sviten laddas (den bestämmer vilka tester som finns); arbetarna ärver miljön
 if (args.includes('--quick')) process.env.TORNET_QUICK = '1';
-const { tests, Fail, setGolden, GOLDEN_CASES, caseKey, dayFingerprint, QUICK } = await import('./suite.js');
+const { tests, Fail, setGolden, GOLDEN_CASES, caseKey, dayFingerprint, QUICK, setSnapshots, SNAPSHOT_FILES, makeSnapshot } = await import('./suite.js');
+const snapDir = new URL('./snapshots/', import.meta.url);
+if (args.includes('--save-snapshot')) {
+  // en bild per version: en befintlig skrivs aldrig över (det är den äldre bilden som ska fortsätta gå att läsa in)
+  const f = SNAPSHOT_FILES[SNAPSHOT_FILES.length - 1], path = new URL(f, snapDir);
+  if (existsSync(path)) { console.log(`tests/snapshots/${f} finns redan – den ändras aldrig`); process.exit(0); }
+  mkdirSync(snapDir, { recursive: true });
+  writeFileSync(path, JSON.stringify(makeSnapshot()) + '\n');
+  console.log(`Skrev tests/snapshots/${f}`);
+  process.exit(0);
+}
+/** @type {Record<string, any>} */
+const snapshots = {};
+for (const f of SNAPSHOT_FILES) { const p = new URL(f, snapDir); if (existsSync(p)) snapshots[f] = JSON.parse(readFileSync(p, 'utf8')); }
+setSnapshots(snapshots);
 const c = { ok: '\x1b[32m', bad: '\x1b[31m', dim: '\x1b[2m', bold: '\x1b[1m', off: '\x1b[0m' };
 
 if (args.includes('--update-golden')) {
@@ -68,7 +83,7 @@ else {
   await new Promise((done, fail) => {
     let running = 0;
     for (let k = 0; k < jobs; k++) {
-      const w = new Worker(new URL('./worker.mjs', import.meta.url), { workerData: { golden } });
+      const w = new Worker(new URL('./worker.mjs', import.meta.url), { workerData: { golden, snapshots } });
       const next = () => {
         const job = queue.shift();
         if (!job) { w.terminate(); if (running === 0 && queue.length === 0) done(); return; }

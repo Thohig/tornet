@@ -36,7 +36,7 @@
 // **incidenter** som spelaren kan åtgärda (brand, ström, storm, överhettad motor – rutan blinkar) och
 // **informationsrutor** som bara berättar och kan stängas (flyttdag, ambulans och `S.notices` via `notice()` i
 // state.js: kall dag, snubbel, extra tekniker). Varje kort har knappar som visar händelsen (`show:våning` följer
-// våningen, `follow:hiss`). Stängda rutor ligger i `S.dismissed` (bara gränssnittet).
+// våningen, `follow:hiss`). Stängda rutor ligger i `LOC.dismissed` (bara gränssnittet).
 //
 // Ett för litet fönster (`body.narrow`, `tooNarrow()` i view.js – en telefon eller ett krympt fönster): Tornet görs
 // för en dator, så en ruta över hela sidan ber om ett större fönster (`narrowHtml`). Det finns ingen mobilvy.
@@ -55,12 +55,13 @@ import { musicOn } from './music.js';
 import { lastDay, summaryHtml } from './summary.js';
 import { guideName } from './visning.js';
 import { SKIP_SPEED, SPEEDS, canSkip, extraActions, skipping, toggleSkip, uiHooks } from './input.js';
-import { act } from './actions.js';
+import { act } from './input.js';
 import { chaosReady } from './chaos.js';
 import { LEAK_FLOORS } from './leak.js';
 import { busFrom } from './tour.js';
 import { incUi } from './incui.js';
 import { sv } from './sv.js';
+import { LOC } from './local.js';
 
 const side = $('side'), portrait = $('portrait');
 
@@ -83,15 +84,15 @@ extraActions.view = b => { UI.view = UI.view === b || b === 'back' ? null : /** 
 extraActions.yesterday = () => { if (lastDay()) { UI.view = 'yesterday'; S.logDirty = true; } };
 extraActions.open = b => { UI.open.add(b); UI.view = null; };
 extraActions.fold = b => { UI.open.delete(b); UI.squeezed.add(b); };
-extraActions.rf = b => { S.rosterFilter = b; };
+extraActions.rf = b => { LOC.rosterFilter = b; };
 // Murphys lag: första klicket fäller upp plastlocket, ett andra klick inom ARM_MS trycker på knappen
 const ARM_MS = 3000;
 const armed = () => UI.chaosArm > 0 && performance.now() - UI.chaosArm < ARM_MS;
 extraActions.chaos = () => {
-  if (!S.started || !chaosReady()) return;
+  if (!LOC.started || !chaosReady()) return;
   if (armed()) { UI.chaosArm = 0; act('chaos'); } else UI.chaosArm = performance.now();
 };
-extraActions.lf = b => { S.logFilter = b; S.logDirty = true; };
+extraActions.lf = b => { LOC.logFilter = b; S.logDirty = true; };
 side.addEventListener('change', ev => {
   const t = /** @type {HTMLSelectElement} */ (ev.target);
   if (t.name === 'fireFloor') { UI.fireFloor = t.value; repaint(); }
@@ -177,7 +178,7 @@ const btn = (act, label, isOn = false, hint = '', extra = '') => `<button class=
 function followed() {
   if (VIEW.follow !== null) return { kind: 'car', e: S.elevators[VIEW.follow] };
   if (VIEW.camFloor !== null) return { kind: 'floor', f: VIEW.camFloor };
-  if (S.sel && !S.sel.dead) return { kind: 'person', p: S.sel };
+  if (LOC.sel && !LOC.sel.dead) return { kind: 'person', p: LOC.sel };
   return null;
 }
 function playHtml() {
@@ -185,11 +186,11 @@ function playHtml() {
   const wx = `${S.weather.cold > 0 ? '❄️ ' : S.weather.temp >= 20 ? '🌤️ ' : ''}${S.weather.temp} °C${S.storm ? ' · 🌬️ storm' : ''}`;
   const speeds = SPEEDS.map(v => {
     const t = { 0.25: '¼×', 0.5: '½×', 1: '1×', 2: '2×' }[v];
-    return ikon(`spd:${v}`, t, `Fart ${t}`, 'Snabbare och långsammare med + och −', S.speed === v);
+    return ikon(`spd:${v}`, t, `Fart ${t}`, 'Snabbare och långsammare med + och −', LOC.speed === v);
   }).join('');
   return `<div class="pl-top"><span class="pl-logo" data-hint="Hissarna styrs av Hiss-O-Matic 3000">TORNET</span><span class="pl-sun">${night ? '🌙' : '☀️'}</span>`
     + `<span class="pl-ph"><b>${phaseName(h)}</b> · ${wx}<br><span class="dim">Dag ${S.day} · ${S.people.length} i huset · frö ${S.seed}</span></span>${flagsHtml()}</div>`
-    + `<div class="pl-ctl">${ikon('pause', S.paused ? '▶' : '❚❚', S.paused ? 'Spela' : 'Paus', 'Mellanslag', S.paused)}${speeds}${skipBtn()}<span class="sp"></span><span class="pl-cam">${camTools()}</span>`
+    + `<div class="pl-ctl">${ikon('pause', LOC.paused ? '▶' : '❚❚', LOC.paused ? 'Spela' : 'Paus', 'Mellanslag', LOC.paused)}${speeds}${skipBtn()}<span class="sp"></span><span class="pl-cam">${camTools()}</span>`
     + `${ikon('help', '?', 'Hjälp', 'Handgreppen, tangenterna och mer om huset')}</div>${timelineHtml()}`;
 }
 // ---------- Språket: två pixelflaggor längst upp till höger ----------
@@ -213,7 +214,7 @@ function camTools() {
     : VIEW.autoWant ? sv`Du har kameran – ${who} tar den igen när du slutar följa eller har låtit bli att scrolla en stund. (A) stänger av regissören.`
     : sv`Du har kameran. Klicka (A) så klipper ${who} bilden åt dig.`, VIEW.autoWant)
     + ikon('cinema', '🎞️', 'Biografläget', 'Bara bilden och textskylten (H)')
-    + ikon('tags', '🏷️', 'Namnbrickor', 'Namnen över alla i bild (T)', S.tags)
+    + ikon('tags', '🏷️', 'Namnbrickor', 'Namnen över alla i bild (T)', LOC.tags)
     + ikon('sound', soundOn() ? '🔊' : '🔇', 'Ljud', soundOn() ? 'Ljudet är på (M)' : 'Ljudet är av (M)', soundOn());
 }
 const RADIO_N = 3, RADIO_QUIET_S = 25;
@@ -291,8 +292,8 @@ function dayHtml() {
 }
 function viewHtml(v) {
   const chips = (act, cur, list) => `<div class="row">${list.map(([k, t]) => btn(`${act}:${k}`, t, cur === k)).join('')}</div>`;
-  if (v === 'roster') return chips('rf', S.rosterFilter, [['all', 'Alla'], ['wait', 'Väntar'], ['ride', 'Åker'], ['in', 'Inne'], ['crew', 'Personalen']]) + `<div class="roster">${rosterHtml()}</div>`;
-  if (v === 'log') return chips('lf', S.logFilter, [['all', 'Allt'], ['lift', 'Hissar'], ['person', 'Personer'], ['button', 'Knappar'], ['sel', 'Följd']]) + `<div class="log">${logHtml()}</div>`;
+  if (v === 'roster') return chips('rf', LOC.rosterFilter, [['all', 'Alla'], ['wait', 'Väntar'], ['ride', 'Åker'], ['in', 'Inne'], ['crew', 'Personalen']]) + `<div class="roster">${rosterHtml()}</div>`;
+  if (v === 'log') return chips('lf', LOC.logFilter, [['all', 'Allt'], ['lift', 'Hissar'], ['person', 'Personer'], ['button', 'Knappar'], ['sel', 'Följd']]) + `<div class="log">${logHtml()}</div>`;
   if (v === 'stats') return `<div class="stats">${statsHtml()}</div>`;
   if (v === 'yesterday') return summaryHtml();
   const set = (key, list) => `<div class="row">${list.map(([k, t]) => btn(`setting:${key}:${k}`, t, S[key] === k)).join('')}</div>`;
@@ -301,7 +302,7 @@ function viewHtml(v) {
     + `<div class="lbl">Underhåll</div>${set('maint', [['natt', 'Nattservice'], ['fel', 'Bara vid fel']])}`
     + `<div class="hint">Nattservice håller nere slitaget – utan den slits hissarna dag för dag och går oftare sönder.</div>`
     + `<div class="lbl">Language / Språk</div><div class="row">${btn('lang:en', 'English', getLang() === 'en')}${btn('lang:sv', 'Svenska', getLang() === 'sv')}</div>`
-    + `<div class="lbl">Visa</div><div class="row">${btn('tags', 'Namnbrickor (T)', S.tags)}${btn('sound', sv`Ljud (M) ${soundOn() ? '🔊' : '🔇'}`, soundOn())}${btn('music', 'Musik ♪', musicOn())}</div>`
+    + `<div class="lbl">Visa</div><div class="row">${btn('tags', 'Namnbrickor (T)', LOC.tags)}${btn('sound', sv`Ljud (M) ${soundOn() ? '🔊' : '🔇'}`, soundOn())}${btn('music', 'Musik ♪', musicOn())}</div>`
     + `<div class="hint">När ljudet är på: husmusiken följer dygnet (ragtime i rusningen, vals på förmiddagen, jazz till lunch, lounge på kvällen, speldosa på natten) med korta inslag när något händer. Följer du en hiss hörs i stället kassetten i korgen.</div>`;
 }
 /** blocken som kan bli länkar: ikon, namn och förklaring */
@@ -318,12 +319,12 @@ function layout(busy, F, inc) {
   /** @type {Record<string, string|null>} */
   const m = { tour: UI.tour ? 'full' : null, play: 'full', events: null, follow: F ? 'full' : null, view: UI.view ? 'full' : null, links: 'full',
     chief: calm ? 'full' : 'row', trig: calm ? 'full' : 'link', strat: calm ? 'full' : 'link', day: busy ? 'link' : 'row' };
-  if (S.started && (inc.n || S.warn)) m.events = 'full';
+  if (LOC.started && (inc.n || S.warn)) m.events = 'full';
   for (const k of UI.open) if (m[k] === 'link' || m[k] === 'row') m[k] = 'full';
   for (const k of UI.squeezed) if (!UI.open.has(k) && !focused(k) && m[k]) m[k] = k === 'chief' ? 'row' : 'link';
   // en vy (register, logg …) tar platsen under händelserna: verktygen blir länkar
   if (UI.view) for (const k of ['follow', 'chief', 'trig', 'strat', 'day']) if (m[k]) m[k] = k === 'follow' ? 'row' : 'link';
-  if (!S.started) for (const k of ['trig', 'strat', 'day']) m[k] = null;
+  if (!LOC.started) for (const k of ['trig', 'strat', 'day']) m[k] = null;
   // rundvisningen: det Berit pratar om är utfällt (om det finns just nu)
   if (UI.tour) for (const k of UI.tour.focus) if (m[k]) m[k] = 'full';
   return m;
@@ -396,8 +397,8 @@ export function updatePanel() {
   updateNarrow();
   updateLower();
   if (document.body.classList.contains('cinema')) return;
-  const inc = S.started ? incidentPanel() : { html: '', n: 0, open: 0, alert: false };
-  const F = S.started ? followed() : null, busy = inc.alert || !!S.warn;
+  const inc = LOC.started ? incidentPanel() : { html: '', n: 0, open: 0, alert: false };
+  const F = LOC.started ? followed() : null, busy = inc.alert || !!S.warn;
   // (när ett kort fälls ihop blir det plats igen: då får blocken fällas ut på nytt)
   const key = `${busy}|${F ? F.kind : ''}|${UI.view}|${inc.n}|${inc.open}|${UI.tour ? UI.tour.key : ''}`;
   if (key !== UI.key) { UI.key = key; UI.squeezed.clear(); if (busy || F) UI.open.clear(); }
@@ -496,7 +497,7 @@ export function repaintAll() {
   updatePanel();
 }
 function updateLower() {
-  const e = $('lower'), c = S.started && !S.summaryShown ? crewNow() : null;
+  const e = $('lower'), c = LOC.started && !S.summaryShown ? crewNow() : null;
   if (e.hidden === !!c) e.hidden = !c;
   if (!c) return;
   const C = S.chief, dec = C && C.on && C.say && C.say.dec && S.t < C.say.until;

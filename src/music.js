@@ -6,6 +6,7 @@
 import { VMAX } from './config.js';
 import { S } from './state.js';
 import { vrand } from './rng.js';
+import { LOC } from './local.js';
 
 const KEY = 'hiss.music';
 const BPM = 112;
@@ -183,7 +184,7 @@ export function updateMusic(ctx, dest, e, panTo, hush = 1) {
   init(ctx, dest);
   const m = /** @type {NonNullable<typeof M>} */ (M);
   const now = ctx.currentTime, dt = Math.min(0.1, Math.max(0, now - lastNow)); lastNow = now;
-  const play = on && !!e && S.started && !S.paused;
+  const play = on && !!e && LOC.started && !LOC.paused;
   if (!play) {
     m.fade.gain.setTargetAtTime(0, now, 0.15);
     next = null; carId = -1; grid = null;

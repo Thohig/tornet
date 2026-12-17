@@ -13,6 +13,7 @@ import { lap, profFrame } from './prof.js';
 import { parseRepro } from './repro.js';
 import { skipTick } from './input.js';
 import { tr } from './lang.js';
+import { LOC } from './local.js';
 
 // ---------- Start ----------
 // Ingen startmeny: huset startar direkt (start.js). ?seed=123 i adressen ger ett bestämt frö – samma dygn varje gång;
@@ -21,6 +22,8 @@ hooks.incident = floor => {
   if (floor !== null) peekFloor(floor);
 };
 hooks.dayEnd = saveDay;
+// (en ny rad i dagboken hos den man följer: spårlappen ritas om)
+hooks.pev = p => { if (p === LOC.sel) LOC.trackDirty = true; };
 resize();
 VIEW.camY = camMax(); // börja nere vid entrén
 startGame(parseRepro(location.search));
@@ -54,7 +57,7 @@ function guard(where, fn) { try { fn(); } catch (err) { showError(where, err); }
 function frame(now) {
   // (nästa bildruta beställs först: inget fel får frysa spelet)
   requestAnimationFrame(frame);
-  // (första bildrutans tidsstämpel kan ligga före last – en negativ dt ger negativ S.anim och rökpuffar i storlek 0)
+  // (första bildrutans tidsstämpel kan ligga före last – en negativ dt ger negativ LOC.anim och rökpuffar i storlek 0)
   const dt = Math.max(0, Math.min(0.25, (now - last) / 1000)); last = now;
   profFrame(); // ?prof=1: tid per del, ritas i bilden (prof.js)
   let slow = 1;
@@ -64,8 +67,8 @@ function frame(now) {
     lap('rundvisning');
     skipTick(); // (⏩ natten: stannar på morgonen eller när något händer)
   });
-  guard('simuleringen', () => { if (S.started && !S.paused) advance(dt, S.speed * slow); });
-  S.anim += dt;
+  guard('simuleringen', () => { if (LOC.started && !LOC.paused) advance(dt, LOC.speed * slow); });
+  LOC.anim += dt;
   lap('simulering');
   guard('kameran', () => { updateDirector(); updateCamera(dt); });
   lap('regissör/kamera');

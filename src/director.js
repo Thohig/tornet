@@ -1,5 +1,5 @@
 // Regissören: automatisk kamera som letar upp det mest sevärda i huset och klipper dit.
-// Rent gränssnitt: läser S, ändrar aldrig simuleringen (slumpen är vrand). Kameran rör sig via S.camTarget
+// Rent gränssnitt: läser S, ändrar aldrig simuleringen (slumpen är vrand). Kameran rör sig via LOC.camTarget
 // precis som när man följer en hiss. Allt manuellt (scrolla, följa, klicka på någon) stänger av regissören.
 //
 // Översikt:
@@ -23,6 +23,7 @@ import { cleanerAt } from './hoist.js';
 import { dockTruckX } from './pixbuilding.js';
 import { BUS_NAME } from './tour.js';
 import { sv } from './sv.js';
+import { LOC } from './local.js';
 /** @typedef {import('./people.js').Person} Person */
 
 const HOLD = 16;     // sekunder (verklig tid) en vanlig tagning varar
@@ -43,7 +44,7 @@ const SLOW_IN = 4, SLOW_OUT = 1.2; // hur fort farten glider ner/upp (per sekund
 let slow = 1;
 /** hur långsamt det dramatiska ögonblicket just nu ska gå (1 = vanlig fart) */
 function slowTarget() {
-  if (!S.started || S.paused) return 1;
+  if (!LOC.started || LOC.paused) return 1;
   let m = 1;
   for (const e of S.elevators) {
     if (e.mode !== 'snapped') continue;
@@ -74,7 +75,7 @@ export function startAuto() {
   const t = camTarget();
   if (t) VIEW.lastCam = t;
   VIEW.follow = null; VIEW.camSel = false; VIEW.camFloor = null;
-  VIEW.auto = true; VIEW.shot = null; S.followHold = 0;
+  VIEW.auto = true; VIEW.shot = null; LOC.followHold = 0;
   return true;
 }
 
@@ -199,7 +200,7 @@ function shots() {
   const G = cleanerAt();
   // poängen växer ju längre sedan putsaren visades, så att den dyker upp ett par gånger per dag
   if (G && G.scrub && !S.fire) {
-    const since = S.anim - cleanerShown;
+    const since = LOC.anim - cleanerShown;
     add('cleaner', Math.min(60, 20 + since / 3) + (S.storm ? 10 : 0), 'cleaner', 0, S.storm ? '🧽 Putsaren i blåsten' : '🧽 Fönsterputsaren');
   }
   // hissbalken: möbeln som hänger utanför fasaden, och panoramahissen när den kör flyttlasset
@@ -269,18 +270,18 @@ function shotX(s) {
 export const AUTO_IDLE = 25;
 /** Regissören är pausad (spelaren har kameran): ska den ta tillbaka den nu? */
 function resume() {
-  if (!VIEW.autoWant || !S.started) return false;
+  if (!VIEW.autoWant || !LOC.started) return false;
   const t = camTarget();
   if (t && t.kind !== 'floor') { calm = null; return false; } // följer spelaren en hiss eller en person är det hens val
-  if (S.paused) return false;
-  if (S.anim - VIEW.freeAt >= AUTO_IDLE) return true;
+  if (LOC.paused) return false;
+  if (LOC.anim - VIEW.freeAt >= AUTO_IDLE) return true;
   // har spelaren scrollat bort sig och något nytt bryter ut (förvarning, blixten …) klipper regissören in direkt;
   // det som redan pågick när hen tog kameran räknas inte (kollas fyra gånger i sekunden)
-  if (S.anim < calmAt) return false;
-  calmAt = S.anim + 0.25;
+  if (LOC.anim < calmAt) return false;
+  calmAt = LOC.anim + 0.25;
   const now = new Set(shots().filter(c => c.urgent).map(c => c.key)), was = calm;
   calm = now;
-  return !!was && S.anim - VIEW.freeAt > 2 && [...now].some(k => !was.has(k));
+  return !!was && LOC.anim - VIEW.freeAt > 2 && [...now].some(k => !was.has(k));
 }
 /** de brådskande tagningarna när regissören senast vilade (null = börja om) */
 let calm = /** @type {Set<string>|null} */ (null), calmAt = 0;
@@ -289,24 +290,24 @@ export function updateDirector() {
   if (!VIEW.auto) {
     if (!resume()) return;
     if (camTarget()) detachCam(); // (våningen spelaren tittade på)
-    VIEW.auto = true; VIEW.shot = null; S.followHold = 0;
+    VIEW.auto = true; VIEW.shot = null; LOC.followHold = 0;
   }
   calm = null;
   // något manuellt har tagit över kameran (regissören vilar tills spelaren släpper den)
   if (camTarget()) { VIEW.auto = false; return; }
-  if (!S.started || S.anim < (S.followHold || 0)) return;
-  const dt = Math.max(0, Math.min(0.25, S.anim - lastAnim)); lastAnim = S.anim;
+  if (!LOC.started || LOC.anim < (LOC.followHold || 0)) return;
+  const dt = Math.max(0, Math.min(0.25, LOC.anim - lastAnim)); lastAnim = LOC.anim;
   // ett nytt dygn: personernas id börjar om från 1 och S.t från 0 – gårdagens tagning pekar på fel person
   if (S.day !== lastDay) { lastDay = S.day; VIEW.shot = null; rescues.clear(); }
   let s = VIEW.shot;
-  if (!S.paused) {
+  if (!LOC.paused) {
     const k = Math.exp(-dt / FORGET);
     for (const [key, v] of seen) { if (v * k < 0.5) seen.delete(key); else seen.set(key, v * k); }
     if (s) seen.set(s.key, (seen.get(s.key) || 0) + dt);
   }
-  const age = s ? S.anim - s.t0 : Infinity;
+  const age = s ? LOC.anim - s.t0 : Infinity;
   const y = s ? shotY(s) : null;
-  const all = S.paused ? [] : shots();
+  const all = LOC.paused ? [] : shots();
   // samma tagning som nu visas (samma nyckel – helst samma mål, t.ex. samma brandman)
   const cur = s ? all.find(c => c.key === s.key && c.kind === s.kind && c.id === s.id) || all.find(c => c.key === s.key) : undefined;
   // något som just bryter ut får klippa in direkt, om det som visas inte självt är brådskande just nu (en tagning
@@ -314,7 +315,7 @@ export function updateDirector() {
   const urgent = all.some(c => c.urgent && (!s || (c.key !== s.key && !(cur && cur.urgent))));
   // en våningstagning vars händelse är över (chefens replik, tåget har gått) står inte kvar och visar ingenting
   const gone = !!s && !cur && (s.kind === 'floor' || s.kind === 'street') && age > GONE_HOLD;
-  if (!S.paused && (y === null || age > MIN_HOLD || urgent || gone)) {
+  if (!LOC.paused && (y === null || age > MIN_HOLD || urgent || gone)) {
     // (slumpen i rate dras en gång per tagning och bildruta, så att jämförelserna nedan håller ihop)
     const val = new Map(all.map(c => [c, rate(c)]));
     const curV = cur ? rate(cur, true) : -Infinity;
@@ -329,8 +330,8 @@ export function updateDirector() {
       if (ub) best = ub;
     }
     if (best && best.key !== (s && s.key) && (done || (urgent && best.urgent) || val.get(best) > curV + CUT_OVER)) {
-      if (s && s.key === 'cleaner') cleanerShown = S.anim; // räknas från när kameran lämnar putsaren
-      VIEW.shot = s = { ...best, t0: S.anim };
+      if (s && s.key === 'cleaner') cleanerShown = LOC.anim; // räknas från när kameran lämnar putsaren
+      VIEW.shot = s = { ...best, t0: LOC.anim };
       recent.unshift(best.key); recent.length = Math.min(recent.length, MEMORY);
     }
   }
@@ -347,8 +348,8 @@ export function updateDirector() {
   if (sy === null) return;
   // hissar hålls mitt i bild; folk och våningar får röra sig lite innan kameran följer efter
   const top = VIEW.camY + seeH() * 0.3, bot = VIEW.camY + seeH() * 0.7;
-  if (s.kind === 'car' || sy < top || sy > bot || S.anim - s.t0 < 0.1)
-    S.camTarget = Math.max(0, Math.min(camMax(), sy - seeH() * 0.5));
+  if (s.kind === 'car' || sy < top || sy > bot || LOC.anim - s.t0 < 0.1)
+    LOC.camTarget = Math.max(0, Math.min(camMax(), sy - seeH() * 0.5));
   keepX(shotX(s));
 }
 
@@ -414,14 +415,14 @@ const THOUGHTS = {
 let crewKey = '', crewThought = '';
 /** Vad bevakaren heter, gör och tänker just nu (null innan dygnet har börjat). */
 export function crewNow() {
-  if (!S.started) return null;
+  if (!LOC.started) return null;
   const who = crewOnDuty(), s = VIEW.shot;
   if (!VIEW.auto) {
     const t = camTarget();
     return { who, auto: false, cut: false,
       doing: 'Du har kameran',
       show: t ? sv`📹 Du följer ${t.kind === 'car' ? `hiss ${S.elevators[t.id].name}` : t.kind === 'floor' ? sv`våning ${fl(t.id)}` : (S.people.find(p => p.id === t.id) || { name: 'någon' }).name}` : '📹 Fri kamera – du scrollar själv',
-      thought: S.paused ? 'Pausat. Jag hämtar mer kaffe.' : 'Säg till när jag ska ta över bilden igen (A).' };
+      thought: LOC.paused ? 'Pausat. Jag hämtar mer kaffe.' : 'Säg till när jag ska ta över bilden igen (A).' };
   }
   if (!s) return { who, auto: true, cut: false, doing: 'Letar efter något att visa', show: '🎬 …', thought: 'Skärmarna, skärmarna…' };
   const away = awayFromDesk(who);
@@ -441,7 +442,7 @@ export function crewNow() {
     : s.kind === 'person' ? sv`Följer ${(S.people.find(p => p.id === s.id) || { name: 'någon' }).name.split(' ')[0]}`
     : s.kind === 'floor' ? sv`Visar våning ${fl(s.id)}`
     : s.kind === 'cleaner' ? 'Zoomar in på fasaden' : 'Följer hissbalken';
-  if (away) return { who, auto: true, cut: S.anim - s.t0 < 1.2, doing: away.onBreak ? 'på rast – kameran sköter sig själv' : 'borta från skärmen – kameran sköter sig själv', show: s.why,
+  if (away) return { who, auto: true, cut: LOC.anim - s.t0 < 1.2, doing: away.onBreak ? 'på rast – kameran sköter sig själv' : 'borta från skärmen – kameran sköter sig själv', show: s.why,
     thought: away.onBreak ? `(${away.breakWhy})` : '(på väg tillbaka till skärmen)' };
-  return { who, auto: true, cut: S.anim - s.t0 < 1.2, doing, show: s.why, thought: crewThought };
+  return { who, auto: true, cut: LOC.anim - s.t0 < 1.2, doing, show: s.why, thought: crewThought };
 }

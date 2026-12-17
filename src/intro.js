@@ -10,7 +10,7 @@
 // svenska, helst brittisk engelska; mansröster väljs bara om inget annat finns), musiken sänks medan hon pratar
 // (`beritTalking`); själva rundvisningen är simulering i `visning.js`
 import { S } from './state.js';
-import { act } from './actions.js';
+import { act } from './input.js';
 import { STOPS, guideName, nextGuide, touring } from './visning.js';
 import { anyIncident } from './systems.js';
 import { CREW } from './config.js';
@@ -22,6 +22,7 @@ import { soundOn } from './sound.js';
 import { esc } from './util.js';
 import { getLang, tr } from './lang.js';
 import { sv } from './sv.js';
+import { LOC } from './local.js';
 
 const U = {
   /** guiden som kameran följer för rundvisningens skull (id, −1 = ingen) */
@@ -65,7 +66,7 @@ export function introTick() {
   const v = S.visning;
   // erbjudandet drar sig tillbaka efter en stund, eller när något händer i huset – det går att be om en
   // rundvisning sedan (? i panelen, guiden eller receptionen)
-  if (U.offer && S.started) {
+  if (U.offer && LOC.started) {
     if (U.offerT0 < 0) U.offerT0 = S.t;
     if (S.t - U.offerT0 > OFFER_S || S.t < U.offerT0 || S.warn || S.fire || S.outage || anyIncident()) U.offer = false;
   }
@@ -77,7 +78,7 @@ export function introTick() {
   }
   // rundvisningen är slut: följer kameran fortfarande guiden tar regissören tillbaka den (om spelaren vill ha den)
   if (U.cam >= 0 && (!v || v.ph === 'done')) {
-    if (VIEW.autoWant && VIEW.camSel && S.sel && S.sel.id === U.cam) unfollow();
+    if (VIEW.autoWant && VIEW.camSel && LOC.sel && LOC.sel.id === U.cam) unfollow();
     U.cam = -1;
   }
   voice(v);
@@ -184,7 +185,7 @@ function voice(v) {
   if (!SYN) return;
   if (!v || !soundOn() || !v.line || v.ph === 'order' || v.ph === 'done') { if (U.speaking) hush(); if (v) U.spoken = v.lineN; return; }
   // pausat spel: rösten pausar också
-  if (S.paused !== U.paused) { U.paused = S.paused; if (S.paused) SYN.pause(); else SYN.resume(); }
+  if (LOC.paused !== U.paused) { U.paused = LOC.paused; if (LOC.paused) SYN.pause(); else SYN.resume(); }
   if (v.lineN === U.spoken) return;
   U.spoken = v.lineN;
   const vo = beritVoice();

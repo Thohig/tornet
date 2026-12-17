@@ -1,5 +1,12 @@
 # Ändringar
 
+## 2026-12-18 – huset går att spara, och åtgärderna gäller i ett bestämt steg (multiplayer, fas 3–4)
+- **Spara och läsa in:** `saveState()`/`loadState()` i sync.js gör huset till JSON och tillbaka, och det fortsätter exakt där det var (samma kontrollsumma), också mitt i en incident och över dygnsskiftet. Slumpströmmarnas lägen och tempot följer med. Dygnets schema är data i stället för funktioner.
+- **Äldre ögonblicksbilder:** bilden har en version (`SAVE_VERSION`) och översättningar (`MIGRATIONS`); fält som saknas får sina startvärden (`initialState()` i state.js). `tests/snapshots/v1.json` (`npm run snapshot`) läses in av testerna.
+- **Ett år utan att någon tittar:** `npm run year` kör 1 000 dygn i följd och larmar om något växer eller fastnar (eget kommando, ≈12 min; första körningen: inget växte och inget fastnade). Ett test i sviten kör 30 dygn och kräver att bilden inte växer.
+- **Kön:** `S.step` och `queueAct()` – spelarens åtgärder gäller i ett bestämt steg och körs först i det. Hela gränssnittet går genom kön. ”TURISTBUSS!”, ”+1!” och bussens loggrad görs av åtgärden, och gränssnittet följer besökaren genom `hooks.acted`.
+- **Fönstrets eget tillstånd** (start, paus, fart, namnbrickor, den man följer, musen, filtren, kameran, animationsklockan, stängda rutor) ligger i `LOC` i nya local.js i stället för i `S`.
+
 ## 2026-12-17 – samma hus i alla webbläsare (multiplayer, fas 1–2)
 - **Deterministisk matematik:** `dsin`, `dexp`, `dlog` och `dpow` i util.js räknar bara med `+ − × ÷`, så att simuleringen ger samma bitar i Chrome, Safari och Firefox. Stormens byar (`windAt`) och de anställdas ankomster (`arrivalRate`) använder dem i stället för `Math.sin` och `**`. Facits siffror ändrades inte.
 - **`npm run determinism`** (tools/determinism.mjs, i quick och check) följer importerna från sim.js och actions.js och larmar för `Math.sin/exp/log/pow …`, `**`, `Math.random`, `vrand`/`vpick` och väggklockan.
