@@ -10,7 +10,7 @@
 import { stream } from './rng.js';
 import { sv } from './sv.js';
 const { rand, rng } = stream('väder');
-import { clamp, fl } from './util.js';
+import { clamp, fl, dsin } from './util.js';
 import { LOBBY, SKY } from './config.js';
 import { S, incidentOver, log, notice } from './state.js';
 import { incidentStarted, startOutage } from './incidents.js';
@@ -35,10 +35,10 @@ export function weatherReset() {
 export const exposure = e => (e.facade ? 1 : e.maxF >= SKY ? 0.65 : 0);
 /** vinden 0–1 just nu (deterministisk: byar räknas ur simuleringstiden, inte ur slumpen) */
 export function windAt() {
-  const gust = 0.06 * Math.sin(S.t * 1.7) * Math.sin(S.t * 0.53);
+  const gust = 0.06 * dsin(S.t * 1.7) * dsin(S.t * 0.53);
   if (!S.storm) return 0.12 + gust;
   const u = clamp((S.t - S.storm.t0) / S.storm.len, 0, 1);
-  return clamp(0.12 + (S.storm.peak - 0.12) * Math.min(1, Math.sin(Math.PI * u) * 1.5) + gust * 2, 0, 1);
+  return clamp(0.12 + (S.storm.peak - 0.12) * Math.min(1, dsin(Math.PI * u) * 1.5) + gust * 2, 0, 1);
 }
 /** vindstyrka i m/s (bara för texter) */
 export const windMs = () => Math.round(windAt() * 32);

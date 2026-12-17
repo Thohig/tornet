@@ -4,7 +4,7 @@ import { sv } from './sv.js';
 // ankomsterna har en ström per sort, så att t.ex. fler besökare inte flyttar när de anställda kommer
 const EMP = stream('anställda'), VIS = stream('besökare'), DOG = stream('hundägare'), TOUR = stream('turister'), GYM = stream('kvällspass');
 const WEAR = stream('slitage');
-import { K, fl } from './util.js';
+import { K, fl, dpow } from './util.js';
 import { END_H, FLOORS, MAXP, timeScale, pace, setTempo, LOBBY, CAFE, floorWith, floorOpen, EL, ROOF, STATION } from './config.js';
 const SPA = floorWith('spa');
 import { S, hooks, hour, log, newStats, notice } from './state.js';
@@ -59,7 +59,7 @@ const ARRIVAL_MUL = 1.6;
 // 0.3 ger ungefär samma väntetider över dygnet som det korta dygnet (p50 ≈ 9 s, p95 ≈ 38 s) med knappt
 // dubbelt så många anställda – mätt med sex frön, Smart.
 export const EMP_K = 0.3;
-export function arrivalRate(h) { return ARRIVAL_MUL * baseRate(h) * pace(h) ** EMP_K; }
+export function arrivalRate(h) { return ARRIVAL_MUL * baseRate(h) * dpow(pace(h), EMP_K); }
 function baseRate(h) {
   if (h < 6.5) return 0.02; if (h < 7) return 0.08; if (h < 7.3) return 0.21;
   if (h < 9.3) return 0.56; if (h < 10.2) return 0.18; if (h < 15) return 0.03;
@@ -280,7 +280,7 @@ export function rollDay() {
 }
 export function newSim(seed, opts = {}) {
   S.seed = seed >>> 0; S.day = opts.day || 1; S.log = []; S.fx = []; S.elevators = [];
-  S.learnMem = null; S.learnToday = null; S.notices = []; S.dismissed = new Set();
+  S.learnMem = null; S.learnToday = null; S.notices = []; S.noticeId = 1; S.dismissed = new Set();
   S.heistDay = 0; // (en ny simulering: ingen kupp har varit – annars följer en tidigare simulerings kupp med i samma process)
   if (opts.strategy) S.strategy = opts.strategy;
   // slumpen: incLevel (av/lugn/normal/kaos), eller autoInc (sant = normal, falskt = av) som förr

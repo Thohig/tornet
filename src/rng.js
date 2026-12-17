@@ -77,3 +77,5 @@ export const streamNames = () => [...streams.keys()];
 export const vrand = (a, b) => a + Math.random() * (b - a);
 export const vrandi = (a, b) => Math.floor(vrand(a, b + 1));
 export const vpick = a => a[Math.floor(Math.random() * a.length)];
+/** slumpströmmarnas lägen sorterade på namn, och dygnets frö (kontrollsumman i sync.js; fas 3: spara huset) */
+export const streamStates = () => ({ seed0, states: [...streams].map(([n, st]) => [n, st.s]).sort((a, b) => (a[0] < b[0] ? -1 : 1)) });

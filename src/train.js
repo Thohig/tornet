@@ -41,6 +41,7 @@ export function trainReset() {
   S.trainNext = 0; // första tåget går när klockan når FIRST_H
   S.trainDone = false;
   S.trainLast = null;
+  S.trainDelay = null;
 }
 
 /**

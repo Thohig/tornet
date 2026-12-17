@@ -7,7 +7,7 @@
 Det går, och Tornet passar ovanligt bra för det. Simuleringen är **deterministisk**: samma frö plus samma
 `act()`-anrop i samma steg ger samma hus. Därför behöver servern inte skicka huset till spelarna. Det räcker att
 servern skickar **fröet och spelarnas knapptryck**, och varje webbläsare räknar fram samma hus själv
-(*lockstep*). En liten Hetzner-maskin för några euro i månaden räcker gott, eftersom servern nästan bara
+(*lockstep*). Den gemensamma Hetzner-servern (`thohig-server-hetzner`) räcker gott, eftersom servern nästan bara
 vidarebefordrar meddelanden.
 
 Rekommendation, i tre steg som var för sig går att släppa:
@@ -30,6 +30,12 @@ lägen men ingår i vägen dit.*
 **bara för webben på dator**. Mobilvyn avvecklas, och ingen går med i ett rum från mobilen. Det finns **ett enda
 hus** för alla, och **alla som är inne får styra allt**. Tiden går i realtid, men **de som är inne kan rösta om
 att spola fram natten**.*
+
+*Beslut 17 december 2026: **enspelarläget tas bort.** Spelaren har inget eget hus i webbläsaren, utan Tornet är
+det gemensamma huset på servern. Simuleringen körs fortfarande i webbläsaren (lockstep), men bara som en kopia av
+serverns hus. Det tas bort när multiplayer släpps (fas 6–7). Fram till dess är spelet på GitHub Pages som idag.
+Utvecklingen behåller ett lokalt läge utan server som spelarna inte ser: testerna, ligan, provspelningen och
+länkarna `?seed=…&t=…&follow=…` som vakten och testerna skriver ut bygger på att ett hus kan köras för sig.*
 
 Det ändrar planen på tre punkter:
 
@@ -75,7 +81,7 @@ håller `npm run check` grönt och kan committas för sig.
   fönstret är för smalt, i stället för mobilvyn (byggt: under 700 × 420 px).
 - CLAUDE.md: stycket **Mobilläget** och mobilens rader i tabellerna och i `npm run playtest` tas bort. CHANGELOG.
 
-### Fas 1 – samma bitar i alla webbläsare
+### Fas 1 – samma bitar i alla webbläsare (klar 17 december 2026)
 - Byt `Math.sin` i `weather.js` (stormens byar, `windAt`) och `pace(h) ** EMP_K` i `sim.js` (`arrivalRate`) mot
   egna funktioner i `util.js` som bara använder `+ − × ÷` (t.ex. ett polynom för sin och en tabell eller ett
   polynom för potensen). Det är de enda ställena i simuleringen. `rng.js`, `util.js` och `config.js` använder inga
@@ -83,8 +89,12 @@ håller `npm run check` grönt och kan committas för sig.
 - Ett nytt test, ungefär som Slumpströmmar, som letar efter `Math.sin/cos/tan/pow/exp/log/atan2/hypot` och `**` i
   simuleringsmodulerna och fallerar om något hittas. Lägg till en rad i reglerna i CLAUDE.md (*Determinism*).
 - Dygnen ändras något, så `npm run golden` behövs efteråt.
+- *Byggt:* `dsin`, `dexp`, `dlog` och `dpow` i `util.js` (bara `+ − × ÷`, `Math.floor`/`Math.round`; avviker
+  under 10⁻¹² från `Math`). Kontrollen är `tools/determinism.mjs` (`npm run determinism`, i quick och check): den
+  följer importerna från `sim.js` och `actions.js` och larmar för `Math.sin/exp/log/pow …`, `**`, `Math.random`,
+  `vrand`/`vpick` och väggklockan. Facits siffror ändrades inte.
 
-### Fas 2 – kontrollsumma
+### Fas 2 – kontrollsumma (klar 17 december 2026)
 - `stateHash()` (ny modul `sync.js`) räknar en kontrollsumma, t.ex. FNV-1a, över det simuleringen räknar med:
   klockan, slumpströmmarnas lägen, hissarna, folket och incidenterna. Den utesluter `log`, `feed`, `fx`,
   `notices` och UI-fälten.
@@ -92,6 +102,13 @@ håller `npm run check` grönt och kan committas för sig.
   ska vara lika i varje tur. Ett annat test kontrollerar att samma kod i webbläsaren (`/tests.html`) ger samma
   kontrollsumma som Node för ett fast frö. Kör det för hand i Safari och Firefox, eftersom provspelningen bara
   har Chromium.
+- *Byggt:* `stateHash()` i `sync.js` (två FNV-1a på 32 bitar, talen bit för bit, objekt som förekommer flera gånger
+  som hänvisning; `UI_FIELDS` står utanför) och `streamStates()` i `rng.js`. Testet kontrollerar varje tur (3
+  steg) över ett kort dygn och dygnsskiftet med slumpade spelaråtgärder, och ett annat att gränssnittets fält inte
+  ändrar summan men sista biten på en person gör det. Kontrollsumman står i facit (`kontrollsumma` i
+  `dayFingerprint`), så `/tests.html` jämför webbläsaren med Node. Testet hittade genast ett fel:
+  `S.noticeId` nollställdes inte av `newSim` (och `S.lastInc.id` bygger på den).
+- Kvar: köra `/tests.html` för hand i Safari och Firefox.
 
 ### Fas 3 – spara och läsa in huset (tidigare fas 7)
 - `saveState()` / `loadState(data)` i `sync.js`. Referenser mellan objekt (personer, hissar, tilldelningar,
@@ -115,7 +132,7 @@ håller `npm run check` grönt och kan committas för sig.
 
 ### Fas 4 – åtgärder som gäller i ett bestämt steg
 - `S.step` (heltal) räknas upp i `step()`. `queueAct(steg, namn, ...args)` lägger åtgärden i en kö, och `step`
-  kör stegets åtgärder först. I enspelarläget gäller åtgärden i nästa steg, vilket inte märks.
+  kör stegets åtgärder först. Lokalt (utvecklingsläget, testerna) gäller åtgärden i nästa steg, vilket inte märks.
 - `S.step` når ≈10⁹ efter ett år och passerar 2³¹ efter drygt två. Steget går aldrig genom heltalsoperationer
   (`|0`, `>>`, `Int32Array`), varken i simuleringen, på servern eller i meddelandena. Ett test startar med steget
   nära 2³¹ och kör vidare.
@@ -146,6 +163,11 @@ håller `npm run check` grönt och kan committas för sig.
 - En åtgärd från en spelare gäller tidigast i steget *nu + D* (≈150 ms). Servern kontrollerar namnet mot
   `ACTIONS` och argumenten (typ, hiss-id, våningsindex), begränsar antalet åtgärder per sekund och stämplar vem
   som gjorde den.
+- **Högst 50 samtidigt** (`MAX_PLAYERS` på servern). Alla som är inne både tittar och styr. Den 51:a får en ruta
+  i stil med rutan för ett för litet fönster (”Tornet är fullt · du är nummer 3 i kön”) och kommer in när någon
+  går. Den som inte har gjort något på 30 minuter får en fråga och släpper sin plats om ingen svarar, så att
+  platserna inte tas av flikar som står öppna. Ett test ansluter 50 klienter mot en lokal server och
+  kontrollerar att alla får samma kontrollsumma och att den 51:a hamnar i kön.
 - **Ny spelare:** får senaste ögonblicksbilden och åtgärderna efter den, läser in med `loadState` och kör ikapp.
 - **Kontroll:** var 300:e steg skickar servern sin `stateHash()`. En klient som avviker hämtar en ny
   ögonblicksbild (som en ny spelare) och skickar en felrapport med bilden och stegnumret, så att felet kan spelas
@@ -163,13 +185,28 @@ håller `npm run check` grönt och kan committas för sig.
   `?seed=…&t=…`, så att felet kan spelas upp lokalt) och skriver en rad i en larmlogg. Sedan kallar den in
   driftchefen eller återställer det som fastnat (laga hissen, avsluta incidenten). Larmloggen syns för den som
   kommer in, och en daglig kontroll kan skicka den vidare.
+- **Den gemensamma serverns regler** (`docs/gemensam-server.md` i `thohig-server-hetzner`): tjänsten lyssnar bara
+  på `127.0.0.1:8803` (nästa lediga port), tar bara emot `Origin` `https://thohig.github.io` (lokalt även
+  localhost), har gränser per IP-adress (förbindelser, IPv6 per /64) och litar på `X-Forwarded-For` bara från
+  127.0.0.1. IP-adresser hålls bara i minnet och sparas aldrig, inte heller i larmloggen eller felrapporterna.
+  Hälsan `/tornet/halsa` svarar utan att ändra något: `{"spelare": n, "dag": d, "steg": s, "version": …}`.
+  `caddy/installera.sh` väntar på `"spelare": 0` innan Caddy laddas om, men huset går vidare även då.
 - Lokalt: `node server/index.mjs` på localhost och en post i `.claude/launch.json`. `serve.py` behöver inte
   ändras, eftersom spelet ansluter till servern i stället för att servern lämnar ut filerna.
 
 ### Fas 6 – gränssnittet
-- Ett nytt block i kontrollpanelen (`ORDER` i panels.js): gå in i huset, smeknamn, vilka som är där och
+- Ett nytt block i kontrollpanelen (`ORDER` i panels.js): gå in i huset, ditt namn, vilka som är där och
   omröstningen om natten (⏩ i uppspelningsraden blir ”föreslå” eller ”rösta ja/nej”). Valet sparas i
-  `localStorage` som de andra inställningarna. Enspelarläget (eget hus i webbläsaren) finns kvar.
+  `localStorage` som de andra inställningarna. Det finns inget eget hus: sidan ansluter till huset direkt.
+- **Enspelarläget tas bort:** `start.js` startar inte längre ett eget `newSim` med frö och mjukt dygnsskifte, utan
+  ansluter och läser in serverns ögonblicksbild. Spelarens val som rör simuleringen (styrlogik, slumpens nivå,
+  driftchefen) sparas inte längre i `localStorage`, eftersom de hör till huset. Det lokala läget för utveckling
+  (`?seed=`, provspelningen, `/tests.html`) står kvar men syns inte för spelare.
+- **Servern nere:** sidan visar en ruta i stil med rutan för ett för litet fönster (”Tornet är stängt för
+  tillfället”) och försöker ansluta igen. Huset fortsätter där det var när servern kommer tillbaka.
+- **Slumpade namn, ingen fritext** (den gemensamma serverns regel): servern ger varje spelare ett namn ur en lista
+  (”Anna”, ”Bo” …, som `NAMES` i config), och det står i kortet och driftradion. Spelaren kan slå om namnet men
+  inte skriva ett eget, och det finns ingen chatt.
 - **Alla får styra allt**, inga roller: allt i `ACTIONS` delas av huset – styrlogik, driftchefen, slumpens nivå,
   framkalla, kaosknappen (fortfarande en gång per dygn för hela huset) och incidentkortens val.
 - **Vem valde:** `playerChose(key, text, o)` får spelarens namn (`o.who`), och kortet och loggen visar det
@@ -183,18 +220,49 @@ håller `npm run check` grönt och kan committas för sig.
 - Alla nya texter skrivs på svenska med engelska mallar i `lang-en.js`. Kör `npm run playtest` efter
   ändringarna.
 
-### Fas 7 – Hetzner
-Minsta molnservern i Helsingfors, Caddy för `wss://` på en underdomän, `systemd` (startar om tjänsten och huset
-efter ett fel eller en omstart), molnbrandvägg (22/80/443) och Origin-kontroll som bara släpper in GitHub Pages
-och localhost. Ögonblicksbilderna säkerhetskopieras (t.ex. en om dygnet till en annan plats) och roteras
-(t.ex. 7 dagliga och 12 månatliga), så att disken aldrig fylls. Automatiska säkerhetsuppdateringar får starta om
-maskinen: huset läses in från senaste bilden och fortsätter. Spelet ligger kvar
-på GitHub Pages, och enspelarläget fungerar utan servern.
+### Fas 7 – på den gemensamma servern
+Tornet får ingen egen maskin. Det blir det sjätte spelet på den gemensamma servern i `thohig-server-hetzner`
+(CX23 i Helsingfors, Ubuntu 26.04, Node 22, Caddy, `ufw`, trafikvakten), och följer mönstret där (*Att lägga
+till fler spel*). **Allt i serverrepot ändras där och bara efter att du har sagt ja** – den här planen ändrar
+inget i det repot.
+
+**I serverrepot** (görs långt före resten, eftersom en omladdning av Caddy bryter alla spels WebSocket):
+- porten `8803` i portlistan, vägen `/tornet*` i `caddy/Caddyfile` och kopian i `cloud-init.yaml`, utlagd med
+  `caddy/installera.sh` när ingen spelar;
+- `tornet` i `TJANSTER` i `trafik/servertrafik` och i `trafik/installera.sh`, och `/tornet/halsa` i `tyst()` i
+  `caddy/installera.sh`;
+- Tornet i tabellerna i `docs/gemensam-server.md`.
+
+**I Tornets repo** (`deploy/`, som Ubåtssim och K-114):
+- tjänsten `tornet` i systemd med `DynamicUser`, `Restart=always`, skydden, `MemoryMax=256M` (mät först: Node och
+  ett hus med 50 anslutna), `CPUQuota=50%` (huset kostar under 1 % av en kärna), `IPAccounting=yes`, och
+  `StateDirectory=tornet` för ögonblicksbilderna och kommandologgen i `/var/lib/tornet`;
+- **tak på disken** (serverns regel): den senaste bilden, 7 dagliga och 12 månatliga, och kommandologgen bara
+  efter senaste bilden – några MB, oavsett hur länge huset lever;
+- `deploy/installera.sh` (går att köra igen, rör inte Caddy eller `ufw`) och utläggningsnyckeln `tornet-deploy`
+  med ett tvingat kommando som bara godtar `src/`, `server/` och `package.json`, och lägger tillbaka förra
+  versionen om den nya inte svarar på hälsan inom 15 sekunder;
+- **bytet av version:** till skillnad från Ubåtssim och K-114 överlever huset ett byte (fas 3: spara, starta om,
+  läsa in äldre bilder). `tornet-byt` byter när hälsan visar `"spelare": 0`, eller senast efter ett dygn (som
+  reläet i Midsommarnattens tjuv). Klienterna tappar förbindelsen, ansluter igen och laddar om sidan om
+  versionen skiljer.
+
+**GitHub Pages med adress:** serverns adress (`<ip-med-bindestreck>.sslip.io`) får aldrig stå i ett repo. Tornet
+byggs idag direkt från `main` utan byggsteg, så Pages måste gå över till en workflow i Actions som skriver in
+variabeln `TORNET_SERVER` i sidan (som `K114_SERVER`) och, i samma körning, skickar servern med `TORNET_SSH_*`.
+Servern och sidan kommer från samma commit, och servern läggs ut före sidan. En sida vars version inte är
+serverns visar ”Tornet uppdateras” och försöker igen (Pages cachas 10 minuter).
+
+**Det som serverrepot har kvar att göra blir viktigare** (*Kvar att göra* där): Tornet är det första spelet som
+inte fungerar alls utan servern och som sparar något som inte går att göra om. Därför behövs **extern
+övervakning** av `/tornet/halsa` med larm till telefonen, **säkerhetskopior** av `/var/lib/tornet` (t.ex.
+Hetzners säkerhetskopior av hela servern) och **automatiska säkerhetsuppdateringar** med omstarter nattetid –
+huset läses in från senaste bilden och fortsätter.
 
 ### Omfattning
 Fas 0 är en halv dag. Fas 1–2 ungefär en halv dag. Fas 3 är **det största enskilda jobbet** och tröskeln för hela
-planen, några dagar. Fas 4 är en halv dag. Fas 5–6 är den egentliga multiplayer-delen, några dagar. Fas 7 är en
-kväll.
+planen, några dagar. Fas 4 är en halv dag. Fas 5–6 är den egentliga multiplayer-delen, några dagar. Fas 7 är en–två
+kvällar i Tornets repo, plus ändringarna i serverrepot.
 
 ## Vad koden redan har
 
@@ -288,34 +356,34 @@ och det går att få med B genom att servern kör huset och sparar en ögonblick
 
 ## Hetzner
 
-- **Maskin:** den minsta delade molnservern (2 vCPU, 4 GB RAM, i storleksordningen 4–5 €/mån; kontrollera aktuell
-  prislista eftersom Hetzner har ändrat priserna flera gånger). Det räcker mer än väl för A och B: servern är ett
-  relä med några hundra byte per sekund och spelare, och kontrollsimuleringen kostar ≈0,2 % av en kärna per rum.
-  Trafik ingår i en mängd (terabyte) som Tornet aldrig kommer i närheten av.
-- **Plats:** Helsingfors (`hel1`) ger lägst fördröjning från Sverige (~15–25 ms). Falkenstein och Nürnberg ger
-  ~25–40 ms. Med lockstep och 100–200 ms inmatningsfördröjning spelar det ingen roll.
-- **Programvara:**
-  - **Node** (finns redan som beroende för testerna). Servern kan `import`a `src/sim.js` och `src/actions.js`
-    direkt, så det blir **en och samma simuleringskod** på servern och i webbläsaren.
-  - WebSocket via paketet `ws` (ett litet beroende) eller Nodes inbyggda klient/server, beroende på version.
-  - **Caddy** framför Node, för automatiskt HTTPS-certifikat (Let's Encrypt). Det behövs eftersom sidan på
-    GitHub Pages är HTTPS, och då måste WebSocket-anslutningen vara `wss://`.
-  - `systemd`-tjänst, brandvägg (Hetzners molnbrandvägg: bara 22, 80 och 443), SSH med nyckel, automatiska
-    säkerhetsuppdateringar (`unattended-upgrades`).
-  - SQLite för resultaten (A) och rummens ögonblicksbilder.
-- **Statiska filer:** spelet kan ligga kvar på **GitHub Pages**, så att servern bara sköter `wss://` och API:t.
-  Då förblir enspelarläget oberoende av servern: går servern ner fungerar spelet ändå.
-- **Domän:** behövs för HTTPS-certifikatet (en underdomän räcker), plus en CORS-/Origin-kontroll som bara
-  släpper in sidan på GitHub Pages och localhost.
+*Anpassat 17 december 2026 efter `thohig-server-hetzner`.* Det finns redan en gemensam server, så Tornet behöver
+ingen egen:
+
+- **Maskin:** Hetzner Cloud **CX23** i Helsingfors (`hel1`): 2 delade vCPU, 4 GB minne, 40 GB disk, 20 TB
+  utgående trafik i månaden. Den delas med Midsommarnattens tjuv, Kille, Ormtornet, Ubåtssim och K-114, som
+  tillsammans får högst cirka 2 GB. Tornets hus kostar under 1 % av en kärna och några hundra byte per sekund och
+  spelare, så det märks inte för de andra.
+- **Programvara:** Node 22 och Caddy 2.6 finns redan (`cloud-init.yaml`). Servern `import`erar `src/` direkt, så
+  det blir **en och samma simuleringskod** på servern och i webbläsaren. Node 22 har ingen inbyggd
+  WebSocket-server, så servern behöver paketet `ws` (eller ett eget litet handskakningslager).
+- **Namn och certifikat:** ingen egen domän. Servern heter `<ip-med-bindestreck>.sslip.io`, och Caddy hämtar
+  certifikatet. Sidan ansluter till `wss://<namn>/tornet`. Byts serverns IP-adress måste alla spelens
+  adressvariabler ändras, också `TORNET_SERVER`.
+- **Statiska filer:** spelet ligger kvar på GitHub Pages, och servern sköter bara `wss://` och hälsan. Utan
+  enspelarläge är servern huset: går den ner visar sidan att Tornet är stängt tills den är uppe igen.
+- **Det som saknas för Tornet** står i fas 7: porten, vägen, trafikvakten, tjänsten, utläggningen och Pages med
+  adress.
 
 ## Säkerhet och drift
 
 - Servern tar bara emot åtgärder som finns i `ACTIONS`, med argument av rätt typ och inom rätt intervall (hiss-id,
   våningsindex). Det är samma lista som `PLAYER_ACTIONS` i testerna.
-- Begränsa antalet åtgärder per sekund och spelare, antalet rum och antalet spelare per rum.
-- Ingen inloggning i början: rumskod (”TORN-4821”) och smeknamn. Inga personuppgifter sparas, och därmed blir
-  det inget GDPR-arbete utöver serverloggar.
-- Rum som ingen har anslutit till på X timmar stängs (som `--auto-stop` i `serve.py`).
+- Begränsa antalet åtgärder per sekund och spelare, och antalet spelare i huset (50, se fas 5).
+- Inga konton och inga rumskoder: ett slumpat namn per spelare och ingen fritext (den gemensamma serverns regler).
+  IP-adresser hålls bara i minnet. Inga personuppgifter sparas, och därmed blir det inget GDPR-arbete utöver
+  serverloggar.
+- Huset stängs aldrig. Det som skyddar ägaren är gränserna per IP-adress, taket på 50 spelare och trafikvakten
+  (över 15 TB i månaden stoppas spelet som skickar mest).
 - Testerna kan utökas med en simulerad multiplayer: två `newSim` med samma frö och samma kommandoström, som
   kontrollerar att kontrollsummorna är lika i varje tur. Det är billigt i Node och fångar desync innan någon
   spelare märker den.
@@ -325,7 +393,7 @@ och det går att få med B genom att servern kör huset och sparar en ögonblick
 | Del | Omfattning |
 |---|---|
 | A: frö för dagen, skicka och kontrollera resultat, topplista | liten (server ≈200 rader + panelblock) |
-| Hetzner-maskin, Caddy, systemd, brandvägg | en kväll |
+| Tornet på den gemensamma servern: port, väg i Caddy, trafikvakten, tjänst, utläggning, Pages med adress | en–två kvällar |
 | Byta `Math.sin` och `**` mot deterministiska varianter, plus test | liten, men kräver `npm run golden` |
 | Flytta UI-fält ur `S`, kö för `act()` per steg | liten–mellan |
 | B: WebSocket-rum, turer, gemensam fart och paus, sena spelare via `fastForward` | mellan |
@@ -344,3 +412,6 @@ och det går att få med B genom att servern kör huset och sparar en ögonblick
 5. **Ett hus eller flera?** Ett enda hus för alla.
 6. **Vem styr vad?** Alla får styra allt. Väljer två olika på samma kort inom 3 s gäller det första valet.
 7. **Ett år utan att någon tittar?** Ska fungera: se *Kravet: ett år utan att någon tittar*.
+8. **Enspelarläget?** Tas bort när multiplayer släpps. Bara utvecklingen kör ett hus lokalt.
+9. **Hur många samtidigt?** Högst 50, som alla tittar och styr. Fler hamnar i en kö. Med 50 inne krävs 26 ja för
+   att spola fram natten.

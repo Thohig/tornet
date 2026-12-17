@@ -1,5 +1,12 @@
 # Ändringar
 
+## 2026-12-17 – samma hus i alla webbläsare (multiplayer, fas 1–2)
+- **Deterministisk matematik:** `dsin`, `dexp`, `dlog` och `dpow` i util.js räknar bara med `+ − × ÷`, så att simuleringen ger samma bitar i Chrome, Safari och Firefox. Stormens byar (`windAt`) och de anställdas ankomster (`arrivalRate`) använder dem i stället för `Math.sin` och `**`. Facits siffror ändrades inte.
+- **`npm run determinism`** (tools/determinism.mjs, i quick och check) följer importerna från sim.js och actions.js och larmar för `Math.sin/exp/log/pow …`, `**`, `Math.random`, `vrand`/`vpick` och väggklockan.
+- **Kontrollsumman:** `stateHash()` i nya sync.js räknar en kontrollsumma över hela huset och slumpströmmarnas lägen, utom loggen, texterna i bilden och gränssnittets fält. Två körningar med samma frö och spelaråtgärder jämförs i varje tur, och kontrollsumman står i facit så att `/tests.html` jämför webbläsaren med Node.
+- **Rättat:** `S.noticeId` nollställdes inte av `newSim`, så en andra simulering i samma flik fick andra id på incidenterna (`S.lastInc`).
+- **Planen** (UTREDNING-multiplayer.md) är anpassad efter den gemensamma servern i `thohig-server-hetzner`: Tornet blir dess sjätte spel (port 8803, `/tornet*`), med slumpade namn i stället för smeknamn, och enspelarläget och taket på 50 spelare är beslutade.
+
 ## 2026-12-17 – bara dator: mobilvyn är borta (multiplayer, fas 0)
 Tornet görs nu bara för webben på en dator, som första steget mot ett hus som lever dygnet runt och styrs tillsammans (`UTREDNING-multiplayer.md`).
 - **Mobilvyn är borttagen:** listen nertill (`renderMob`), `body.mob`/`body.land`, `screenMode()` och mobilens regler i style.css. Välkomstrutan visas bara första gången, och Berit erbjuder rundvisningen på alla skärmar.

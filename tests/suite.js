@@ -13,7 +13,8 @@ import { TOUR_N } from '../src/tour.js';
 import { loadKg, allowed, allowedPos, posOf, safeFloor, operational, canTake, stopFloors, isFull, costBased, benched, inFireZone, prio, keyed } from '../src/dispatch.js';
 import { RATED_KG, FULL_LOAD, VMAX, DEFAULT_TEMPO, dayLength } from '../src/config.js';
 import { needsFreight, mayUseFreight, legDest } from '../src/people.js';
-import { fl } from '../src/util.js';
+import { fl, dsin, dpow, dexp, dlog } from '../src/util.js';
+import { stateHash } from '../src/sync.js';
 import { setSeed, stream, streamNames } from '../src/rng.js';
 import { assignCalls, antiNuisance } from '../src/buttons.js';
 import { act, triggers } from '../src/actions.js';
@@ -1845,6 +1846,8 @@ export function dayFingerprint(c) {
     hissfel: st.faults, servade: st.serviced, energi: +st.energy.toFixed(4),
     loggrader: S.log.length, personer: S.nextId - 1, kvar: S.people.length,
     hissar: S.elevators.map(e => `${e.name}@${e.pos.toFixed(4)}:${e.trips}stopp:${e.distance.toFixed(2)}vån`).join(' '),
+    // hela husets kontrollsumma (sync.js): /tests.html i Safari och Firefox ska ge samma som Node
+    kontrollsumma: stateHash(),
   };
 }
 let golden = null;
@@ -2616,6 +2619,82 @@ test('Determinism: samma frö och samma spelaråtgärder ger exakt samma dygn (�
   assert(a.n > 30, `bara ${a.n} åtgärder`);
   assert(a.print === b.print, `två körningar blev olika dygn:\n${a.print.slice(0, 300)}\n${b.print.slice(0, 300)}`);
   return `${a.n} åtgärder på dag 2 · identiskt dygn`;
+});
+
+// ---------- Samma bitar överallt (multiplayer: lockstep, UTREDNING-multiplayer.md fas 1–2) ----------
+test('Determinism: dsin, dexp, dlog och dpow stämmer med Math (men räknar bara med + − × ÷)', () => {
+  let sin = 0, pow = 0;
+  for (let i = -20000; i <= 20000; i++) {
+    const x = i * 0.0137;
+    sin = Math.max(sin, Math.abs(dsin(x) - Math.sin(x)));
+    const y = Math.abs(i) * 0.0011 + 1e-6;
+    for (const k of [0.3, 2, -1.5]) pow = Math.max(pow, Math.abs(dpow(y, k) / Math.pow(y, k) - 1));
+  }
+  assert(sin < 1e-12, `dsin avviker ${sin}`);
+  assert(pow < 1e-13, `dpow avviker ${pow}`);
+  assert(dexp(0) === 1 && dlog(1) === 0 && dpow(0, 0.3) === 0 && dpow(5, 0) === 1, 'kantfallen (exp 0, log 1, 0^k, x^0)');
+  assert(Math.abs(dsin(5e7) - Math.sin(5e7)) < 1e-6, 'dsin efter ett år i sekunder');
+  assert(dexp(800) === Infinity && dexp(-800) === 0 && Number.isNaN(dlog(-1)) && dlog(0) === -Infinity, 'utanför talområdet');
+  return `sin ±${sin.toExponential(1)} · pow ±${pow.toExponential(1)}`;
+});
+// (varje tur = 3 steg, servern skickar turer med 10 Hz; snabbläget: varje sekund fram till kl 13)
+test('Kontrollsumma: samma frö och samma spelaråtgärder ger samma kontrollsumma i varje tur (även över dygnsskiftet)', () => {
+  const STEP = QUICK ? 30 : 3, until = QUICK ? { d: 1, h: 13 } : { d: 2, h: 8 };
+  /** @param {string[]|null} want */
+  const run = want => {
+    const r = mulberry(4243), names = Object.keys(PLAYER_ACTIONS), got = [];
+    sim(78, { tempo: 'kort', roll: 'mjuk', autoInc: true, chief: true });
+    let next = 3, n = 0, steps = 0;
+    while (S.day < until.d || hour() < until.h) {
+      if (S.t >= next) { PLAYER_ACTIONS[names[Math.floor(r() * names.length)]](r); n++; next = S.t + 2 + r() * 12; }
+      step(DT);
+      if (++steps % STEP) continue;
+      const h = stateHash();
+      if (want && want[got.length] !== h) throw new Fail(`kontrollsumman skiljer sig första gången i steg ${steps} (dag ${S.day} ${clockStr()}): ${h} mot ${want[got.length]}`);
+      got.push(h);
+    }
+    return { n, got };
+  };
+  const a = run(null), b = run(a.got);
+  assert(b.got.length === a.got.length && a.n > 30, `${a.n} åtgärder, ${a.got.length} mot ${b.got.length} kontrollsummor`);
+  return `${a.n} åtgärder · ${a.got.length} kontrollsummor lika`;
+});
+test('Kontrollsumma: ändras av simuleringen och slumpen, inte av gränssnittet', () => {
+  sim(79, { tempo: 'kort', autoInc: true });
+  while (hour() < 9) step(DT);
+  const h0 = stateHash();
+  assert(stateHash() === h0, 'två anrop i rad gav olika kontrollsumma');
+  S.sel = S.people[0]; S.hover = S.people[1]; S.anim += 3; S.acc = 0.01; S.speed = 4; S.paused = true;
+  S.log.unshift({ time: '09:00', text: 'test', kind: 'info', color: null, pid: null });
+  S.fx.push({ x: 0, y: 0, text: '+1', color: '#fff', life: 1 });
+  S.dismissed.add('test');
+  assert(stateHash() === h0, 'gränssnittets fält (val, fart, loggen, texterna i bilden) ändrade kontrollsumman');
+  const p = S.people.find(q => q.state !== 'office') || S.people[0], x = p.x;
+  p.x = x * (1 + 2 ** -52) || 2 ** -1074; // sista biten
+  const h1 = stateHash();
+  assert(h1 !== h0, 'en ändring i sista biten på en person syntes inte');
+  p.x = x;
+  assert(stateHash() === h0, 'samma värde tillbaka gav inte samma kontrollsumma');
+  setSeed(S.seed + 1);
+  assert(stateHash() !== h0, 'slumpströmmarnas lägen ingår inte');
+  return `${h0} · ${S.people.length} personer`;
+});
+test('Kontrollsumma: inget följer med från en tidigare simulering i samma flik (tillstånd som newSim inte nollställer)', () => {
+  const fresh = () => { sim(80, { tempo: 'kort', autoInc: true }); while (hour() < 12) step(DT); return stateHash(); };
+  const a = fresh(), strategies = ['smart', 'buttons', 'peak', 'eco', 'nearest', 'random'], names = Object.keys(PLAYER_ACTIONS);
+  // dygn emellan med slumpade spelaråtgärder, kaos, driftchefen och mjukt dygnsskifte
+  for (let k = 0; k < (QUICK ? 2 : 6); k++) {
+    sim(6000 + k, { tempo: 'kort', strategy: strategies[k], chief: k % 2 === 0, roll: k % 3 === 0 ? 'mjuk' : 'ny', incLevel: 'kaos' });
+    const r = mulberry(6000 + k);
+    let next = 5;
+    while (k % 3 === 0 ? S.day < 2 || hour() < 9 : !S.summaryShown) {
+      if (S.t >= next) { PLAYER_ACTIONS[names[Math.floor(r() * names.length)]](r); next = S.t + 2 + r() * 10; }
+      step(DT);
+    }
+  }
+  const b = fresh();
+  assert(a === b, `samma frö gav en annan kontrollsumma efter andra simuleringar (${a} mot ${b}) – något i S nollställs inte i newSim/resetDay`);
+  return `${a} före och efter ${QUICK ? 2 : 6} andra dygn`;
 });
 
 // ---------- Dygnsskiftet ----------
