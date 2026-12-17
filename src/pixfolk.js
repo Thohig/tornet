@@ -77,7 +77,7 @@ export function drawHallPeople() {
     }
     g.globalAlpha = 1;
   }
-  // (mobilens helbild: texten går inte att läsa – bara den man följer får sin bubbla)
+  // (för liten bild, tinyText: texten går inte att läsa – bara den man följer får sin bubbla)
   const tiny = tinyText();
   // tankebubblan för den som spåras först (den ska alltid synas), sedan pratbubblorna från stamgästerna (de är
   // viktigast), korgarnas repliker, de andras tankebubblor och namnbrickorna
@@ -143,7 +143,7 @@ export function speech(p, cx, y) {
 const UP = [0, -11, -22, -33, -44, -55, -66, -77, -88];
 export function bubble(str, cx, y0, fill = '#ffffff', optional = false) {
   const s = plain(str);
-  // (bubblan hålls inom det som syns, även på mobilen – pilen pekar ändå på personen)
+  // (bubblan hålls inom det som syns, även när bilden är bredare än spelytan – pilen pekar ändå på personen)
   const w = Math.min(textW(s) + 6, 260);
   let x = keepIn(cx, w);
   // repliker är viktiga: de flyttas uppåt om platsen är tagen, men ritas alltid – utom de som också syns
@@ -350,7 +350,7 @@ export function drawGagsPx(dt) {
       gagT = vrand(1.8, 4);
       const lo2 = VIEW.camY, hi = VIEW.camY + VIEW.viewH;
       // (vid kontrollbordet pratar chefen själv – S.chief.say; personalen och andra i tjänst bara om jobbet)
-      // (mobilens helbild: småpratet går inte att läsa – inget nytt)
+      // (för liten bild: småpratet går inte att läsa – inget nytt)
       const cands = tinyText() ? [] : S.people.filter(p => p.state === 'office' && !p.sleeping && p.spot && p.spot.k !== 'door' && p.spot.post !== 'chief'
         && !p.touring && (workLines(p) === null || workLines(p).length > 0)
         && floorY(p.floor) > lo2 + 40 && floorY(p.floor) < hi + 40 && !gags.some(q => q.p.floor === p.floor));
@@ -393,7 +393,7 @@ export function drawFxPx(dt) {
     const k = `${f.text}|${f.band}`, gr = groups.get(k);
     if (gr) gr.push(f); else groups.set(k, [f]);
   }
-  // (mobilens helbild: ljudeffekterna blir bara fläckar – de räknas ner men ritas inte)
+  // (för liten bild: ljudeffekterna blir bara fläckar – de räknas ner men ritas inte)
   if (!tinyText()) for (const gr of groups.values()) {
     const f = gr.reduce((a, b) => (b.life > a.life ? b : a));
     const x = gr.reduce((a, b) => a + b.x, 0) / gr.length;

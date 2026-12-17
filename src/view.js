@@ -31,33 +31,27 @@ export const VIEW = { scale: 1, dpr: 1, camY: 0, viewH: H, x0: LAND_X0, follow: 
   padB: 0 };
 /** css-pixlar som textskylten tar längst ner i bilden (vanligt läge / biografläget) */
 const LOWER_PX = { std: 62, cinema: 118 };
-// Minsta skala: på en telefon blir huset annars så litet att folk är prickar och skyltarna oläsliga.
+// Minsta skala: i ett smalt fönster blir huset annars så litet att folk är prickar och skyltarna oläsliga.
 // Är spelytan smalare scrollar bilden i sidled. Skalan avrundas så att en pixel i pixelgrafiken (PX = 2
 // världsenheter) blir ett helt antal skärmpixlar.
 const MIN_SCALE = 0.7;
-// Mobilläget (body.mob): smal skärm, eller en telefon på tvären (body.land). Bilden fyller skärmen och
-// kontrollpanelen är bara en list (panels.js) – nertill, eller som en smal list till höger på tvären.
-// Textskylten ligger då i listen i stället för i bilden (padB = 0), utom på tvären och i biografläget.
-const LAND_MAX_H = 500;
-/** mobilläget just nu: { mob, land } (läses av panels.js) */
-export function screenMode() {
-  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const land = coarse && window.innerHeight <= LAND_MAX_H && window.innerWidth > window.innerHeight;
-  return { mob: window.innerWidth <= 800 || land, land };
-}
+// Tornet görs för en dator. Ett fönster som är smalare eller lägre än så här (en telefon, eller ett fönster
+// som har krympts) får en ruta som ber om ett större fönster (`body.narrow`, `narrowHtml` i panels.js).
+const NARROW_W = 700, NARROW_H = 420;
+/** är fönstret för litet för Tornet? */
+export const tooNarrow = () => window.innerWidth < NARROW_W || window.innerHeight < NARROW_H;
 export function resize() {
   // huset fyller hela bredden och kameran visar en del i taget (scrolla eller låt kameran följa)
-  const { mob, land } = screenMode(), B = document.body.classList;
-  B.toggle('mob', mob); B.toggle('land', mob && land);
+  const B = document.body.classList;
+  B.toggle('narrow', tooNarrow());
   const cinema = B.contains('cinema');
-  // (spelytans höjd sköts av css: i mobilläget tar listen sin plats och bilden resten – ResizeObserver nedan)
   const r = stage.getBoundingClientRect();
   const innerW = r.width - 4, innerH = r.height - 4; // (ramen runt spelytan)
   const VW = W - VIEW.x0; // hela bredden i världsenheter
   const dpr = window.devicePixelRatio || 1;
   const fit = innerW / VW;
   const s = fit >= MIN_SCALE ? fit : Math.max(fit, Math.round(MIN_SCALE * 2 * dpr) / (2 * dpr));
-  const padB = mob && !land && !cinema ? 0 : (cinema ? LOWER_PX.cinema : LOWER_PX.std) / s;
+  const padB = (cinema ? LOWER_PX.cinema : LOWER_PX.std) / s;
   const cssW = VW * s, cssH = Math.max(1, Math.min((H + padB) * s, innerH));
   // samma storlek som förut (Safari skickar resize när adressfältet fälls in): rita inte om canvasen
   if (cv.width === Math.round(cssW * dpr) && cv.height === Math.round(cssH * dpr) && VIEW.dpr === dpr && VIEW.panW === innerW && VIEW.padB === padB) return;
@@ -77,7 +71,7 @@ export function resize() {
 /** Är pixelgrafikens text för liten för att läsas (en pixel i bilden mindre än 1,2 skärmpixlar)?
  * Då hoppar bilden över prat- och tankebubblorna, namnbrickorna, småpratet och ljudeffekterna – de blir bara fläckar. */
 export const tinyText = () => VIEW.scale * PX < 1.2;
-// listen nertill ändrar höjd (raden med det som händer): då ändras spelytan och bilden räknas om
+// spelytan ändrar storlek (biografläget döljer panelen, panelens bredd följer fönstret): bilden räknas om
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => resize()).observe(stage);
 window.addEventListener('resize', resize);
 // ---------- Kamera ----------

@@ -27,7 +27,9 @@ Rekommendation, i tre steg som var för sig går att släppa:
 lägen men ingår i vägen dit.*
 
 *Beslut 17 december 2026: **huset lever dygnet runt** på servern, även när ingen tittar, och Tornet utvecklas
-**bara för webben på dator**. Mobilvyn avvecklas, och ingen går med i ett rum från mobilen.*
+**bara för webben på dator**. Mobilvyn avvecklas, och ingen går med i ett rum från mobilen. Det finns **ett enda
+hus** för alla, och **alla som är inne får styra allt**. Tiden går i realtid, men **de som är inne kan rösta om
+att spola fram natten**.*
 
 Det ändrar planen på tre punkter:
 
@@ -41,20 +43,36 @@ Det ändrar planen på tre punkter:
 - **Ingen mobil.** Mobilläget (`body.mob`, `renderMob`, `screenMode`) tas bort först, så att resten av arbetet
   bara har ett gränssnitt att ta hänsyn till.
 
+### Kravet: ett år utan att någon tittar
+
+*Beslut 17 december 2026.* Huset ska klara att gå **ett år utan att någon är inne**. Med ≈96 speldygn per
+riktigt dygn står det då på dag ≈35 000. Lasten är inget problem (under 1 % av en vCPU, en ögonblicksbild som
+skrivs över, inget nätverk). Det som kan gå fel är det som växer, räknare som slår runt, ett fel som fastnar utan
+att någon ser det, och driften. Kravet bryts ner i faserna:
+
+| Risk | Vad som görs | Fas |
+|---|---|---|
+| Något växer över dygnen (minne, ögonblicksbildens storlek) | test på **1 000 dygn** i följd i Node (≈35 min, långsamt test som inte körs i snabbläget) med tak på `saveState()` | 3 |
+| Räknare som växer för evigt (`S.nextId` ≈ 10⁸ efter ett år, namn byggda på id) | id räknas med vanliga tal, aldrig `\|0`; namn byggs inte på id:t | 3 |
+| `S.step` ≈ 10⁹ efter ett år, ≈2,1·10⁹ efter drygt två år | aldrig heltalsoperationer (`\|0`, `>>`) på steget; testet sätter steget nära 2³¹ och kör vidare | 4 |
+| Ett tillstånd som fastnar (en hiss som aldrig lagas, en incident som aldrig tar slut, en evig kö) | **vakten i drift** (fas 5): servern kör reglerna ur `watcher()` | 5 |
+| Omstarter, uppdateringar och full disk | äldre bilder går att läsa in (fas 3), säkerhetskopiorna roteras | 3, 7 |
+| ”Medan du var borta” efter 35 000 dygn | en kort form: de största händelserna, rekorden och hur huset mår | 6 |
+
 Faserna är ordnade så att allt som kan göras och testas **lokalt utan server** kommer först (fas 0–4). Varje fas
 håller `npm run check` grönt och kan committas för sig.
 
-### Fas 0 – avveckla mobilvyn
+### Fas 0 – avveckla mobilvyn (klar 17 december 2026)
 - Ta bort `screenMode()`, `body.mob`/`body.land` och mobilens `padB` i `view.js`, `renderMob` och listen (`m-bar`,
   `m-tick` …) i `panels.js`, mobilens regler i `style.css` (höj `?v=`) och mobilgrenarna i välkomstrutan
-  (`hud.js`), i `start.js` (välkomstrutan vid varje start) och i `pixfolk.js` (helbilden utan bubblor och
-  småprat).
-- Engelska mallar som bara mobilen använde tas bort ur `lang-en.js` (`npm run lang` hittar dem som oanvända).
+  (`hud.js`) och i `start.js` (välkomstrutan vid varje start). I `pixfolk.js` står `tinyText()` kvar (för liten
+  bild: inga bubblor och inget småprat); bara kommentarerna om mobilen är omskrivna.
+- Engelska mallar som bara mobilen använde tas bort ur `lang-en.js` (för hand: `npm run lang` hittar bara mallar som saknas, inte oanvända).
 - Provspelningen: skärmarna `mobil` och `tvären` tas bort ur `tools/playtest.mjs` och deras facit ur
-  `tools/playtest-out/ögon/bas/`.
+  `tools/playtest-out/ögon/bas/`. I stället fotograferas ett för litet fönster (`litet`), och rutans text kontrolleras.
 - `keepIn`/`visibleX` (text inom det som syns) och pekskärmens drag och nyp i `view.js` får stå kvar, eftersom ett
   smalt fönster eller en pekskärm på en dator har nytta av dem. Ett för smalt fönster får en ruta som säger att
-  fönstret är för smalt, i stället för mobilvyn.
+  fönstret är för smalt, i stället för mobilvyn (byggt: under 700 × 420 px).
 - CLAUDE.md: stycket **Mobilläget** och mobilens rader i tabellerna och i `npm run playtest` tas bort. CHANGELOG.
 
 ### Fas 1 – samma bitar i alla webbläsare
@@ -88,6 +106,9 @@ håller `npm run check` grönt och kan committas för sig.
 - **Inget får växa utan tak.** Ett hus som går i veckor får inte samla minne: `S.log`, `S.wl` (≈100 kB redan kl
   17), statistiken, `S.yesterday` och dagböckerna begränsas eller töms vid dygnsskiftet. Ett test kör 30 dygn i
   följd med mjukt skifte och kontrollerar att storleken på `saveState()` håller sig under ett tak.
+- **Ett år tomt hus (kravet ovan):** ett långsamt test kör **1 000 dygn** i följd (≈35 min) och kontrollerar att
+  storleken på `saveState()`, antalet personer i huset och slitaget håller sig under sina tak. Räknare som växer
+  för evigt (`S.nextId`) räknas med vanliga tal och används inte i namn som visas.
 - **Äldre ögonblicksbilder.** När koden ändras måste huset kunna läsas in med den nya koden. Fält som saknas i en
   äldre bild får sitt värde ur `INIT`, och bilden bär ett versionsnummer. Ett test läser in en sparad bild (fil i
   `tests/`) med den aktuella koden.
@@ -95,6 +116,9 @@ håller `npm run check` grönt och kan committas för sig.
 ### Fas 4 – åtgärder som gäller i ett bestämt steg
 - `S.step` (heltal) räknas upp i `step()`. `queueAct(steg, namn, ...args)` lägger åtgärden i en kö, och `step`
   kör stegets åtgärder först. I enspelarläget gäller åtgärden i nästa steg, vilket inte märks.
+- `S.step` når ≈10⁹ efter ett år och passerar 2³¹ efter drygt två. Steget går aldrig genom heltalsoperationer
+  (`|0`, `>>`, `Int32Array`), varken i simuleringen, på servern eller i meddelandena. Ett test startar med steget
+  nära 2³¹ och kör vidare.
 - **Gränssnittet slutar skriva i `S`:** `S.speed`, `S.paused`, `S.started`, `S.sel`, `S.hover`, `S.hoverDoor`,
   `S.tags`, `S.rosterFilter`, `S.logFilter` och `S.followHold` flyttas till ett lokalt objekt (`UI` i
   panels.js eller `VIEW`). Det gäller också `log(…)` och `S.fx.push(…)` i input.js (bussen och besökaren). De
@@ -105,13 +129,20 @@ håller `npm run check` grönt och kan committas för sig.
 - Ett test kontrollerar att en åtgärd via kön ger samma dygn som samma åtgärd direkt i samma steg.
 
 ### Fas 5 – servern (Node, ny mapp `server/`)
-- WebSocket-server (`ws`) som importerar `src/` direkt. **Ett hus per rum** med kod (”TORN-4821”), och i början
-  troligen bara ett hus. Servern kör huset i realtid (30 steg/s) **oavsett om någon är ansluten**.
+- WebSocket-server (`ws`) som importerar `src/` direkt. **Ett enda hus** för alla, utan rumskoder: man går in i
+  Tornet. Servern kör huset i realtid (30 steg/s) **oavsett om någon är ansluten**.
 - **Servern är klockan:** den skickar turer med 10 Hz (`{tur, steg, åtgärder[]}`) till dem som är anslutna.
   Klienten kör simuleringen fram till senast mottagna steg och aldrig längre.
-- **Fart och paus:** i ett hus som lever dygnet runt går tiden i realtid. Fart, paus och ⏩ natten försvinner
-  från rummets knappar (eller blir ett beslut som rummet tar, se *Öppna frågor*). Regissörens slowmo och hjälpens
-  paus är lokala och påverkar inte huset: klienten visar bara huset en bit efter servern och hämtar ikapp.
+- **Fart och paus:** i ett hus som lever dygnet runt går tiden i realtid. Fart och paus försvinner från knapparna
+  i det gemensamma huset. Regissörens slowmo och hjälpens paus är lokala och påverkar inte huset: klienten visar
+  bara huset en bit efter servern och hämtar ikapp.
+- **Omröstning om natten:** när ⏩ går att använda (från kl 21, `canSkip` i input.js) kan vem som helst som är inne
+  föreslå att spola fram natten. Förslaget går igenom när **mer än hälften av dem som är inne** har röstat ja inom
+  30 s. Annars faller det, och samma spelare kan föreslå igen först efter en stund. Är man ensam räcker den egna
+  rösten. Servern kör då `SKIP_SPEED` (12×) steg per tur tills det blir morgon **eller något händer**. Det som idag
+  stoppar spolningen i gränssnittet (`skipTick` i input.js: en incident, en förvarning) måste flyttas till en
+  kontroll som servern gör på simuleringens tillstånd, så att alla stannar i samma steg. Ingen är inne: realtid.
+  Rösterna och resultatet syns i driftradion (”Bo vill spola fram natten · 2 av 3 ja”).
 - En åtgärd från en spelare gäller tidigast i steget *nu + D* (≈150 ms). Servern kontrollerar namnet mot
   `ACTIONS` och argumenten (typ, hiss-id, våningsindex), begränsar antalet åtgärder per sekund och stämplar vem
   som gjorde den.
@@ -125,26 +156,39 @@ håller `npm run check` grönt och kan committas för sig.
 - **Ny version av koden:** klienten och servern måste köra samma simulering. Klienten skickar sin version när den
   ansluter, och en klient med fel version laddar om sidan. Vid en uppdatering sparar servern, startar om med den
   nya koden och läser in (fas 3:s äldre bilder).
+- **Vakten i drift:** servern kontrollerar reglerna ur `watcher()` (tests/suite.js, flyttas till en modul som både
+  testerna och servern använder), till exempel en gång per speltimme. Det gäller också regler för det som kan
+  fastna: en hiss som har varit trasig i mer än ett speldygn, en incident som pågår för länge, en person som har
+  köat i flera speltimmar. Bryts en regel sparar servern ögonblicksbilden och steget (samma format som
+  `?seed=…&t=…`, så att felet kan spelas upp lokalt) och skriver en rad i en larmlogg. Sedan kallar den in
+  driftchefen eller återställer det som fastnat (laga hissen, avsluta incidenten). Larmloggen syns för den som
+  kommer in, och en daglig kontroll kan skicka den vidare.
 - Lokalt: `node server/index.mjs` på localhost och en post i `.claude/launch.json`. `serve.py` behöver inte
   ändras, eftersom spelet ansluter till servern i stället för att servern lämnar ut filerna.
 
 ### Fas 6 – gränssnittet
-- Ett nytt block i kontrollpanelen (`ORDER` i panels.js): gå in i huset, smeknamn och vilka som är där. Valet
-  sparas i `localStorage` som de andra inställningarna. Enspelarläget (eget hus i webbläsaren) finns kvar.
-- Allt i `ACTIONS` delas av huset: styrlogik, driftchefen, slumpens nivå, framkalla, kaosknappen (fortfarande en
-  gång per dygn för hela huset) och incidentkortens val.
+- Ett nytt block i kontrollpanelen (`ORDER` i panels.js): gå in i huset, smeknamn, vilka som är där och
+  omröstningen om natten (⏩ i uppspelningsraden blir ”föreslå” eller ”rösta ja/nej”). Valet sparas i
+  `localStorage` som de andra inställningarna. Enspelarläget (eget hus i webbläsaren) finns kvar.
+- **Alla får styra allt**, inga roller: allt i `ACTIONS` delas av huset – styrlogik, driftchefen, slumpens nivå,
+  framkalla, kaosknappen (fortfarande en gång per dygn för hela huset) och incidentkortens val.
 - **Vem valde:** `playerChose(key, text, o)` får spelarens namn (`o.who`), och kortet och loggen visar det
   (”Anna valde Brandzon”). Om två spelare väljer olika för samma incident inom 3 s gäller den första, och servern
   släpper inte igenom den andra. Efter det gäller den senaste, som idag.
 - **Det som hände medan du var borta:** en kort sammanfattning när man kommer in (dygnen sedan sist, de största
-  incidenterna och vem som valde vad), byggd på `S.yesterday` och sammanfattningen i `summary.js`.
+  incidenterna och vem som valde vad), byggd på `S.yesterday` och sammanfattningen i `summary.js`. Efter lång
+  frånvaro (upp till ett år, ≈35 000 dygn) räknas inte dygnen upp. Rutan visar i stället de största händelserna,
+  rekorden, hur huset mår (slitage, larmloggen) och hur många dygn som har gått. Servern för en liten löpande
+  krönika med tak, så att rutan inte behöver spela om något.
 - Alla nya texter skrivs på svenska med engelska mallar i `lang-en.js`. Kör `npm run playtest` efter
   ändringarna.
 
 ### Fas 7 – Hetzner
 Minsta molnservern i Helsingfors, Caddy för `wss://` på en underdomän, `systemd` (startar om tjänsten och huset
 efter ett fel eller en omstart), molnbrandvägg (22/80/443) och Origin-kontroll som bara släpper in GitHub Pages
-och localhost. Ögonblicksbilderna säkerhetskopieras (t.ex. en om dygnet till en annan plats). Spelet ligger kvar
+och localhost. Ögonblicksbilderna säkerhetskopieras (t.ex. en om dygnet till en annan plats) och roteras
+(t.ex. 7 dagliga och 12 månatliga), så att disken aldrig fylls. Automatiska säkerhetsuppdateringar får starta om
+maskinen: huset läses in från senaste bilden och fortsätter. Spelet ligger kvar
 på GitHub Pages, och enspelarläget fungerar utan servern.
 
 ### Omfattning
@@ -239,7 +283,7 @@ och det går att få med B genom att servern kör huset och sparar en ögonblick
 5. **Vem bestämmer?** Med flera spelare kan två personer trycka på olika knappar på samma incidentkort. Det
    enklaste är att servern låter den första åtgärden gälla och att kortet visar vem som valde (”Anna valde
    Brandzon”). Driftchefens `playerChose` har redan stöd för att ett val gäller tills incidenten är över. En
-   variant är **roller**: en spelare har brand och el, en annan hissarna. Det passar dockhuset bättre än att alla
+   variant (inte vald: alla styr allt) är **roller**: en spelare har brand och el, en annan hissarna. Det passar dockhuset bättre än att alla
    trycker överallt.
 
 ## Hetzner
@@ -287,14 +331,16 @@ och det går att få med B genom att servern kör huset och sparar en ögonblick
 | B: WebSocket-rum, turer, gemensam fart och paus, sena spelare via `fastForward` | mellan |
 | Kontrollsumma från servern, test för desync | liten |
 | Spara och läsa in `S` (beständiga rum, omstart efter desync) | **stor** – den egentliga tröskeln |
-| Gränssnitt: rummet i kontrollpanelen, vem som valde vad, roller | mellan |
+| Gränssnitt: huset i kontrollpanelen, vem som valde vad, omröstningen om natten | mellan |
 
-## Öppna frågor
+## Besvarade frågor
 
-*Besvarat 17 december 2026: styra tillsammans, huset lever dygnet runt, bara dator (ingen mobil).*
+*17 december 2026:*
 
-1. **Fart och paus i det gemensamma huset.** Går tiden alltid i realtid (ett dygn ≈ 15 min, ≈96 speldygn per
-   riktigt dygn), eller får rummet spola fram natten när alla som är inne vill det?
-2. **Ett hus eller flera?** Ett enda hus för alla är enklast att bygga och driva. Egna hus per kod kostar lite
-   mer minne och disk men nästan ingen processor.
-3. **Vem får styra vad?** Alla överallt (den första gäller), eller roller (brand och el, hissarna, besöken)?
+1. **Vad är multiplayer?** Styra tillsammans.
+2. **Hur länge lever huset?** Dygnet runt, även när ingen är inne.
+3. **Mobilen?** Nej, bara dator. Mobilvyn är avvecklad (fas 0).
+4. **Fart och paus?** Realtid, men de som är inne kan rösta om att spola fram natten (mer än hälften ja).
+5. **Ett hus eller flera?** Ett enda hus för alla.
+6. **Vem styr vad?** Alla får styra allt. Väljer två olika på samma kort inom 3 s gäller det första valet.
+7. **Ett år utan att någon tittar?** Ska fungera: se *Kravet: ett år utan att någon tittar*.

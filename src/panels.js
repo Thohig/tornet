@@ -38,18 +38,13 @@
 // state.js: kall dag, snubbel, extra tekniker). Varje kort har knappar som visar händelsen (`show:våning` följer
 // våningen, `follow:hiss`). Stängda rutor ligger i `S.dismissed` (bara gränssnittet).
 //
-// Mobilläget:
-// **Mobilläget** (`body.mob`, satt i `resize()` i view.js via `screenMode()`: smal skärm ≤ 800 px, eller en pekskärm
-// på tvären – då även `body.land`): på telefonen tittar man, styr gör man på datorn. Det finns ingen kontrollpanel,
-// bara bilden och listen `renderMob` (nertill, på tvären en smal kolumn till höger): `m-tick` (textskyltens innehåll –
-// vad regissören visar och driftchefens beslut, annars driftradion eller det du följer; textskylten i bilden döljs
-// och `padB` = 0) och `m-bar` (paus, regissören 🎬 eller fri kamera, ⏩, hjälpen och språket; ingen fart – alltid 1×). Listen ligger aldrig över bilden –
-// bilden krymper (css-flex, en `ResizeObserver` på `#stage` räknar om bilden). Välkomstrutan varnar vid varje start.
+// Ett för litet fönster (`body.narrow`, `tooNarrow()` i view.js – en telefon eller ett krympt fönster): Tornet görs
+// för en dator, så en ruta över hela sidan ber om ett större fönster (`narrowHtml`). Det finns ingen mobilvy.
 import { esc, fl } from './util.js';
 import { CONTROL, CREW, END_H, FL, LOBBY, ROOF, START_H, STRAT_HINT, STRAT_NAMES, TEMPOS, TOP, tempoName } from './config.js';
 import { S, clockStr, hour, phaseName } from './state.js';
 import { FIRE_FLOORS, INC_LEVELS, INC_LEVEL_NAMES } from './incidents.js';
-import { VIEW, nightness, resize } from './view.js';
+import { VIEW, nightness, resize, tooNarrow } from './view.js';
 import { crewNow, startAuto } from './director.js';
 import { chiefOnDuty } from './chief.js';
 import { $, ikon, carHtml, dayNumbers, drawPortrait, incidentPanel, logHtml, personHtml, rosterHtml, statsHtml } from './hud.js';
@@ -398,12 +393,11 @@ function tourSpots() {
 /** Rita panelen. Läget räknas om när situationen ändras (incident, det du följer, en vy); får något inte
  *  plats krymper de minst viktiga blocken tills det gör det (och står kvar så tills situationen ändras). */
 export function updatePanel() {
+  updateNarrow();
   updateLower();
   if (document.body.classList.contains('cinema')) return;
   const inc = S.started ? incidentPanel() : { html: '', n: 0, open: 0, alert: false };
   const F = S.started ? followed() : null, busy = inc.alert || !!S.warn;
-  if (document.body.classList.contains('mob')) { UI.key = ''; renderMob(F, inc); return; }
-  side.classList.remove('sheet');
   // (när ett kort fälls ihop blir det plats igen: då får blocken fällas ut på nytt)
   const key = `${busy}|${F ? F.kind : ''}|${UI.view}|${inc.n}|${inc.open}|${UI.tour ? UI.tour.key : ''}`;
   if (key !== UI.key) { UI.key = key; UI.squeezed.clear(); if (busy || F) UI.open.clear(); }
@@ -418,44 +412,33 @@ export function updatePanel() {
 function repaint() { updatePanel(); }
 uiHooks.repaint = repaint;
 
-// ---------- Mobilen: bara bilden och en list (på telefonen tittar man – styr gör man på datorn) ----------
-// Nertill (på tvären: till höger) ligger listen: paus, regissören, ⏩ till morgonen, hjälpen och språket. Ovanför den en rad med det
-// som händer (textskyltens innehåll: vad regissören visar och driftchefens beslut, annars radion eller det du följer).
+// ---------- ⏩ Till morgonen: knappen i uppspelningsraden syns bara på kvällen och natten (och medan det spolas) ----------
 extraActions.skip = () => toggleSkip();
-/** ⏩ till morgonen: knappen syns bara på kvällen och natten (och medan det spolas) */
 const skipBtn = () => (skipping() ? ikon('skip', '⏩', 'Sluta spola', sv`Spolar natten i ${SKIP_SPEED}× – tryck för att sluta (N)`, true)
   : canSkip() ? ikon('skip', '⏩', 'Till morgonen', sv`Spola fram natten i ${SKIP_SPEED}× – stannar på morgonen eller när något händer (N)`) : '');
-/** raden ovanför listen: det som händer (samma innehåll som textskylten i bilden) */
-function tickHtml(F, inc) {
-  const c = S.started && !S.summaryShown ? crewNow() : null, C = S.chief;
-  const dec = C && C.on && C.say && C.say.dec && S.t < C.say.until;
-  const show = S.warn ? warnText() : c ? `<span class="lw-tag">${c.auto ? '● LIVE' : '❚❚'}</span>${esc(c.show)}` : '<span class="dim">Tornet</span>';
-  const last = S.feed[S.feed.length - 1], fresh = last && S.t - last.t <= RADIO_QUIET_S;
-  const sub = dec ? `${C.say.who ? '🚓' : '🧑‍💼'} <b>${esc(C.say.who || chiefOnDuty().name)}:</b> ${esc(C.say.text)}`
-    : F && !c ? followHtml(F).head : fresh ? `📻 ${esc(last.text)}` : '';
-  return `<div class="m-tick${S.warn || inc.alert ? ' alert' : ''}"><div class="m-t1">${show}</div>${sub ? `<div class="m-t2">${sub}</div>` : ''}</div>`;
+
+// ---------- För litet fönster: en ruta över hela sidan (Tornet görs för en dator) ----------
+const narrow = document.createElement('div');
+narrow.id = 'narrow'; narrow.className = 'overlay narrow';
+document.body.appendChild(narrow);
+let narrowKey = '';
+/** rutan som ber om ett större fönster (ritas om när språket byts: repaintAll nollställer nyckeln) */
+function narrowHtml() {
+  return `<div class="card narrow-card"><h1>TORNET</h1>
+    <p>💻 Tornet görs för en dator. Fönstret är för litet för huset och kontrollpanelen.</p>
+    <p>Gör fönstret större, eller öppna Tornet på en dator.</p></div>`;
 }
-/** förvarningens text (utan knappen) */
-function warnText() { return S.warn ? esc(warnLabel(S.warn)) : ''; }
-/** listen: paus, regissören, till morgonen, hjälpen och språket */
-function barHtml() {
-  const c = crewNow(), who = c ? esc(c.who.name) : 'Regissören';
-  return ikon('pause', S.paused ? '▶' : '❚❚', S.paused ? 'Spela' : 'Paus', 'Pausa eller spela', S.paused)
-    + ikon('auto', '🎬', 'Regissören', VIEW.autoWant ? sv`${who} klipper bilden åt dig – tryck för fri kamera` : 'Fri kamera: dra i bilden och tryck på det du vill följa – tryck så klipper regissören åt dig', VIEW.autoWant)
-    + (skipping() ? ikon('skip', '⏩', 'Sluta spola', sv`Spolar natten i ${SKIP_SPEED}× – tryck för att sluta`, true)
-      : canSkip() ? ikon('skip', '⏩', 'Till morgonen', sv`Spola fram natten i ${SKIP_SPEED}× – stannar på morgonen eller när något händer`) : '')
-    + `<span class="m-sep"></span>` + ikon('help', '?', 'Hjälp', 'Vad du tittar på – och varför Tornet gör sig bäst på en dator')
-    + `<span class="sp"></span>` + flagsHtml();
+function updateNarrow() {
+  const on = tooNarrow(), key = on ? getLang() : '';
+  if (key === narrowKey) return;
+  narrowKey = key;
+  narrow.classList.toggle('show', on);
+  narrow.innerHTML = on ? narrowHtml() : '';
+  if (on) trDom(narrow);
 }
-function renderMob(F, inc) {
-  const land = document.body.classList.contains('land');
-  const shown = [];
-  if (!land) { paint('m-tick', 'blk m-tickb', tickHtml(F, inc)); shown.push(el('m-tick')); }
-  paint('m-bar', 'blk m-bar', barHtml()); shown.push(el('m-bar'));
-  side.classList.remove('sheet', 'offer', 'touring');
-  shown.forEach((e, i) => { if (side.children[i] !== e) side.insertBefore(e, side.children[i] || null); });
-  while (side.children.length > shown.length) side.lastChild.remove();
-}
+// (även direkt när fönstret ändras – panelen ritas bara när bildrutorna går, och de står still i en dold flik)
+window.addEventListener('resize', updateNarrow);
+updateNarrow();
 
 // ---------- Verktygstips: data-hint visas i en gul ruta vid det man pekar på (ingen statusrad) ----------
 // Med mus: efter en kort stund när pekaren vilar på knappen. Med finger: ett långt tryck (input.js låter då
@@ -509,7 +492,7 @@ let lowerKey = '';
 /** Språket byttes (lang.js): rita om hela panelen och textskylten nästa gång. */
 export function repaintAll() {
   for (const k of Object.keys(last)) delete last[k];
-  lowerKey = ''; UI.key = '';
+  lowerKey = ''; narrowKey = ''; UI.key = '';
   updatePanel();
 }
 function updateLower() {

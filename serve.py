@@ -6,7 +6,7 @@ så att en vanlig omladdning alltid ger senaste versionen av spelet.
 
 Kör:  python3 serve.py              (port 8123, bara den här datorn)
       python3 serve.py 9000         (annan port)
-      python3 serve.py --lan        (även andra på nätverket, t.ex. mobilen på samma wifi)
+      python3 serve.py --lan        (även andra på nätverket, t.ex. en annan dator på samma wifi)
       python3 serve.py --auto-stop  (stänger av sig själv när spelet tystnat)
 
 Servern lyssnar bara på den egna datorn (localhost) om inte --lan anges.
@@ -137,7 +137,7 @@ if __name__ == "__main__":
             t.start()
         watchdog(servers, time.monotonic())
     else:
-        where = "även för andra på nätverket" if lan else "bara den här datorn, --lan för mobilen"
+        where = "även för andra på nätverket" if lan else "bara den här datorn, --lan för andra på nätverket"
         print(f"Tornet körs på http://localhost:{port}  ({where}; Ctrl+C för att stoppa)", flush=True)
         threads = [threading.Thread(target=s.serve_forever, daemon=True) for s in servers]
         for t in threads:

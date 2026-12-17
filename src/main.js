@@ -29,7 +29,7 @@ startGame(parseRepro(location.search));
 let last = performance.now(), hudT = 0;
 // ---------- Fel i en bildruta ----------
 // Varje steg fångar sina egna fel: ett fel i ritningen ska inte stoppa simuleringen eller panelen (och tvärtom).
-// Felet syns i konsolen och i en liten ruta nere till vänster – på mobilen finns ingen konsol att titta i.
+// Felet syns i konsolen och i en liten ruta nere till vänster – utan utvecklarverktyg syns ingen konsol.
 const seenErr = new Set();
 let errBox = /** @type {HTMLElement|null} */ (null);
 /** @param {string} where @param {unknown} err */

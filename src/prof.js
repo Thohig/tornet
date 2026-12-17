@@ -1,5 +1,5 @@
-// Profilläget (?prof=1): hur lång tid varje del av bildrutan tar, ritat direkt i bilden – särskilt nyttigt på
-// mobilen, där det inte finns några utvecklarverktyg till hands. Mäter JavaScript-tiden (det som ger
+// Profilläget (?prof=1): hur lång tid varje del av bildrutan tar, ritat direkt i bilden – syns även utan
+// utvecklarverktyg (en surfplatta, eller någon annans dator). Mäter JavaScript-tiden (det som ger
 // webbläsaren ritkommandona); själva pixlarna ritas sedan av grafikkortet och syns i bildfrekvensen.
 // Bara gränssnitt: simuleringen importerar aldrig den här modulen. Avstängt kostar varje anrop ett villkor.
 import { VIEW } from './view.js';

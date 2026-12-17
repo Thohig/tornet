@@ -1,5 +1,12 @@
 # Ändringar
 
+## 2026-12-17 – bara dator: mobilvyn är borta (multiplayer, fas 0)
+Tornet görs nu bara för webben på en dator, som första steget mot ett hus som lever dygnet runt och styrs tillsammans (`UTREDNING-multiplayer.md`).
+- **Mobilvyn är borttagen:** listen nertill (`renderMob`), `body.mob`/`body.land`, `screenMode()` och mobilens regler i style.css. Välkomstrutan visas bara första gången, och Berit erbjuder rundvisningen på alla skärmar.
+- **För litet fönster:** en ruta över hela sidan ber om ett större fönster (`body.narrow`, `tooNarrow()` i view.js, `narrowHtml` i panels.js), under 700 × 420 px.
+- Pekskärmens drag och nyp, och `keepIn`/`visibleX` för text i ett smalt fönster, finns kvar. Varningen för pekskärm i välkomstrutan gäller nu surfplattor och datorer med pekskärm.
+- Provspelningen fotograferar ett för litet fönster i stället för mobilen och mobilen på tvären. Engelska mallar som bara mobilen använde är borttagna.
+
 ## 2026-12-16 – buggjakt: 24 fel rättade
 En genomgång av hela kodbasen hittade 24 fel som gick att återskapa. Alla är rättade och har regressionstester (sist i tests/suite.js, ”Rättade fel”). Facit är omskrivet eftersom stamgästerna och hundägarnas ärenden nu dras ur egna slumptalsströmmar och nattpersonalen stannar i huset.
 - **Nattpersonalen gick hem mitt i passet.** Natteknikerns kaffe i entrén och väktarens runda räknades som hemgång (`roleNext` i people.js).

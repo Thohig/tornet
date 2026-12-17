@@ -116,7 +116,7 @@ export function beginFrame() {
   if (TEXTLOG.on) { TEXTLOG.ctx = G; TEXTLOG.list = []; } // (provspelningen: textrutorna i bildrutan)
   return { s, w, h };
 }
-/** Det som syns i sidled, i låga pixlar [vänster, höger]: på mobilen i närbild är bilden bredare än skärmen och
+/** Det som syns i sidled, i låga pixlar [vänster, höger]: i ett smalt fönster är bilden bredare än spelytan och
  *  flyttad VIEW.panX css-pixlar (view.js) – text som hålls inom hela bilden kan hamna utanför skärmen. */
 export function visibleX() {
   const k = lo.width / Math.max(1, (W - VIEW.x0) * VIEW.scale); // låga pixlar per css-pixel

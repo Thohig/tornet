@@ -290,7 +290,7 @@ export function drawBannersPx() {
   if (S.fire) list.push([sv`🔥 BRAND PÅ VÅNING ${fl(S.fire.floor)}${!S.fire.brigade ? '' : S.fire.outAt === null ? ' – BRANDKÅREN GÅR IN' : ' – BRANDKÅREN SLÄCKER'}`, '#ff2d55']);
   if (!S.power) list.push([sv`⚡ STRÖMAVBROTT${S.outage && S.outage.gen ? ' – RESERVKRAFT' : ''}`, '#6366f1']);
   if (S.storm) list.push([sv`🌬️ STORM${S.storm.mode === 'sway' ? ' – SVAJLÄGE' : ''}`, '#2a5db0']);
-  // mitt i det som syns: på mobilen i närbild är bilden bredare än skärmen och flyttad panX css-pixlar i sidled
+  // mitt i det som syns: i ett smalt fönster är bilden bredare än spelytan och flyttad panX css-pixlar i sidled
   // (view.js) – mitt i hela bilden hamnar skylten halvvägs utanför. Får den inte plats blir texten mindre.
   const [vx0, vx1] = visibleX(), vw = vx1 - vx0;
   list.forEach(([t, c], i) => {
