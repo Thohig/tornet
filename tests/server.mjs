@@ -154,6 +154,15 @@ try {
   for (const c of [back, taken, made]) c.ws.close();
   for (let i = 0; i < 20; i++) tell(c1, { do: 'act', name: 'chief', args: [true] });
   check(!!await until(() => c1.ev.some(e => e.ev === 'err' && e.code === 'many')), 'för många åtgärder i följd släpps inte igenom');
+  // fält som inte går att göra om till text (ett objekt utan fungerande toString) får inte fälla servern
+  const hostile = light();
+  await until(() => hostile.state === 'inne');
+  const bad = { toString: 0 };
+  for (const m of [{ t: 'act', name: bad, args: [] }, { t: 'desync', at: bad }, { t: 'report', at: bad, h: bad, snap: bad }]) hostile.ws.send(JSON.stringify(m));
+  await sleep(500);
+  const hAfter = await health().catch(() => null);
+  check(!!hAfter && server?.exitCode === null, 'meddelanden med fält som inte går att göra om till text fäller inte servern');
+  hostile.ws.close();
 
   // omröstningen om natten: två inne, båda måste säga ja
   tell(c1, { do: 'skip', yes: true });

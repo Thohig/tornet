@@ -173,7 +173,7 @@ function onMessage(p, text) {
     if (p.tokens < 1) { send(p, { t: 'err', code: 'many' }); return; }
     p.tokens--;
     const why = SERVER_ONLY.has(m.name) ? 'bara servern' : checkAct(m.name, m.args);
-    if (why) { send(p, { t: 'err', code: 'bad', name: String(m.name).slice(0, 24), why }); return; }
+    if (why) { send(p, { t: 'err', code: 'bad', name: typeof m.name === 'string' ? m.name.slice(0, 24) : '', why }); return; }
     // två olika val för samma sak inom CHOICE_MS: den första gäller
     const ck = choiceKey(m.name, m.args), was = ck ? chosen.get(ck) : null, args = JSON.stringify(m.args);
     if (was && was.who !== p.name && was.args !== args && now - was.at < CHOICE_MS) { send(p, { t: 'err', code: 'chosen', by: was.who }); return; }
@@ -189,10 +189,13 @@ function onMessage(p, text) {
     toAll({ t: 'players', list: inside().map(q => q.name) });
   }
   else if (m.t === 'desync') {
-    house.o.log(`Klienten ${p.name} gled isär i steg ${m.at} – får en ny ögonblicksbild`);
+    // (bara ett heltal ur klienten hamnar i loggen, aldrig dess text)
+    house.o.log(`Klienten ${p.name} gled isär i steg ${step(m.at)} – får en ny ögonblicksbild`);
     sendSnap(p);
-  } else if (m.t === 'report') saveReport(p, m);
+  } else if (m.t === 'report' && Number.isSafeInteger(m.at)) saveReport(p, m).catch(e => house.o.log(`Felrapporten gick inte att spara: ${e?.code || e}`));
 }
+/** klientens steg som ett heltal (0 om det inte är ett) @param {unknown} v */
+const step = v => (Number.isSafeInteger(v) ? /** @type {number} */ (v) : 0);
 /** felrapporten från en klient som gled isär: dess ögonblicksbild och steg (utan IP-adress) @param {Player} p @param {any} m */
 async function saveReport(p, m) {
   if (Date.now() < p.reportAt) return;
@@ -200,10 +203,10 @@ async function saveReport(p, m) {
   const { readdir, rm, writeFile } = await import('node:fs/promises');
   const dir = join(DATA, 'rapporter');
   const old = (await readdir(dir)).sort();
-  while (old.length >= REPORTS_MAX) await rm(join(dir, /** @type {string} */ (old.shift())));
+  while (old.length >= REPORTS_MAX) await rm(join(dir, /** @type {string} */ (old.shift())), { force: true });
   const { gzipSync } = await import('node:zlib');
-  await writeFile(join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}-steg${Number(m.at) | 0}.json.gz`),
-    gzipSync(JSON.stringify({ at: m.at, h: m.h, serverStep: S.step, version: VERSION, snap: m.snap })));
+  await writeFile(join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}-steg${step(m.at)}.json.gz`),
+    gzipSync(JSON.stringify({ at: step(m.at), h: m.h, serverStep: S.step, version: VERSION, snap: m.snap })));
 }
 
 // ---------- HTTP och WebSocket ----------
@@ -228,7 +231,10 @@ server.on('upgrade', (req, socket, head) => {
   const p = { conn, ip, name: '', state: 'hello', active: Date.now(), asked: 0, tokens: ACTS_BURST, tokenT: Date.now(), reportAt: 0, proposeAt: 0, since: 0 };
   p.name = freshName();
   conns.add(p);
-  conn.on('message', t => onMessage(p, t));
+  // (ett fel i ett enda meddelande stänger bara den anslutningen, aldrig hela huset)
+  conn.on('message', t => {
+    try { onMessage(p, t); } catch (e) { house.o.log(`Ett meddelande gav fel: ${/** @type {any} */ (e)?.message || e}`); p.conn.close(1011, 'fel'); }
+  });
   conn.on('close', () => leave(p));
   // (den som aldrig säger hello släpps)
   setTimeout(() => { if (p.state === 'hello') conn.close(1008, 'inget hello'); }, 10_000).unref();
