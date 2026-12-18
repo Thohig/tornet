@@ -253,7 +253,8 @@ håller `npm run check` grönt och kan committas för sig.
   - `SIGTERM`.
   Testet tar ≈15 s. Testet Åtgärdskontrollen i sviten kräver en form per åtgärd och att alla slumpade
   spelaråtgärder klarar kontrollen.
-- *Kvar:* klienten är bara prövad i Node. Webbläsaren kopplas in i fas 6.
+- Klienten prövades först bara i Node; webbläsaren kopplades in i fas 6 (`src/online.js`) och prövades där i Chromium
+  mot en lokal server och sedan mot den riktiga. *Kvar:* `/tests.html` i Safari och Firefox (se fas 1).
 
 ### Fas 6 – gränssnittet (klar 18 december 2026)
 - Ett nytt block i kontrollpanelen (`ORDER` i panels.js): gå in i huset, ditt namn, vilka som är där och
