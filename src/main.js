@@ -86,7 +86,10 @@ requestAnimationFrame(frame);
 
 // Säg till servern att spelet är öppet: serve.py --auto-stop stänger av sig själv
 // när pingarna har tystnat. Finns ingen server som svarar händer ingenting.
-const ping = () => fetch('/ping', { cache: 'no-store' }).catch(() => {});
-ping();
-setInterval(ping, 30_000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+// (bara på den egna datorn: GitHub Pages har ingen /ping)
+if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+  const ping = () => fetch('/ping', { cache: 'no-store' }).catch(() => {});
+  ping();
+  setInterval(ping, 30_000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+}

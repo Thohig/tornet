@@ -44,3 +44,5 @@ jobs:
         run: npm test
       - name: Servern
         run: node tests/server.mjs
+      - name: Utläggningen
+        run: sh deploy/testa.sh

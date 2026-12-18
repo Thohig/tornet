@@ -8,6 +8,7 @@
     "server": "node server/index.mjs",
     "test": "node tests/run.mjs",
     "server-test": "node tests/server.mjs",
+    "deploy-test": "sh deploy/testa.sh",
     "golden": "node tests/run.mjs --update-golden",
     "snapshot": "node tests/run.mjs --save-snapshot",
     "year": "node tests/year.mjs",

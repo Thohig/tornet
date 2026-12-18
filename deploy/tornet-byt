@@ -1,0 +1,85 @@
+#!/bin/sh
+# Byter till den version som väntar (id:t och utläggningens nummer i /opt/tornet/utlagg/nasta). Körs som root av
+# tornet-deploy direkt (tornet-byt.service). Huset överlever ett byte: tjänsten stoppas (SIGTERM sparar huset), en
+# kopia av huset läggs i $DIR/fore-byte, pekaren byts och den nya versionen läser in huset och fortsätter. Svarar den
+# inte på hälsan inom 15 s läggs den förra versionen tillbaka – med kopian av huset, eftersom en ny version kan ha
+# sparat huset i ett format som den förra inte kan läsa. Läget står i /opt/tornet/lage.
+#
+# Allt under utlagg skrivs av tornet-deploy, som kör paketets kod: skriptet läser bara därifrån (ett id som
+# kontrolleras, och att versionens mapp finns), och skriver bara i $DIR, som ägs av root, och i husets mapp.
+# TORNET_DIR, TORNET_STATE, TORNET_HALSA och TORNET_SYSTEMCTL är till för att prova skriptet på en egen dator.
+set -eu
+DIR="${TORNET_DIR:-/opt/tornet}"
+U="$DIR/utlagg"
+STATE="${TORNET_STATE:-/var/lib/tornet}"
+HALSA="${TORNET_HALSA:-http://127.0.0.1:8803/tornet/halsa}"
+SYSTEMCTL="${TORNET_SYSTEMCTL:-systemctl}"
+HUSET="hus.json.gz logg.jsonl kronika.json"
+
+lage() {
+  printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%MZ)" "$1" > "$DIR/lage.tmp"
+  mv -f "$DIR/lage.tmp" "$DIR/lage"
+  echo "$1"
+}
+
+# Bara en vanlig fil (ingen länk, ingen fifo).
+{ [ -f "$U/nasta" ] && [ ! -L "$U/nasta" ]; } || exit 0
+RAD=$(LAS="head -c 64"; command -v timeout > /dev/null && LAS="timeout 5 head -c 64"; $LAS "$U/nasta" | head -n 1)
+ID=${RAD%% *}
+NR=${RAD#* }
+[ -n "$ID" ] || exit 0
+case "$ID$NR" in
+  *[!0-9a-f]*) lage "fel: nasta är inget id"; exit 1 ;;
+esac
+{ [ "${#ID}" -eq 12 ] && [ "$RAD" = "$ID $NR" ] && [ "${#NR}" -ge 1 ] && [ "${#NR}" -le 20 ]; } \
+  || { lage "fel: nasta är inget id"; exit 1; }
+NY="$U/versioner/$ID"
+FORRA=$(readlink "$DIR/aktuell" 2> /dev/null || true)
+[ "$FORRA" = "$NY" ] && exit 0
+# En utläggning som inte svarade prövas inte igen; nästa utläggning (nytt nummer) prövar igen.
+[ "$(cat "$DIR/misslyckad" 2> /dev/null || true)" = "$ID $NR" ] && exit 0
+{ [ -d "$NY" ] && [ ! -L "$NY" ] && [ -f "$NY/server/index.mjs" ]; } || { lage "fel: version $ID saknas"; exit 1; }
+
+# Stoppa (huset sparas) och lägg en kopia av huset åt sidan.
+$SYSTEMCTL stop tornet || true
+rm -rf "$DIR/fore-byte"
+mkdir -p "$DIR/fore-byte"
+for f in $HUSET; do [ -f "$STATE/$f" ] && cp -p "$STATE/$f" "$DIR/fore-byte/$f"; done
+
+GAMLA_FORRA=$(readlink "$DIR/forra" 2> /dev/null || true)
+ln -sfn "$NY" "$DIR/aktuell"
+[ -n "$FORRA" ] && ln -sfn "$FORRA" "$DIR/forra"
+$SYSTEMCTL start tornet
+
+healthy() {
+  i=0
+  while [ "$i" -lt 15 ]; do
+    sleep 1
+    if curl -fsS -m 2 "$HALSA" 2> /dev/null | grep -q '"spelare"'; then return 0; fi
+    i=$((i + 1))
+  done
+  return 1
+}
+
+if healthy; then
+  rm -f "$DIR/misslyckad"
+  lage "utlagd: $ID"
+  exit 0
+fi
+
+echo "$ID $NR" > "$DIR/misslyckad"
+$SYSTEMCTL stop tornet || true
+# Huset som det var före bytet (det nya kan ha sparats i ett format som den förra versionen inte kan läsa).
+for f in $HUSET; do
+  if [ -f "$DIR/fore-byte/$f" ]; then cp -p "$DIR/fore-byte/$f" "$STATE/$f"; else rm -f "$STATE/$f"; fi
+done
+if [ -n "$FORRA" ]; then
+  ln -sfn "$FORRA" "$DIR/aktuell"
+  if [ -n "$GAMLA_FORRA" ]; then ln -sfn "$GAMLA_FORRA" "$DIR/forra"; else rm -f "$DIR/forra"; fi
+  $SYSTEMCTL start tornet
+  lage "fel: $ID svarade inte; ${FORRA##*/} är tillbaka med huset från före bytet"
+else
+  rm -f "$DIR/aktuell"
+  lage "fel: $ID svarade inte, och det finns ingen förra"
+fi
+exit 1

@@ -32,6 +32,7 @@ npm run new-incident -- <nyckel> "<Namn>" "<English>" [emoji]   # skelettet till
 npm run hooks       # git-kroken: npm run quick före varje commit, och check:ui när gränssnittet ändrats (git commit --no-verify hoppar över)
 npm run server      # multiplayer-servern: ett hus för alla på http://localhost:8803 (ws /tornet, hälsan /tornet/halsa); data i server/data/
                     # spelet (localhost:8123) går in i det huset; ?seed=…/?lokal = ett eget lokalt hus, ?server=ws://… = ett annat
+npm run deploy-test # utläggningen (deploy/testa.sh): tornet-deploy och tornet-byt med en låtsad systemctl – huset följer med bytet
 npm run server-test # servern på riktigt: 50 inne och kön, hela klienter med samma kontrollsumma, åtgärderna, omröstningen, omstart (quick och check kör den)
 npm run league      # styrlogikerna mot varandra: väntetid (p50/p95/p99), kWh, trappa, ETA-fel; --save=x / --cmp=x; --flytt --flyttval=auto|varu|balk; --utanchef
 ```
@@ -93,6 +94,8 @@ Panelen och pixelgrafiken går inte att köra i Node – det gör `npm run playt
 | `index.mjs` | HTTP, WebSocket och spelarna: hälsan, Origin, gränser per IP-adress, högst 50 inne och kön, namnen, omröstningen om natten, frågan om man är kvar, krocken mellan två val, felrapporterna |
 | `house.mjs` | huset: realtid (30 steg/s) oavsett om någon är inne, turerna var 100:e ms (`{ n, s, a, h }`), åtgärderna i turens första steg, ögonblicksbilden och loggen på disken (omstart = läs in och spela upp), vakten i drift med larmloggen, krönikan över dygnen (`away(since)` = det som hänt medan någon var borta) |
 | `ws.mjs` | WebSocket (RFC 6455) utan beroenden |
+
+**Utläggningen** (`deploy/`, fas 7 i `UTREDNING-multiplayer.md`): servern körs på den gemensamma servern i `thohig-server-hetzner` (tjänsten `tornet`, 127.0.0.1:8803, huset i `/var/lib/tornet`). `.github/workflows/pages.yml` skickar paketet (`deploy/packa.sh`) till `tornet-deploy` och bygger sidan med serverns adress (variabeln `TORNET_SERVER` → `<meta name="tornet-server">`); adressen står aldrig i repot. **Serverrepot ändras bara efter att användaren har sagt ja.**
 
 Vakten (`makeWatcher`, reglerna som alltid gäller) och `stuckWatch` (det som kan fastna över dygnen) ligger i `tests/watch.js`, som testsviten, `npm run year` och servern använder.
 

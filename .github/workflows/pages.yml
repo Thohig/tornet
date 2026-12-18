@@ -1,0 +1,114 @@
+# Tornet till GitHub Pages, och servern till den gemensamma servern (thohig-server-hetzner) från samma commit.
+# Sidan behöver serverns adress, som aldrig står i repot: variabeln TORNET_SERVER (Settings › Variables, bara
+# namnet: <ip-med-bindestreck>.sslip.io) skrivs in i <meta name="tornet-server"> som wss://<namn>/tornet.
+#
+# Körs när Kontroll (check.yml) gått igenom för en push till main, och publicerar den commit som testades. För hand
+# (Actions › pages › Run workflow) publiceras main utan att vänta. Ingenting körs innan TORNET_SERVER finns – då
+# byggs Pages fortfarande direkt från main (Settings › Pages › Deploy from a branch). Ordningen när servern finns:
+# UTREDNING-multiplayer.md, fas 7.
+name: pages
+
+on:
+  workflow_run:
+    workflows: [Kontroll]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Inte cancel-in-progress: en avbruten utläggning av servern lever kvar på servern och kunde lägga ut en äldre
+# version efter en nyare. Nya körningar väntar i stället (den senaste vinner).
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      vars.TORNET_SERVER != '' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TORNET_SERVER: ${{ vars.TORNET_SERVER }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Sidan med serverns adress
+        run: |
+          # Bara spelets filer (som ALLOWED i serve.py): inte servern, verktygen eller dokumenten.
+          mkdir _site
+          cp -R index.html style.css tests.html src ikon fonts tests _site/
+          case "$TORNET_SERVER" in
+            *[!A-Za-z0-9.-]*) echo "::error::TORNET_SERVER ska bara vara serverns namn (t.ex. 1-2-3-4.sslip.io)"; exit 1 ;;
+          esac
+          sed -i "s|<meta name=\"tornet-server\" content=\"\">|<meta name=\"tornet-server\" content=\"wss://$TORNET_SERVER/tornet\">|" _site/index.html
+          grep -q "wss://$TORNET_SERVER/tornet" _site/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  # Servern till den gemensamma servern över SSH, före sidan (ett nytt protokoll behöver servern först). Nyckeln
+  # får bara köra tornet-deploy där (deploy/installera.sh), som tar emot paketet och byter direkt – huset sparas och
+  # läses in av den nya versionen. Hoppas över tills hemligheterna finns.
+  server:
+    if: >-
+      vars.TORNET_SERVER != '' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TORNET_SSH_KEY: ${{ secrets.TORNET_SSH_KEY }}
+      TORNET_SSH_KNOWN_HOSTS: ${{ secrets.TORNET_SSH_KNOWN_HOSTS }}
+      TORNET_SSH_HOST: ${{ secrets.TORNET_SSH_HOST }}
+      TORNET_SERVER: ${{ vars.TORNET_SERVER }}
+    steps:
+      - id: check
+        run: |
+          if [ -n "$TORNET_SSH_KEY" ] && [ -n "$TORNET_SSH_KNOWN_HOSTS" ] && [ -n "$TORNET_SSH_HOST" ]; then
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Hemligheterna för Tornets server saknas; inget läggs ut."
+          fi
+      - if: steps.check.outputs.ready == 'yes'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Packa servern
+        if: steps.check.outputs.ready == 'yes'
+        run: sh deploy/packa.sh tornet.tgz
+      - name: Skicka
+        if: steps.check.outputs.ready == 'yes'
+        shell: bash      # -eo pipefail: ett fel i tornet-deploy syns genom tee
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$TORNET_SSH_KEY" > ~/.ssh/tornet
+          printf '%s\n' "$TORNET_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/tornet ~/.ssh/known_hosts
+          ssh -T -i ~/.ssh/tornet -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            "tornet-deploy@$TORNET_SSH_HOST" < tornet.tgz | tee svar.txt
+          rm -f ~/.ssh/tornet
+      - name: Svarar utifrån
+        if: steps.check.outputs.ready == 'yes'
+        shell: bash
+        run: |
+          # Caddys sista väg svarar 200 på allt: kontrollera att det är Tornets hälsa.
+          curl -fsS -m 10 "https://$TORNET_SERVER/tornet/halsa" | tee halsa.txt
+          echo
+          grep -q '"spelare"' halsa.txt
+
+  deploy:
+    needs: [build, server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

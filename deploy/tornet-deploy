@@ -1,0 +1,98 @@
+#!/bin/sh
+# Tvingat kommando för användaren tornet-deploy (se authorized_keys). Läser ett paket (tar.gz med package.json, src/,
+# server/ och tests/watch.js, deploy/packa.sh) från stdin, kontrollerar det och anmäler det som nästa version.
+# Sedan byter tornet-byt direkt: huset sparas när tjänsten stoppas och läses in av den nya versionen, så Tornet
+# behöver inte vänta tills ingen spelar (som Ubåtssim och K-114). De som är inne tappar förbindelsen ett par
+# sekunder, ansluter igen och laddar om sidan om versionen skiljer.
+#
+# Var vem skriver: tornet-deploy skriver bara under $DIR/utlagg (sin egen mapp). Där kör den paketets kod
+# (importkontrollen), så den mappen räknas som paketets. Pekarna aktuell och forra och läget ligger direkt i $DIR,
+# som ägs av root, och skrivs bara av tornet-byt.
+# TORNET_DIR och TORNET_BYT är till för att prova skriptet på en egen dator (deploy/testa.sh).
+set -eu
+DIR="${TORNET_DIR:-/opt/tornet}"
+U="$DIR/utlagg"
+BYT="${TORNET_BYT:-sudo -n /usr/bin/systemctl start tornet-byt.service}"
+MAX=10000000
+
+hash12() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -c1-12; }
+
+umask 022
+mkdir -p "$U/versioner"
+# En utläggning i taget (en avbruten Actions-körning kan leva kvar här, ssh utan pty får ingen SIGHUP).
+if command -v flock > /dev/null; then
+  exec 9> "$U/.las"
+  flock -w 600 9 || { echo "fel: en annan utläggning pågår" >&2; exit 1; }
+fi
+NEW=$(mktemp "$U/inkommande.XXXXXX")
+LISTA="$NEW.lista"
+TMP=
+fel() { rm -f "$NEW" "$LISTA"; [ -n "$TMP" ] && rm -rf "$TMP"; echo "fel: $1" >&2; exit 1; }
+
+head -c "$((MAX + 1))" > "$NEW"
+SIZE=$(wc -c < "$NEW" | tr -d ' ')
+{ [ "$SIZE" -gt 0 ] && [ "$SIZE" -le "$MAX" ]; } || fel "paketet är tomt eller större än $MAX byte"
+
+# Bara vanliga filer och mappar, och bara spelets egna: ingen absolut väg, inget .., inga länkar.
+tar -tzf "$NEW" > "$LISTA" 2> /dev/null || fel "inget tar.gz"
+while IFS= read -r p; do
+  case "$p" in
+    /*|*..*) fel "otillåten väg: $p" ;;
+    package.json|src/|server/|tests/|tests/watch.js|src/*|server/*) ;;
+    *) fel "otillåten fil: $p" ;;
+  esac
+done < "$LISTA"
+tar -tvzf "$NEW" | cut -c1 | grep -qv '[-d]' && fel "paketet har länkar eller specialfiler"
+for f in package.json server/index.mjs server/house.mjs server/ws.mjs src/sim.js tests/watch.js; do
+  grep -qx "$f" "$LISTA" || fel "$f saknas i paketet"
+done
+rm -f "$LISTA"
+
+ID=$(hash12 "$NEW")
+# Varje utläggning får ett nummer bredvid id:t: samma paket som misslyckats förut prövas då igen (tornet-byt).
+NR=$(date +%s)
+anmal() { echo "$ID $NR" > "$U/nasta.tmp"; mv "$U/nasta.tmp" "$U/nasta"; }
+FORE=$(cut -d' ' -f1 "$U/nasta" 2> /dev/null || true)
+if [ "$(readlink "$DIR/aktuell" 2> /dev/null || true)" = "$U/versioner/$ID" ]; then
+  rm -f "$NEW"
+  anmal
+  echo "oförändrad ($ID), ingen omstart"
+  exit 0
+fi
+
+if [ -f "$U/versioner/$ID/server/index.mjs" ]; then
+  rm -f "$NEW"
+  echo "finns redan: $ID"
+else
+  TMP="$U/versioner/$ID.ny"
+  rm -rf "$TMP"
+  mkdir "$TMP"
+  tar -xzf "$NEW" -C "$TMP" --no-same-owner || fel "paketet gick inte att packa upp"
+  rm -f "$NEW"
+  # Servern har inga beroenden: det räcker att allt går att läsa in (utan att starta servern).
+  for f in "$TMP"/server/*.mjs; do node --check "$f" || fel "${f#"$TMP"/} går inte att läsa"; done
+  ( cd "$TMP" && node --input-type=module -e "await import('./server/house.mjs'); await import('./src/version.js');" ) \
+    || fel "servern går inte att importera"
+  rm -rf "$U/versioner/$ID"
+  mv "$TMP" "$U/versioner/$ID"
+  TMP=
+fi
+
+anmal
+echo "mottagen: $ID"
+
+# Behåll den som går, den förra, den som väntade och den nya.
+keep="$(readlink "$DIR/aktuell" 2> /dev/null || true) $(readlink "$DIR/forra" 2> /dev/null || true) $U/versioner/$FORE $U/versioner/$ID"
+for v in "$U"/versioner/*; do
+  [ -d "$v" ] || continue
+  case "$v" in *.ny) continue ;; esac
+  case " $keep " in *" $v "*) ;; *) rm -rf "$v" ;; esac
+done
+
+$BYT > /dev/null 2>&1 || true
+if [ "$(readlink "$DIR/aktuell" 2> /dev/null || true)" = "$U/versioner/$ID" ]; then
+  echo "utlagd: $ID"
+  exit 0
+fi
+echo "fel: $ID lades inte ut ($(cat "$DIR/lage" 2> /dev/null || true))" >&2
+exit 1

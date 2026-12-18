@@ -1,0 +1,7 @@
+[Unit]
+Description=Byter till en ny version av Tornets server (huset sparas och läses in)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/tornet-byt

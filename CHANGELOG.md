@@ -1,5 +1,12 @@
 # Ändringar
 
+## 2026-12-18 – utläggningen till den gemensamma servern (multiplayer, fas 7, Tornets del)
+- **`deploy/`:** tjänsten `tornet` (127.0.0.1:8803, huset i `/var/lib/tornet`, 256 MB och en halv processor – uppmätt 81 MB och 0,3 % med 50 inne), det tvingade kommandot `tornet-deploy`, bytet `tornet-byt`, `installera.sh`, `packa.sh` och `testa.sh` (`npm run deploy-test`, i CI).
+- **Bytet av version sker direkt:** huset sparas och läses in av den nya versionen. Svarar den inte inom 15 s kommer den förra tillbaka med huset som det var före bytet.
+- **Arkivet:** servern sparar dygnets första bild de 7 senaste dygnen och månadens första de 12 senaste månaderna. En trasig bild ger arkivets, och ett hus som inte går att läsa skrivs aldrig över av ett nytt.
+- **`pages.yml`:** servern först och sedan sidan med serverns adress (`TORNET_SERVER`), från samma commit. Inget körs förrän variabeln finns.
+- Spelet pingar `/ping` bara på den egna datorn.
+
 ## 2026-12-18 – ett hus för alla i gränssnittet (multiplayer, fas 6)
 - **Sidan går in i det gemensamma huset** (nya `src/online.js`): den ansluter, läser in serverns hus och kör fram till serverns steg. Det finns ingen paus eller fart, och ⏩ föreslår att spola fram natten, röstar ja eller slutar. `?seed=`, `?lokal`, provspelningen och testerna kör det lokala huset som förr.
 - **Rutorna:** ansluter, Tornet är fullt (platsen i kön), Tornet är stängt (försöker igen), Tornet uppdateras (laddar om sidan), Är du kvar? och Du har gått.

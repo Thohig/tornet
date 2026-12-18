@@ -206,6 +206,36 @@ try {
     `krönikan: ${K.away?.n} dygn sedan dygn 1, ${K.away?.served} betjänade, Annas val med, och den följer med en omstart`);
   rmSync(kdir, { recursive: true, force: true });
 
+  // arkivet: dygnets och månadens första bild med tak, en trasig bild ger arkivets, och inget läsbart = ingen server
+  const adir = mkdtempSync(join(tmpdir(), 'tornet-arkiv-'));
+  const ark = spawn(process.execPath, ['--input-type=module', '-e', `
+    const { House } = await import(${JSON.stringify(join(ROOT, 'server', 'house.mjs'))});
+    const { S } = await import(${JSON.stringify(join(ROOT, 'src', 'state.js'))});
+    const fs = await import('node:fs'), { join } = await import('node:path');
+    const dir = ${JSON.stringify(adir)};
+    let t = Date.UTC(2027, 0, 1, 12);
+    const h = new House({ dir, seed: 4, tempo: 'kort', log: () => {}, now: () => new Date(t) });
+    for (let d = 0; d < 430; d++) { t += 86400000; h.turn(0.1); h.snapshot(); }
+    h.close();
+    const files = fs.readdirSync(join(dir, 'arkiv'));
+    const step = S.step;
+    fs.writeFileSync(join(dir, 'hus.json.gz'), 'trasig');
+    const h2 = new House({ dir, log: () => {} });
+    const back = h2.restored && S.step <= step && S.step > 0;
+    h2.close();
+    fs.writeFileSync(join(dir, 'hus.json.gz'), 'trasig');
+    for (const f of fs.readdirSync(join(dir, 'arkiv'))) fs.writeFileSync(join(dir, 'arkiv', f), 'trasig');
+    let refused = false;
+    try { new House({ dir, log: () => {} }); } catch { refused = true; }
+    console.log(JSON.stringify({ days: files.filter(f => f.startsWith('dag-')).length, months: files.filter(f => f.startsWith('manad-')).length, back, refused }));`],
+  { stdio: ['ignore', 'pipe', 'inherit'] });
+  let aout = ''; ark.stdout.on('data', d => { aout += d; });
+  await until(() => ark.exitCode !== null, 120000);
+  const A = JSON.parse(aout || '{}');
+  check(A.days === 7 && A.months === 12 && A.back && A.refused,
+    `arkivet: ${A.days} dygn och ${A.months} månader, en trasig bild ger arkivets, och inget läsbart hus = ingen ny server`);
+  rmSync(adir, { recursive: true, force: true });
+
   // servern dör: ögonblicksbilden och loggen ger exakt samma hus
   tell(c1, { do: 'act', name: 'strategy', args: ['peak'] });
   await until(() => c1.ev.some(e => e.ev === 'acted' && e.name === 'strategy' && e.at > (acted?.a.at ?? 0)));

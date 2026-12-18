@@ -1,0 +1,42 @@
+[Unit]
+Description=Tornet, huset som alla delar (UTREDNING-multiplayer.md)
+After=network-online.target
+Wants=network-online.target
+# Versionen kommer med utläggningen (tornet-deploy) och byts av tornet-byt.
+ConditionPathExists=/opt/tornet/aktuell/server/index.mjs
+
+[Service]
+WorkingDirectory=/opt/tornet/aktuell
+ExecStart=/usr/bin/node /opt/tornet/aktuell/server/index.mjs
+# Bara 127.0.0.1: Caddy skickar /tornet* hit, och servern godtar WebSocket bara från https://thohig.github.io.
+Environment=TORNET_HOST=127.0.0.1
+Environment=TORNET_PORT=8803
+Environment=TORNET_ORIGINS=https://thohig.github.io
+# Huset, loggen, arkivet, larmen och krönikan (med tak, server/house.mjs) i /var/lib/tornet.
+StateDirectory=tornet
+Environment=TORNET_DATA=/var/lib/tornet
+Restart=always
+RestartSec=2
+# SIGTERM sparar huset; nästa start läser in det och fortsätter exakt där det var.
+TimeoutStopSec=30
+DynamicUser=yes
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Uppmätt 81 MB med 50 inne (70 MB utan spelare), 2026-12-18.
+MemoryMax=256M
+# Huset kostar under 1 % av en processor (12 % när natten spolas). Halva en processor räcker gott, och de andra
+# spelen får alltid plats (docs/gemensam-server.md i serverrepot).
+CPUQuota=50%
+# Räknar tjänstens trafik åt trafikvakten i serverrepot.
+IPAccounting=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -9,7 +9,10 @@
 // - **Natten** spolas fram i SKIP_SPEED× när en omröstning har gått igenom (index.mjs) och stannar på morgonen eller
 //   när något händer (nightStop i night.js) – kontrollen görs efter varje steg, så alla stannar i samma steg.
 // - **Disken:** en ögonblicksbild var 5:e minut (gzippad, skrivs till en ny fil som sedan byter namn) och efter den
-//   en logg med åtgärderna och stegnumret efter varje tur. Vid start läses bilden in och loggen spelas upp.
+//   en logg med åtgärderna och stegnumret efter varje tur. Vid start läses bilden in och loggen spelas upp. I arkiv/
+//   ligger dygnets första bild de senaste ARCHIVE_DAYS dygnen och månadens första de senaste ARCHIVE_MONTHS
+//   månaderna (efter väggklockan, UTC); går den senaste bilden inte att läsa börjar huset från den nyaste i arkivet.
+//   Allt har ett tak: larmen, rapporterna, larmloggen (två filer) och krönikan – några MB hur länge huset än lever.
 // - **Vakten** (tests/watch.js) kontrollerar reglerna efter varje steg och det som kan fastna en gång i sekunden.
 //   Bryts en regel (högst ett larm per regel och dygn) skrivs en rad i larmloggen och ögonblicksbilden sparas, och
 //   är driftchefen på rast kallas hen in (en vanlig åtgärd i kön, så att alla klienter gör samma sak).
@@ -28,7 +31,7 @@ import { SKIP_FROM, SKIP_SPEED, nightMark, nightStop } from '../src/night.js';
 import { STUCK, makeWatcher, stuckWatch } from '../tests/watch.js';
 
 const STEPS_PER_S = 1 / DT;
-const ALARM_SNAPS = 20, ALARM_LOG_MAX = 1 << 20, KRONIKA_DAYS = 400;
+const ALARM_SNAPS = 20, ALARM_LOG_MAX = 1 << 20, KRONIKA_DAYS = 400, ARCHIVE_DAYS = 7, ARCHIVE_MONTHS = 12;
 
 /**
  * @typedef {{ at: number, who: string, name: string, args: any[] }} TurnAct
@@ -38,13 +41,15 @@ const ALARM_SNAPS = 20, ALARM_LOG_MAX = 1 << 20, KRONIKA_DAYS = 400;
 export class House {
   /**
    * @param {{ dir: string, hashEvery?: number, snapEveryS?: number, seed?: number, tempo?: string, startH?: number,
-   *   log?: (s: string) => void, stuck?: Partial<typeof STUCK>, replayHash?: (step: number, hash: string) => void }} o
+   *   log?: (s: string) => void, stuck?: Partial<typeof STUCK>, replayHash?: (step: number, hash: string) => void,
+   *   now?: () => Date }} o (now = väggklockan för arkivet; testerna byter den)
    */
   constructor(o) {
-    this.o = { hashEvery: 300, snapEveryS: 300, log: s => console.log(s), ...o };
+    this.o = { hashEvery: 300, snapEveryS: 300, log: s => console.log(s), now: () => new Date(), ...o };
     this.dir = o.dir;
     mkdirSync(join(this.dir, 'larm'), { recursive: true });
     mkdirSync(join(this.dir, 'rapporter'), { recursive: true });
+    mkdirSync(join(this.dir, 'arkiv'), { recursive: true });
     /** @type {{ who: string, name: string, args: any[] }[]} åtgärder som väntar på nästa tur */
     this.pending = [];
     this.turnNo = 0;
@@ -135,17 +140,48 @@ export class House {
     this.logFd = openSync(this.logFile, 'w');
     this.lastSnapAt = S.step;
     this.joinSnap = { step: S.step, data };
+    this.archive(data);
+  }
+  /** dygnets och månadens första bild i arkiv/, med tak @param {Buffer} data */
+  archive(data) {
+    const dir = join(this.dir, 'arkiv'), iso = this.o.now().toISOString();
+    for (const [kind, name, keep] of [['dag', iso.slice(0, 10), ARCHIVE_DAYS], ['manad', iso.slice(0, 7), ARCHIVE_MONTHS]]) {
+      const file = join(dir, `${kind}-${name}.json.gz`);
+      if (existsSync(file)) continue;
+      writeFileSync(`${file}.ny`, data);
+      renameSync(`${file}.ny`, file);
+      const old = readdirSync(dir).filter(f => f.startsWith(`${kind}-`) && f.endsWith('.json.gz')).sort();
+      while (old.length > /** @type {number} */ (keep)) rmSync(join(dir, /** @type {string} */ (old.shift())));
+    }
+  }
+  /** bilderna att läsa in, den senaste först: hus.json.gz och sedan arkivet (nyaste först) */
+  snapCandidates() {
+    const dir = join(this.dir, 'arkiv'), arch = readdirSync(dir).filter(f => f.endsWith('.json.gz'));
+    const byDate = f => f.replace(/^(dag|manad)-/, '');
+    arch.sort((a, b) => (byDate(b) > byDate(a) ? 1 : byDate(b) < byDate(a) ? -1 : 0));
+    return [this.snapFile, ...arch.map(f => join(dir, f))].filter(f => existsSync(f));
   }
   /** en rad i loggen efter ögonblicksbilden @param {object} o */
   logLine(o) { if (this.logFd >= 0) appendFileSync(this.logFd, `${JSON.stringify(o)}\n`); }
   /** läs in den senaste bilden och spela upp loggen; false = inget sparat hus */
   restore() {
-    if (!existsSync(this.snapFile)) return false;
-    loadState(JSON.parse(gunzipSync(readFileSync(this.snapFile)).toString('utf8')));
+    let used = '';
+    const files = this.snapCandidates();
+    for (const f of files) {
+      try { loadState(JSON.parse(gunzipSync(readFileSync(f)).toString('utf8'))); used = f; break; } catch (err) {
+        this.o.log(`Kunde inte läsa ${f}: ${/** @type {Error} */ (err).message}`);
+      }
+    }
+    // (finns det sparade hus som inte går att läsa – en bild från en nyare version? – startar servern inte ett nytt hus
+    // som skriver över dem: hellre ingen server än ett förlorat hus; tornet-byt lägger tillbaka den förra versionen)
+    if (!used && files.length) throw new Error(`inget av de sparade husen gick att läsa (${files.length} bilder i ${this.dir})`);
+    if (!used) return false;
+    if (used !== this.snapFile) this.o.log(`Huset börjar från arkivet: ${used}`);
     let until = S.step;
     /** @type {TurnAct[]} */
     const log = [];
-    if (existsSync(this.logFile)) {
+    // (loggen hör till hus.json.gz – inte till en äldre bild ur arkivet)
+    if (used === this.snapFile && existsSync(this.logFile)) {
       for (const line of readFileSync(this.logFile, 'utf8').split('\n')) {
         if (!line) continue;
         let x;

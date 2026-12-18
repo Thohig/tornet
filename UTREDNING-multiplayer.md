@@ -339,6 +339,38 @@ inte fungerar alls utan servern och som sparar något som inte går att göra om
 Hetzners säkerhetskopior av hela servern) och **automatiska säkerhetsuppdateringar** med omstarter nattetid –
 huset läses in från senaste bilden och fortsätter.
 
+**Byggt i Tornets repo** (18 december 2026):
+- `deploy/`: `tornet.service` (som ovan; uppmätt 70 MB utan spelare och 81 MB med 50 inne, 0,3 % av en processor,
+  så `MemoryMax=256M` och `CPUQuota=50%`), `tornet-deploy` (det tvingade kommandot: ett paket med bara
+  `package.json`, `src/`, `server/` och `tests/watch.js`, inga länkar, kontrollerat med `node --check` och en
+  import), `tornet-byt` (som K-114:s, med pekarna `aktuell`/`forra` i `/opt/tornet`), `installera.sh`,
+  `packa.sh` och `testa.sh` (`npm run deploy-test`, i CI: hela utläggningen på den egna datorn med en låtsad
+  `systemctl`).
+- **Bytet sker direkt, inte när ingen spelar** (ändrat mot planen ovan): huset sparas när tjänsten stoppas och
+  läses in av den nya versionen, så ett byte kostar de inne ett par sekunders avbrott och en omladdning av sidan.
+  Att vänta på `"spelare": 0` i upp till ett dygn skulle i stället låsa ute alla som laddar den nya sidan under
+  tiden (fel version). Före bytet läggs en kopia av huset i `/opt/tornet/fore-byte`; svarar den nya versionen inte
+  inom 15 s kommer den förra tillbaka **med kopian**, eftersom en ny version kan ha sparat huset i ett format som
+  den förra inte läser.
+- **Disken:** `arkiv/` har dygnets första bild de 7 senaste dygnen och månadens första de 12 senaste månaderna.
+  Går `hus.json.gz` inte att läsa börjar huset från den nyaste i arkivet, och går inget att läsa startar servern
+  inte alls (i stället för att börja ett nytt hus som skriver över det gamla).
+- `.github/workflows/pages.yml`: efter Kontroll på `main` – servern (`TORNET_SSH_*`) före sidan, och sidan med
+  `<meta name="tornet-server" content="wss://<namn>/tornet">` ur variabeln `TORNET_SERVER`. Ingenting körs
+  förrän variabeln finns.
+- Spelet pingar `/ping` bara på den egna datorn (GitHub Pages har ingen).
+
+**Ordningen för att sätta i gång** (efter ditt ja till serverrepots ändringar):
+1. Serverrepot: porten, vägen, trafikvakten och `tyst()` (ovan); Caddyfile ut med `caddy/installera.sh` när
+   ingen spelar, och trafikvakten med `trafik/installera.sh`.
+2. En nyckel för utläggningen (`ssh-keygen -t ed25519 -f tornet-deploy -N ''`), och på servern som root
+   `sh deploy/installera.sh "<publik nyckel>"` med filerna i `deploy/` bredvid.
+3. I Tornets repo på GitHub: hemligheterna `TORNET_SSH_HOST`, `TORNET_SSH_KEY` (den privata nyckeln) och
+   `TORNET_SSH_KNOWN_HOSTS` (`ssh-keyscan <ip>`), variabeln `TORNET_SERVER` (`<ip-med-bindestreck>.sslip.io`),
+   och Settings › Pages › Source: **GitHub Actions**.
+4. Pusha `main` (eller kör `pages` för hand): Kontroll, sedan servern och sidan. Kontrollera
+   `https://<namn>/tornet/halsa` och spelet på https://thohig.github.io/tornet/.
+
 ### Omfattning
 Fas 0 är en halv dag. Fas 1–2 ungefär en halv dag. Fas 3 är **det största enskilda jobbet** och tröskeln för hela
 planen, några dagar. Fas 4 är en halv dag. Fas 5–6 är den egentliga multiplayer-delen, några dagar. Fas 7 är en–två
