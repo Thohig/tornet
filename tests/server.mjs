@@ -6,7 +6,8 @@
 //     servern, också den som kommer in mitt i,
 //   - åtgärderna: körs i samma steg hos alla, fel form och för många släpps inte igenom,
 //   - omröstningen om natten (spolar i 12×), den som inte svarar på frågan om hen är kvar släpper sin plats,
-//   - en klient som glider isär skickar en felrapport och får en ny bild, och vakten larmar i larmloggen,
+//   - en klient som glider isär skickar en felrapport och får en ny bild (en rapport per adress, en bild var femte
+//     sekund), och vakten larmar i larmloggen,
 //   - servern dödas (SIGKILL) och startar om: ögonblicksbilden och loggen spelas upp till exakt samma hus,
 //   - SIGTERM sparar och avslutar.
 // Avslutas med kod 1 om något fallerar.
@@ -186,6 +187,19 @@ try {
   check(!!await until(async () => (await status(c2)).hashesOk >= okBefore + 2) && existsSync(join(DATA, 'rapporter')) && readdirSync(join(DATA, 'rapporter')).length === 1,
     'den skickar en felrapport, får en ny ögonblicksbild och stämmer igen');
   c2.ev = c2.ev.filter(e => e.ev !== 'desync');
+  // från samma adress: inga fler felrapporter på tio minuter, och desync ger högst en ny bild var femte sekund
+  const spam = light();
+  await until(() => spam.state === 'inne');
+  const snaps = () => spam.msgs.filter(m => m.t === 'snap').length, snaps0 = snaps();
+  for (let i = 0; i < 5; i++) spam.ws.send(JSON.stringify({ t: 'report', at: 1, h: 0, snap: {} }));
+  for (let i = 0; i < 20; i++) spam.ws.send(JSON.stringify({ t: 'desync', at: 1 }));
+  await sleep(1000);
+  const snaps1 = snaps();
+  check(readdirSync(join(DATA, 'rapporter')).length === 1 && snaps1 === snaps0 + 1,
+    `en ny anslutning från samma adress sparar ingen ny felrapport, och 20 desync i rad ger en bild (${snaps1 - snaps0})`);
+  spam.ws.send(JSON.stringify({ t: 'desync', at: 1 }));
+  check(!!await until(() => snaps() === snaps1 + 1, 8000), 'desync tätare än var femte sekund får sin bild när tiden har gått');
+  spam.ws.close();
 
   await sleep(1500);
   const s1b = await status(c1), s2 = await status(c2);

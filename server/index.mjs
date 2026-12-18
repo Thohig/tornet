@@ -39,6 +39,7 @@ const ORIGINS = (env.TORNET_ORIGINS || 'https://thohig.github.io').split(',').ma
 const MAX_PLAYERS = num('TORNET_MAX_PLAYERS', 50), MAX_PER_IP = num('TORNET_MAX_PER_IP', 8), MAX_CONNS = 400;
 const IDLE_MS = num('TORNET_IDLE_MS', 30 * 60_000), IDLE_GRACE_MS = num('TORNET_IDLE_GRACE_MS', 60_000);
 const ACTS_PER_S = 4, ACTS_BURST = 10, VOTE_S = 30, VOTE_COOLDOWN_S = 120, REPORT_EVERY_S = 600, REPORTS_MAX = 20;
+const SNAP_EVERY_MS = 5000; // (desync: högst en ny bild så här ofta per anslutning; en som ber tätare får den när tiden har gått)
 const MAX_IN = 2 << 20, MAX_OUT = 8 << 20, TURN_MS = 100;
 
 const VERSION = await codeVersion(n => readFile(join(here, '..', 'src', n), 'utf8'));
@@ -49,7 +50,7 @@ const house = new House({
 
 /**
  * @typedef {{ conn: import('./ws.mjs').Conn, ip: string, name: string, state: 'hello'|'queue'|'in',
- *   active: number, asked: number, tokens: number, tokenT: number, reportAt: number, proposeAt: number, since: number }} Player
+ *   active: number, asked: number, tokens: number, tokenT: number, snapAt: number, snapWait: boolean, proposeAt: number, since: number }} Player
  */
 /** @type {Set<Player>} */
 const conns = new Set();
@@ -57,6 +58,8 @@ const conns = new Set();
 const queue = [];
 /** det senaste valet per nyckel (choiceKey): vem, argumenten och när @type {Map<string, { who: string, args: string, at: number }>} */
 const chosen = new Map();
+/** när nästa felrapport får sparas, per IP-adress (bara i minnet) @type {Map<string, number>} */
+const reportAt = new Map();
 const inside = () => [...conns].filter(p => p.state === 'in');
 /** @param {Player} p @param {object} msg */
 const send = (p, msg) => p.conn.send(JSON.stringify(msg));
@@ -189,17 +192,28 @@ function onMessage(p, text) {
     toAll({ t: 'players', list: inside().map(q => q.name) });
   }
   else if (m.t === 'desync') {
-    // (bara ett heltal ur klienten hamnar i loggen, aldrig dess text)
-    house.o.log(`Klienten ${p.name} gled isär i steg ${step(m.at)} – får en ny ögonblicksbild`);
-    sendSnap(p);
+    // (en ny bild som redan är på väg räcker; annars kommer den när SNAP_EVERY_MS har gått sedan den förra)
+    if (p.snapWait) return;
+    p.snapWait = true;
+    const at = step(m.at);
+    setTimeout(() => {
+      p.snapWait = false; p.snapAt = Date.now() + SNAP_EVERY_MS;
+      if (p.state !== 'in' || !p.conn.open) return;
+      // (bara ett heltal ur klienten hamnar i loggen, aldrig dess text)
+      house.o.log(`Klienten ${p.name} gled isär i steg ${at} – får en ny ögonblicksbild`);
+      sendSnap(p);
+    }, Math.max(0, p.snapAt - Date.now())).unref();
   } else if (m.t === 'report' && Number.isSafeInteger(m.at)) saveReport(p, m).catch(e => house.o.log(`Felrapporten gick inte att spara: ${e?.code || e}`));
 }
 /** klientens steg som ett heltal (0 om det inte är ett) @param {unknown} v */
 const step = v => (Number.isSafeInteger(v) ? /** @type {number} */ (v) : 0);
 /** felrapporten från en klient som gled isär: dess ögonblicksbild och steg (utan IP-adress) @param {Player} p @param {any} m */
 async function saveReport(p, m) {
-  if (Date.now() < p.reportAt) return;
-  p.reportAt = Date.now() + REPORT_EVERY_S * 1000;
+  // (en rapport per IP-adress och REPORT_EVERY_S – nya anslutningar ger inga fler)
+  const now = Date.now();
+  if (now < (reportAt.get(p.ip) ?? 0)) return;
+  for (const [ip, t] of reportAt) if (t <= now) reportAt.delete(ip);
+  reportAt.set(p.ip, now + REPORT_EVERY_S * 1000);
   const { readdir, rm, writeFile } = await import('node:fs/promises');
   const dir = join(DATA, 'rapporter');
   const old = (await readdir(dir)).sort();
@@ -228,7 +242,7 @@ server.on('upgrade', (req, socket, head) => {
   const conn = accept(req, /** @type {import('node:net').Socket} */ (socket), head, { maxIn: MAX_IN, maxOut: MAX_OUT });
   if (!conn) return;
   /** @type {Player} */
-  const p = { conn, ip, name: '', state: 'hello', active: Date.now(), asked: 0, tokens: ACTS_BURST, tokenT: Date.now(), reportAt: 0, proposeAt: 0, since: 0 };
+  const p = { conn, ip, name: '', state: 'hello', active: Date.now(), asked: 0, tokens: ACTS_BURST, tokenT: Date.now(), snapAt: 0, snapWait: false, proposeAt: 0, since: 0 };
   p.name = freshName();
   conns.add(p);
   // (ett fel i ett enda meddelande stänger bara den anslutningen, aldrig hela huset)
