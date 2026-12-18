@@ -9,10 +9,13 @@
 // - **Natten** spolas fram i SKIP_SPEED× när en omröstning har gått igenom (index.mjs) och stannar på morgonen eller
 //   när något händer (nightStop i night.js) – kontrollen görs efter varje steg, så alla stannar i samma steg.
 // - **Disken:** en ögonblicksbild var 5:e minut (gzippad, skrivs till en ny fil som sedan byter namn) och efter den
-//   en logg med åtgärderna och stegnumret varje sekund. Vid start läses bilden in och loggen spelas upp.
+//   en logg med åtgärderna och stegnumret efter varje tur. Vid start läses bilden in och loggen spelas upp.
 // - **Vakten** (tests/watch.js) kontrollerar reglerna efter varje steg och det som kan fastna en gång i sekunden.
-//   Bryts en regel (högst ett larm per regel och dygn) skrivs en rad i larmloggen och ögonblicksbilden sparas, och är driftchefen på rast kallas hen in
-//   (en vanlig åtgärd i kön, så att alla klienter gör samma sak).
+//   Bryts en regel (högst ett larm per regel och dygn) skrivs en rad i larmloggen och ögonblicksbilden sparas, och
+//   är driftchefen på rast kallas hen in (en vanlig åtgärd i kön, så att alla klienter gör samma sak).
+// - **Krönikan** (kronika.json): en rad per dygn – betjänade, väntan, dygnets händelser per sort och spelarnas val –
+//   och summan över allt. De senaste KRONIKA_DAYS dygnen sparas; `away(since)` = det som hänt sedan dygnet since
+//   (rutan ”medan du var borta” när man kommer in).
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, appendFileSync, readdirSync, rmSync, statSync, openSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -25,7 +28,7 @@ import { SKIP_FROM, SKIP_SPEED, nightMark, nightStop } from '../src/night.js';
 import { STUCK, makeWatcher, stuckWatch } from '../tests/watch.js';
 
 const STEPS_PER_S = 1 / DT;
-const ALARM_SNAPS = 20, ALARM_LOG_MAX = 1 << 20;
+const ALARM_SNAPS = 20, ALARM_LOG_MAX = 1 << 20, KRONIKA_DAYS = 400;
 
 /**
  * @typedef {{ at: number, who: string, name: string, args: any[] }} TurnAct
@@ -47,7 +50,7 @@ export class House {
     this.turnNo = 0;
     /** null = realtid; annars spolas natten: { mark } (nightMark när det började) */
     this.skip = /** @type {{ mark: number }|null} */ (null);
-    this.onSkipEnd = /** @type {(why: string) => void} */ (() => {});
+    this.onSkipEnd = /** @type {(why: { code: string, by?: string }) => void} */ (() => {});
     this.stepsOwed = 0;
     this.lastSnapAt = 0;
     this.logFd = -1;
@@ -61,6 +64,52 @@ export class House {
       this.snapshot();
     }
     this.newWatch();
+    this.loadKronika();
+  }
+
+  // ---------- Krönikan ----------
+  get kronikaFile() { return join(this.dir, 'kronika.json'); }
+  loadKronika() {
+    /** @type {{ days: any[], total: { days: number, served: number, incidents: number }, today: { day: number, choices: { who: string, text: string, time: string }[] } }} */
+    this.kronika = existsSync(this.kronikaFile) ? JSON.parse(readFileSync(this.kronikaFile, 'utf8'))
+      : { days: [], total: { days: 0, served: 0, incidents: 0 }, today: { day: S.day, choices: [] } };
+    /** beslut i chefens logg som redan är räknade @type {WeakSet<object>} */
+    this.seenDec = new WeakSet(S.chief ? S.chief.log : []);
+  }
+  saveKronika() {
+    writeFileSync(`${this.kronikaFile}.ny`, JSON.stringify(this.kronika));
+    renameSync(`${this.kronikaFile}.ny`, this.kronikaFile);
+  }
+  /** efter varje tur: spelarnas nya val, och dygnsskiftet */
+  kronikaTick() {
+    const K = this.kronika;
+    for (const d of S.chief ? S.chief.log : []) {
+      if (this.seenDec.has(d)) continue;
+      this.seenDec.add(d);
+      if (d.by === 'player' && d.who && K.today.choices.length < 30) K.today.choices.push({ who: d.who, text: String(d.text), time: d.time });
+    }
+    if (S.day === K.today.day || !S.yesterday || S.yesterday.day !== K.today.day) return;
+    const st = S.yesterday.stats, types = /** @type {Record<string, number>} */ ({});
+    for (const e of st.events) types[e.type] = (types[e.type] || 0) + 1;
+    K.days.push({ day: K.today.day, served: st.served, wait: st.waitN ? +(st.waitSum / st.waitN).toFixed(1) : 0, waitMax: Math.round(st.waitMax),
+      incidents: st.incidents, types, events: st.events.slice(0, 8).map(e => ({ type: e.type, title: String(e.title), time: e.time })),
+      choices: K.today.choices });
+    if (K.days.length > KRONIKA_DAYS) K.days.shift();
+    K.total.days++; K.total.served += st.served; K.total.incidents += st.incidents;
+    K.today = { day: S.day, choices: [] };
+    this.saveKronika();
+  }
+  /** Det som hänt sedan dygnet since (0 = aldrig varit inne): null om inget. @param {number} since */
+  away(since) {
+    if (!since || since >= S.day) return null;
+    const K = this.kronika, days = K.days.filter(d => d.day >= since), types = /** @type {Record<string, number>} */ ({});
+    let served = 0, incidents = 0;
+    for (const d of days) { served += d.served; incidents += d.incidents; for (const [k, n] of Object.entries(d.types)) types[k] = (types[k] || 0) + n; }
+    const best = days.reduce((a, d) => (d.served && (!a || d.wait < a.wait) ? d : a), null);
+    return { since, now: S.day, n: S.day - since, kept: days.length, served, incidents, types, best: best && { day: best.day, wait: best.wait },
+      last: days.slice(-3).map(d => ({ day: d.day, served: d.served, wait: d.wait, events: d.events.slice(0, 4) })),
+      choices: days.flatMap(d => d.choices.map(c => ({ ...c, day: d.day }))).slice(-8),
+      alarms: this.alarms(50).filter(a => a.dag >= since).slice(-3).map(a => ({ dag: a.dag, text: a.text })) };
   }
   newWatch() {
     this.w = makeWatcher();
@@ -118,7 +167,7 @@ export class House {
     return true;
   }
   /** spara och stäng (SIGTERM: en ny version av koden startar och läser in) */
-  close() { this.snapshot(); if (this.logFd >= 0) closeSync(this.logFd); this.logFd = -1; }
+  close() { this.snapshot(); this.saveKronika(); if (this.logFd >= 0) closeSync(this.logFd); this.logFd = -1; }
   /** ögonblicksbilden till en ny spelare: den senaste om den är från det här steget, annars en ny */
   snapForJoin() {
     if (!this.joinSnap || this.joinSnap.step !== S.step) this.joinSnap = { step: S.step, data: gzipSync(JSON.stringify(saveState())) };
@@ -130,7 +179,7 @@ export class House {
   addAct(who, name, args) { this.pending.push({ who, name, args }); }
   /** starta spolningen av natten */
   startSkip() { this.skip = { mark: nightMark() }; }
-  /** @param {string} why */
+  /** why = { code: morning/warn/event/empty/player, by } @param {{ code: string, by?: string }} why */
   stopSkip(why) { if (!this.skip) return; this.skip = null; this.onSkipEnd(why); }
   /**
    * En tur: stegen som tiden räcker till (realSec sedan förra turen). Returnerar turen.
@@ -158,10 +207,11 @@ export class House {
       this.w.check(before);
       if (S.step % this.o.hashEvery === 0) t.h = { at: S.step, h: stateHash() };
       if (S.step % STEPS_PER_S === 0) this.everySecond();
-      if (this.skip && nightStop(this.skip.mark)) { this.stopSkip(S.warn ? 'en förvarning' : S.stats.incidents !== this.skip.mark && hour() >= SKIP_FROM ? 'något hände' : 'morgon'); break; }
+      if (this.skip && nightStop(this.skip.mark)) { this.stopSkip({ code: S.warn ? 'warn' : S.stats.incidents !== this.skip.mark && hour() >= SKIP_FROM ? 'event' : 'morning' }); break; }
     }
     t.s = S.step;
     this.logLine({ s: S.step });
+    this.kronikaTick();
     if (S.step - this.lastSnapAt >= this.o.snapEveryS * STEPS_PER_S) this.snapshot();
     return t;
   }

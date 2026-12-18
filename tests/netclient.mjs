@@ -25,6 +25,7 @@ createInterface({ input: process.stdin }).on('line', line => {
   const c = JSON.parse(line);
   if (c.do === 'act') net.act(c.name, ...c.args);
   else if (c.do === 'skip') net.skip(c.yes);
+  else if (c.do === 'rename') net.rename();
   else if (c.do === 'status') out({ ev: 'status', step: S.step, target: net.target, hashesOk: net.hashesOk, desyncs: net.desyncs, me: net.me, state: net.state, day: S.day, strategy: S.strategy });
   else if (c.do === 'corrupt') S.elevators[0].wear += 0.01; // (för testet: klienten glider isär med flit)
   else if (c.do === 'hashes') out({ ev: 'hashes', list: [...hist] });

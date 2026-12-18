@@ -1,5 +1,13 @@
 # Ändringar
 
+## 2026-12-18 – ett hus för alla i gränssnittet (multiplayer, fas 6)
+- **Sidan går in i det gemensamma huset** (nya `src/online.js`): den ansluter, läser in serverns hus och kör fram till serverns steg. Det finns ingen paus eller fart, och ⏩ föreslår att spola fram natten, röstar ja eller slutar. `?seed=`, `?lokal`, provspelningen och testerna kör det lokala huset som förr.
+- **Rutorna:** ansluter, Tornet är fullt (platsen i kön), Tornet är stängt (försöker igen), Tornet uppdateras (laddar om sidan), Är du kvar? och Du har gått.
+- **Tornet tillsammans:** ett block i panelen med ditt namn (🎲 slår om det), vilka som är inne, omröstningen och serverns svar. Namnet sparas och kommer tillbaka om det är ledigt.
+- **Vem valde:** kortet visar ”Anna bestämmer:”, driftradion ”👤 Anna valde: …” och chefen svarar ”Okej – Anna bestämmer!”. Två olika val av samma sak inom 3 s: det första gäller, och den andra spelaren får veta vem som valde.
+- **Medan du var borta:** servern för en krönika över dygnen (högst 400), och den som kommer tillbaka får en ruta med dygnen som gått, det som hände, det bästa dygnet, spelarnas val, larmloggen och slitaget.
+- Kodens version omfattar också `net.js`, så att en ändring i protokollet laddar om klienterna. Servertestet prövar felkoderna, krocken mellan två val, nytt namn, namnet tillbaka och krönikan över en omstart.
+
 ## 2026-12-18 – servern: ett hus för alla som lever dygnet runt (multiplayer, fas 5)
 - **Servern** (`npm run server`, `server/`): huset går i realtid oavsett om någon är inne, och servern är klockan. Var 100:e ms skickar den en tur med stegnumret, åtgärderna och ibland kontrollsumman. Högst 50 är inne, och fler väntar i en kö. Den som inte har gjort något på 30 minuter får frågan om hen är kvar. Omröstningen om att spola fram natten avgörs med mer än hälften ja. Huset sparas på disken var 5:e minut med en logg efter bilden, och efter en omstart fortsätter det exakt där det var. Servern följer den gemensamma serverns regler: 127.0.0.1:8803, Origin, gränser per IP-adress och hälsan `/tornet/halsa`.
 - **Klienten** (`src/net.js`) läser in serverns ögonblicksbild och kör simuleringen fram till serverns steg. Den jämför kontrollsummorna och hämtar en ny bild, med en felrapport, om den glider isär. Gränssnittet kopplas in i fas 6.

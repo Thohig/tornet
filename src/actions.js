@@ -127,11 +127,18 @@ export function queueAct(at, who, name, ...args) {
   while (i > 0 && S.acts[i - 1].at > at) i--;
   S.acts.splice(i, 0, { at, who, name, args });
 }
+// Vem som gör åtgärden som körs just nu (spelarens namn i det gemensamma huset, '' lokalt): playerChose i chief.js
+// skriver det i beslutet. Gäller bara medan åtgärden körs och nollställs efteråt – inget tillstånd mellan stegen.
+let actor = '';
+export const actingPlayer = () => actor;
 /** Kör de åtgärder i kön som gäller i det här steget (eller borde ha gällt tidigare). Anropas först i step (sim.js). */
 export function runActs() {
   while (S.acts.length && S.acts[0].at <= S.step) {
     const a = /** @type {import('./state.js').QueuedAct} */ (S.acts.shift());
-    hooks.acted(a, ACTIONS[a.name](...a.args));
+    actor = a.who;
+    let r;
+    try { r = ACTIONS[a.name](...a.args); } finally { actor = ''; }
+    hooks.acted(a, r);
   }
 }
 

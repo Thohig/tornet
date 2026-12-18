@@ -255,7 +255,7 @@ håller `npm run check` grönt och kan committas för sig.
   spelaråtgärder klarar kontrollen.
 - *Kvar:* klienten är bara prövad i Node. Webbläsaren kopplas in i fas 6.
 
-### Fas 6 – gränssnittet
+### Fas 6 – gränssnittet (klar 18 december 2026)
 - Ett nytt block i kontrollpanelen (`ORDER` i panels.js): gå in i huset, ditt namn, vilka som är där och
   omröstningen om natten (⏩ i uppspelningsraden blir ”föreslå” eller ”rösta ja/nej”). Valet sparas i
   `localStorage` som de andra inställningarna. Det finns inget eget hus: sidan ansluter till huset direkt.
@@ -280,6 +280,25 @@ håller `npm run check` grönt och kan committas för sig.
   krönika med tak, så att rutan inte behöver spela om något.
 - Alla nya texter skrivs på svenska med engelska mallar i `lang-en.js`. Kör `npm run playtest` efter
   ändringarna.
+
+**Byggt** (18 december 2026, `src/online.js`):
+- Sidan ansluter direkt. Adressen kommer från `?server=`, annars `<meta name="tornet-server">` (som fas 7 skriver
+  in), annars `ws://<datorn>:8803/tornet` när sidan körs lokalt. **Utan adress visar sidan ”Tornet är stängt”**,
+  så GitHub Pages ska inte få fas 6 före fas 7. `?seed=`, `?lokal`, provspelningen och testerna kör det lokala
+  huset som förr (med paus, fart och frö).
+- Rutorna (i stil med rutan för ett för litet fönster): ansluter, kön (”du är nummer N”), stängt (försöker igen
+  efter 2, 4 … 30 s), uppdateras (en ny version laddar om sidan, högst två gånger på fem minuter per flik),
+  ”Är du kvar?” och ”Du har gått” med en knapp för att gå in igen.
+- Blocket ”Tornet tillsammans” efter uppspelningsraden: ditt namn och 🎲, vilka som är inne, omröstningen med
+  ”Ja”/”Nej” och serverns svar (för många knapptryck, någon valde redan, vänta). Paus och fart finns inte, och ⏩
+  föreslår, röstar ja eller slutar spola. Namnet sparas, och servern ger tillbaka det om det är ledigt.
+- Vem valde: åtgärden körs med spelarens namn (`actingPlayer()` i actions.js), och beslutet får `who`. Kortet
+  visar ”Anna bestämmer:”, driftradion ”👤 Anna valde: …”, och chefen svarar ”Okej – Anna bestämmer!”. Servern
+  stoppar ett annat val av samma sak inom 3 s (`CHOICES`/`choiceKey` i actcheck.js, felkoden `chosen` med `by`).
+- Medan du var borta: servern för krönikan (`kronika.json`, högst 400 dygn och totalsummor), och `welcome` har
+  `away` för dygnen sedan det dygn klienten såg sist. Rutan visar dygnen, de betjänade, det som hände, det bästa
+  dygnet, spelarnas val, larmloggen och slitaget.
+- Styrlogiken, slumpen och driftchefen sparas inte i `localStorage` i det gemensamma huset, bara regissören.
 
 ### Fas 7 – på den gemensamma servern
 Tornet får ingen egen maskin. Det blir det sjätte spelet på den gemensamma servern i `thohig-server-hetzner`

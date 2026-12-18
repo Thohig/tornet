@@ -2645,7 +2645,8 @@ test('Kön: en åtgärd via kön ger samma hus som samma åtgärd direkt i samma
     sim(84, { tempo: 'kort' });
     while (hour() < 9) step(DT);
     const s0 = S.step;
-    if (queued) for (const [at, name, ...args] of plan) queueAct(s0 + /** @type {number} */ (at), 'test', /** @type {string} */ (name), ...args);
+    // (utan namn som act() – den som väljer står på beslutet, och det ingår i kontrollsumman)
+    if (queued) for (const [at, name, ...args] of plan) queueAct(s0 + /** @type {number} */ (at), '', /** @type {string} */ (name), ...args);
     for (let n = 0; n <= 4000; n++) {
       if (!queued) for (const [at, name, ...args] of plan) if (at === n) act(/** @type {string} */ (name), ...args);
       step(DT);
@@ -2656,6 +2657,18 @@ test('Kön: en åtgärd via kön ger samma hus som samma åtgärd direkt i samma
   assert(a === b, `kön gav ett annat hus (${b}) än samma åtgärder direkt (${a})`);
   assert(S.acts.length === 0, `${S.acts.length} åtgärder kvar i kön`);
   return `${plan.length} åtgärder · ${a}`;
+});
+test('Vem som valde: en spelares val i kön står på beslutet och i loggen', () => {
+  sim(86, { tempo: 'kort', chief: true });
+  while (hour() < 9) step(DT);
+  queueAct(S.step + 2, 'Anna', 'strategy', 'eco');
+  for (let n = 0; n < 5; n++) step(DT);
+  const d = S.chief.dec.strategy;
+  assert(d && d.by === 'player' && d.who === 'Anna', `beslutet: ${JSON.stringify(d)}`);
+  assert(S.log.some(l => l.text.includes('Anna valde')), 'ingen loggrad om Annas val');
+  act('strategy', 'smart');
+  assert(S.chief.dec.strategy.who === '', 'ett val direkt (ingen spelare) fick ett namn');
+  return `Anna valde ${d.text}`;
 });
 test('Kön: åtgärderna körs i sitt steg och i den ordning de kom, också när stegräknaren passerar 2³¹', () => {
   sim(85, { tempo: 'kort' });

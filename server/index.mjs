@@ -6,9 +6,11 @@
 // /64), X-Forwarded-For bara från 127.0.0.1, IP-adresser bara i minnet. Hälsan /tornet/halsa ändrar ingenting.
 //
 // Protokollet (JSON i textramar; ögonblicksbilden gzippad i en binär ram):
-//   klienten → hello {v}, act {name, args}, skip {yes}, here, desync {at, h}, report {at, h, snap}
-//   servern  → welcome {name, players, max}, snap {step} + binär ram, turn {n, s, a, h?}, queue {pos},
-//              players {list}, vote {…}, idle, bye {why}, reload, err {why}
+//   klienten → hello {v, since, name}, act {name, args}, skip {yes}, rename, here, desync {at, h}, report {at, h, snap}
+//   servern  → welcome {name, players, max, away}, snap {step} + binär ram, turn {n, s, a, h?}, queue {pos},
+//              players {list}, name {name}, vote {…}, idle, bye {why}, reload, err {code, …}
+// Felen har en kod (gränssnittet skriver texten): many = för många åtgärder, bad = fel form, chosen = någon annan
+// valde just (by), wait = vänta innan du föreslår igen. since = det senaste dygnet klienten såg (away = krönikan sedan dess).
 // Högst MAX_PLAYERS är inne; fler väntar i kön och kommer in när någon går. Den som inte har gjort något på
 // IDLE_MS får frågan idle och släpper sin plats om den inte svarar here inom IDLE_GRACE_MS.
 //
@@ -24,7 +26,7 @@ import { accept } from './ws.mjs';
 import { House } from './house.mjs';
 import { S } from '../src/state.js';
 import { NAMES } from '../src/config.js';
-import { checkAct, SERVER_ONLY } from '../src/actcheck.js';
+import { CHOICE_MS, checkAct, choiceKey, SERVER_ONLY } from '../src/actcheck.js';
 import { codeVersion } from '../src/version.js';
 import { nightOpen } from '../src/night.js';
 import { SAVE_VERSION } from '../src/sync.js';
@@ -47,12 +49,14 @@ const house = new House({
 
 /**
  * @typedef {{ conn: import('./ws.mjs').Conn, ip: string, name: string, state: 'hello'|'queue'|'in',
- *   active: number, asked: number, tokens: number, tokenT: number, reportAt: number, proposeAt: number }} Player
+ *   active: number, asked: number, tokens: number, tokenT: number, reportAt: number, proposeAt: number, since: number }} Player
  */
 /** @type {Set<Player>} */
 const conns = new Set();
 /** @type {Player[]} */
 const queue = [];
+/** det senaste valet per nyckel (choiceKey): vem, argumenten och när @type {Map<string, { who: string, args: string, at: number }>} */
+const chosen = new Map();
 const inside = () => [...conns].filter(p => p.state === 'in');
 /** @param {Player} p @param {object} msg */
 const send = (p, msg) => p.conn.send(JSON.stringify(msg));
@@ -83,7 +87,7 @@ function freshName() {
 /** @param {Player} p */
 function admit(p) {
   p.state = 'in'; p.active = Date.now(); p.asked = 0;
-  send(p, { t: 'welcome', name: p.name, max: MAX_PLAYERS, players: inside().map(q => q.name), v: VERSION });
+  send(p, { t: 'welcome', name: p.name, max: MAX_PLAYERS, players: inside().map(q => q.name), v: VERSION, away: house.away(p.since) });
   const snap = house.snapForJoin();
   send(p, { t: 'snap', step: snap.step, bytes: snap.data.length });
   p.conn.sendBinary(snap.data);
@@ -103,7 +107,7 @@ function leave(p) {
     vote.yes.delete(p.name); vote.no.delete(p.name);
     toAll({ t: 'players', list: inside().map(q => q.name) });
     countVote();
-    if (!inside().length) house.stopSkip('ingen är inne');
+    if (!inside().length) house.stopSkip({ code: 'empty' });
   }
   fillFromQueue();
 }
@@ -125,10 +129,10 @@ function countVote() {
 }
 /** @param {Player} p @param {boolean} yes */
 function onSkip(p, yes) {
-  if (house.skip) { if (!yes) { house.stopSkip(`${p.name} ville sluta`); } return; }
+  if (house.skip) { if (!yes) { house.stopSkip({ code: 'player', by: p.name }); } return; }
   if (!vote.open) {
     if (!yes || !nightOpen()) return;
-    if (Date.now() < p.proposeAt) { send(p, { t: 'err', why: 'vänta en stund innan du föreslår igen' }); return; }
+    if (Date.now() < p.proposeAt) { send(p, { t: 'err', code: 'wait' }); return; }
     p.proposeAt = Date.now() + VOTE_COOLDOWN_S * 1000;
     Object.assign(vote, { open: true, by: p.name, until: Date.now() + VOTE_S * 1000 });
     vote.yes.clear(); vote.no.clear();
@@ -149,6 +153,9 @@ function onMessage(p, text) {
   if (p.state === 'hello') {
     if (m.t !== 'hello') { p.conn.close(1008, 'hello först'); return; }
     if (m.v !== VERSION) { send(p, { t: 'reload', v: VERSION }); p.conn.close(1000, 'ny version'); return; }
+    p.since = Number.isInteger(m.since) && m.since > 0 ? m.since : 0;
+    // (samma namn som förra gången om det finns i listan och är ledigt – bara namn ur listan, aldrig fritext)
+    if (typeof m.name === 'string' && NAMES.includes(m.name) && ![...conns].some(q => q !== p && q.name === m.name)) p.name = m.name;
     p.state = 'queue';
     queue.push(p);
     fillFromQueue();
@@ -159,13 +166,24 @@ function onMessage(p, text) {
   if (m.t === 'act') {
     const now = Date.now();
     p.tokens = Math.min(ACTS_BURST, p.tokens + (now - p.tokenT) / 1000 * ACTS_PER_S); p.tokenT = now;
-    if (p.tokens < 1) { send(p, { t: 'err', why: 'för många åtgärder' }); return; }
+    if (p.tokens < 1) { send(p, { t: 'err', code: 'many' }); return; }
     p.tokens--;
     const why = SERVER_ONLY.has(m.name) ? 'bara servern' : checkAct(m.name, m.args);
-    if (why) { send(p, { t: 'err', why: `${m.name}: ${why}` }); return; }
+    if (why) { send(p, { t: 'err', code: 'bad', name: String(m.name).slice(0, 24), why }); return; }
+    // två olika val för samma sak inom CHOICE_MS: den första gäller
+    const ck = choiceKey(m.name, m.args), was = ck ? chosen.get(ck) : null, args = JSON.stringify(m.args);
+    if (was && was.who !== p.name && was.args !== args && now - was.at < CHOICE_MS) { send(p, { t: 'err', code: 'chosen', by: was.who }); return; }
+    if (ck) chosen.set(ck, { who: p.name, args, at: now });
     house.addAct(p.name, m.name, m.args);
   } else if (m.t === 'skip') onSkip(p, !!m.yes);
   else if (m.t === 'here') { /* (aktiv igen) */ }
+  else if (m.t === 'rename') {
+    const old = p.name;
+    p.name = freshName();
+    vote.yes.delete(old) && vote.yes.add(p.name); vote.no.delete(old) && vote.no.add(p.name);
+    send(p, { t: 'name', name: p.name });
+    toAll({ t: 'players', list: inside().map(q => q.name) });
+  }
   else if (m.t === 'desync') {
     house.o.log(`Klienten ${p.name} gled isär i steg ${m.at} – får en ny ögonblicksbild`);
     const snap = house.snapForJoin();
@@ -205,7 +223,7 @@ server.on('upgrade', (req, socket, head) => {
   const conn = accept(req, /** @type {import('node:net').Socket} */ (socket), head, { maxIn: MAX_IN, maxOut: MAX_OUT });
   if (!conn) return;
   /** @type {Player} */
-  const p = { conn, ip, name: '', state: 'hello', active: Date.now(), asked: 0, tokens: ACTS_BURST, tokenT: Date.now(), reportAt: 0, proposeAt: 0 };
+  const p = { conn, ip, name: '', state: 'hello', active: Date.now(), asked: 0, tokens: ACTS_BURST, tokenT: Date.now(), reportAt: 0, proposeAt: 0, since: 0 };
   p.name = freshName();
   conns.add(p);
   conn.on('message', t => onMessage(p, t));

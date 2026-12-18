@@ -35,7 +35,7 @@ import { onPlatform, setTunnelMode } from './tunnel.js';
 import { setPanicMode } from './panic.js';
 import { setPartyMode } from './party.js';
 import { onEscalator, setRulltrappaMode } from './rulltrappa.js';
-import { changeStrategy } from './actions.js';
+import { actingPlayer, changeStrategy } from './actions.js';
 import { STRAT_NAMES } from './config.js';
 import { systems } from './systems.js';
 import { sv } from './sv.js';
@@ -46,9 +46,10 @@ export const CHIEFS = CREW.filter(c => c.post === 'chief');
 export const chiefOnDuty = (h = hour()) => (h >= CHIEFS[1].from ? CHIEFS[1] : CHIEFS[0]);
 
 /**
- * Ett beslut (eller något chefen konstaterar). by = 'chief' eller 'player'; inc = incidenten det hör till
- * (för efterspelet), outcome = hur det gick (fylls i när incidenten är över).
- * @typedef {{ key: string, text: string, why: string, t: number, time: string, by: 'chief'|'player', info: boolean,
+ * Ett beslut (eller något chefen konstaterar). by = 'chief' eller 'player'; who = spelarens namn i det gemensamma
+ * huset ('' = chefen, eller spelaren i det lokala läget); inc = incidenten det hör till (för efterspelet), outcome = hur
+ * det gick (fylls i när incidenten är över). (who kan saknas i en äldre ögonblicksbild = '')
+ * @typedef {{ key: string, text: string, why: string, t: number, time: string, by: 'chief'|'player', who?: string, info: boolean,
  *   inc: string|null, floor: number|null, car: number|null, outcome: string|null }} Decision
  */
 /**
@@ -78,7 +79,7 @@ export function chiefRoll() {
 function record(key, text, why, by, o = {}) {
   const C = S.chief;
   /** @type {Decision} */
-  const d = { key, text, why, t: S.t, time: clockStr(), by, info: !!o.info, inc: o.inc ?? null, floor: o.floor ?? null, car: o.car ?? null, outcome: null };
+  const d = { key, text, why, t: S.t, time: clockStr(), by, who: by === 'player' ? actingPlayer() : '', info: !!o.info, inc: o.inc ?? null, floor: o.floor ?? null, car: o.car ?? null, outcome: null };
   if (!d.info) C.dec[key] = d;
   C.log.push(d);
   if (C.log.length > 60) C.log.shift();
@@ -103,8 +104,10 @@ export function playerChose(key, text, o = {}) {
   const C = S.chief;
   if (!C) return;
   C.manual[key] = true;
-  record(key, text, '', 'player', o);
-  if (C.on) C.say = { text: 'Okej – du bestämmer!', t0: S.t, until: S.t + 4, dec: false };
+  const d = record(key, text, '', 'player', o);
+  // (i det gemensamma huset: vem som valde står i driftradion, så att alla ser det)
+  if (d.who) log(sv`👤 ${d.who} valde: ${text}`, 'chief');
+  if (C.on) C.say = { text: d.who ? sv`Okej – ${d.who} bestämmer!` : 'Okej – du bestämmer!', t0: S.t, until: S.t + 4, dec: false };
 }
 /** Spelaren lämnar tillbaka beslutet till chefen (knappen på incidentkortet). */
 export function chiefBack(key) {

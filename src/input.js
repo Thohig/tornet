@@ -6,6 +6,7 @@
 // `input.js` – klick, tangenter och alla knappar: `doAction` för `data-act`, nya gränssnittsåtgärder läggs i
 // `extraActions`; vänsterklick i bilden följer person, hiss, korridor (nästa person därinne) eller våning – det
 // finns ingen högerklicksmeny
+import { onlineAct, onlineRename, onlineSkip, onlineVote } from './online.js';
 import { SKIP_SPEED, nightMark, nightOpen, nightStop } from './night.js';
 import { ACTIONS, queueAct, runActs } from './actions.js';
 import { clamp } from './util.js';
@@ -22,7 +23,7 @@ import { LOC } from './local.js';
 
 // ---------- Uppspelning och inställningar ----------
 export const SPEEDS = [0.25, 0.5, 1, 2];
-export function setSpeed(v) { skip = null; LOC.speed = v; }
+export function setSpeed(v) { if (LOC.online) return; skip = null; LOC.speed = v; }
 // ⏩ Spola fram natten (night.js): bara uppspelningen går fortare – simuleringen tar samma steg (advance i sim.js).
 // Spolningen stannar av sig själv när natten är slut eller något händer (nightStop), eller när spelaren väljer en fart.
 export { SKIP_SPEED, SKIP_FROM, SKIP_TO } from './night.js';
@@ -31,6 +32,7 @@ let skip = null;
 export const skipping = () => !!skip;
 export const canSkip = () => LOC.started && !S.summaryShown && nightOpen();
 export function toggleSkip() {
+  if (LOC.online) { onlineSkip(); return; } // (det gemensamma huset: föreslå, rösta eller sluta – online.js)
   if (skip) { const p = skip.prev; setSpeed(p); return; }
   if (!canSkip()) return;
   skip = { prev: LOC.speed, mark: nightMark() };
@@ -41,7 +43,7 @@ export function skipTick() {
   if (!skip) return;
   if (nightStop(skip.mark) || S.summaryShown) setSpeed(skip.prev);
 }
-export function togglePause() { if (!S.summaryShown) LOC.paused = !LOC.paused; }
+export function togglePause() { if (!S.summaryShown && !LOC.online) LOC.paused = !LOC.paused; }
 const STRATS = ['smart', 'peak', 'eco', 'nearest', 'random', 'buttons'];
 export function cycleStrategy() { act('strategy', STRATS[(STRATS.indexOf(S.strategy) + 1) % STRATS.length]); }
 export function toggleTags() { LOC.tags = !LOC.tags; }
@@ -82,12 +84,13 @@ export function followInside(f) {
 // steg som tas, eller direkt när spelet står pausat. I multiplayer skickas åtgärden till servern i stället.
 /** @param {string} name @param {...any} args */
 export function act(name, ...args) {
+  if (LOC.online) { onlineAct(name, ...args); return; }
   queueAct(S.step, '', name, ...args);
   if (LOC.paused || !LOC.started) runActs();
 }
 // svaret på en åtgärd ur kön: den som lade till en besökare följer hen
 hooks.acted = (a, result) => {
-  if (a.who === '' && a.name === 'visitor' && result) followPerson(result);
+  if (a.who === LOC.me && a.name === 'visitor' && result) followPerson(result);
 };
 function bus() {
   if (!LOC.started || S.fire) return;
@@ -107,6 +110,8 @@ export function doAction(cmd) {
   const [a, b, c] = cmd.split(':');
   if (extraActions[a]) extraActions[a](b, c);
   else if (a === 'pause') togglePause();
+  else if (a === 'vote') onlineVote(b === 'yes');
+  else if (a === 'rename') onlineRename();
   else if (a === 'spd') setSpeed(+b);
   else if (a === 'strat') act('strategy', b);
   else if (a === 'inclevel') act('incLevel', b);

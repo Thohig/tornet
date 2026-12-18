@@ -62,6 +62,7 @@ import { busFrom } from './tour.js';
 import { incUi } from './incui.js';
 import { sv } from './sv.js';
 import { LOC } from './local.js';
+import { repaintOnline, skipState, togetherHtml } from './online.js';
 
 const side = $('side'), portrait = $('portrait');
 
@@ -184,13 +185,14 @@ function followed() {
 function playHtml() {
   const h = hour(), night = nightness(h) > 0.5;
   const wx = `${S.weather.cold > 0 ? '❄️ ' : S.weather.temp >= 20 ? '🌤️ ' : ''}${S.weather.temp} °C${S.storm ? ' · 🌬️ storm' : ''}`;
-  const speeds = SPEEDS.map(v => {
+  // (det gemensamma huset: tiden går i realtid – ingen paus eller fart, och inget eget frö)
+  const speeds = LOC.online ? '' : SPEEDS.map(v => {
     const t = { 0.25: '¼×', 0.5: '½×', 1: '1×', 2: '2×' }[v];
     return ikon(`spd:${v}`, t, `Fart ${t}`, 'Snabbare och långsammare med + och −', LOC.speed === v);
   }).join('');
   return `<div class="pl-top"><span class="pl-logo" data-hint="Hissarna styrs av Hiss-O-Matic 3000">TORNET</span><span class="pl-sun">${night ? '🌙' : '☀️'}</span>`
-    + `<span class="pl-ph"><b>${phaseName(h)}</b> · ${wx}<br><span class="dim">Dag ${S.day} · ${S.people.length} i huset · frö ${S.seed}</span></span>${flagsHtml()}</div>`
-    + `<div class="pl-ctl">${ikon('pause', LOC.paused ? '▶' : '❚❚', LOC.paused ? 'Spela' : 'Paus', 'Mellanslag', LOC.paused)}${speeds}${skipBtn()}<span class="sp"></span><span class="pl-cam">${camTools()}</span>`
+    + `<span class="pl-ph"><b>${phaseName(h)}</b> · ${wx}<br><span class="dim">${LOC.online ? sv`Dag ${S.day} · ${S.people.length} i huset` : sv`Dag ${S.day} · ${S.people.length} i huset · frö ${S.seed}`}</span></span>${flagsHtml()}</div>`
+    + `<div class="pl-ctl">${LOC.online ? '' : ikon('pause', LOC.paused ? '▶' : '❚❚', LOC.paused ? 'Spela' : 'Paus', 'Mellanslag', LOC.paused)}${speeds}${skipBtn()}<span class="sp"></span><span class="pl-cam">${camTools()}</span>`
     + `${ikon('help', '?', 'Hjälp', 'Handgreppen, tangenterna och mer om huset')}</div>${timelineHtml()}`;
 }
 // ---------- Språket: två pixelflaggor längst upp till höger ----------
@@ -312,12 +314,12 @@ const TITLES = Object.fromEntries(Object.entries(BLOCKS).map(([k, v]) => [k, `${
 
 // ---------- Layouten: vilket läge varje block får just nu ----------
 // ordning uppifrån och ner; de som krymper först när det inte får plats står sist i SQUEEZE
-const ORDER = ['tour', 'play', 'events', 'follow', 'chief', 'trig', 'strat', 'day', 'view', 'links'];
+const ORDER = ['tour', 'play', 'together', 'events', 'follow', 'chief', 'trig', 'strat', 'day', 'view', 'links'];
 const SQUEEZE = ['strat', 'trig', 'day', 'chief'];
 function layout(busy, F, inc) {
   const calm = !busy && !F;
   /** @type {Record<string, string|null>} */
-  const m = { tour: UI.tour ? 'full' : null, play: 'full', events: null, follow: F ? 'full' : null, view: UI.view ? 'full' : null, links: 'full',
+  const m = { tour: UI.tour ? 'full' : null, play: 'full', together: LOC.online && LOC.started ? 'full' : null, events: null, follow: F ? 'full' : null, view: UI.view ? 'full' : null, links: 'full',
     chief: calm ? 'full' : 'row', trig: calm ? 'full' : 'link', strat: calm ? 'full' : 'link', day: busy ? 'link' : 'row' };
   if (LOC.started && (inc.n || S.warn)) m.events = 'full';
   for (const k of UI.open) if (m[k] === 'link' || m[k] === 'row') m[k] = 'full';
@@ -361,6 +363,7 @@ function render(m, F, inc) {
     if (focused(k)) cls += ' tour-hi';
     if (k === 'tour') html = UI.tour.html;
     else if (k === 'play') html = playHtml();
+    else if (k === 'together') html = togetherHtml();
     else if (k === 'events') html = warnHtml() + inc.html;
     else if (k === 'follow') {
       const f = followHtml(F);
@@ -415,8 +418,16 @@ uiHooks.repaint = repaint;
 
 // ---------- ⏩ Till morgonen: knappen i uppspelningsraden syns bara på kvällen och natten (och medan det spolas) ----------
 extraActions.skip = () => toggleSkip();
-const skipBtn = () => (skipping() ? ikon('skip', '⏩', 'Sluta spola', sv`Spolar natten i ${SKIP_SPEED}× – tryck för att sluta (N)`, true)
+const skipBtn = () => (LOC.online ? onlineSkipBtn() : skipping() ? ikon('skip', '⏩', 'Sluta spola', sv`Spolar natten i ${SKIP_SPEED}× – tryck för att sluta (N)`, true)
   : canSkip() ? ikon('skip', '⏩', 'Till morgonen', sv`Spola fram natten i ${SKIP_SPEED}× – stannar på morgonen eller när något händer (N)`) : '');
+
+/** ⏩ i det gemensamma huset: sluta spola, rösta ja eller föreslå (online.js – mer än hälften måste säga ja) */
+function onlineSkipBtn() {
+  const s = skipState();
+  return s === 'stop' ? ikon('skip', '⏩', 'Sluta spola', sv`Natten spolas i ${SKIP_SPEED}× – tryck för att sluta (N)`, true)
+    : s === 'vote' ? ikon('skip', '⏩', 'Rösta ja', 'Någon vill spola fram natten – rösta ja (N)')
+    : s === 'propose' ? ikon('skip', '⏩', 'Föreslå morgon', sv`Föreslå att spola fram natten i ${SKIP_SPEED}× – mer än hälften av dem som är inne måste säga ja (N)`) : '';
+}
 
 // ---------- För litet fönster: en ruta över hela sidan (Tornet görs för en dator) ----------
 const narrow = document.createElement('div');
@@ -494,6 +505,7 @@ let lowerKey = '';
 export function repaintAll() {
   for (const k of Object.keys(last)) delete last[k];
   lowerKey = ''; narrowKey = ''; UI.key = '';
+  repaintOnline();
   updatePanel();
 }
 function updateLower() {

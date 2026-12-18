@@ -24,6 +24,7 @@ import { startAuto } from './director.js';
 import { VIEW } from './view.js';
 import { sv } from './sv.js';
 import { LOC } from './local.js';
+import { awayHtml, isOnline, onAwayDone, startOnline } from './online.js';
 
 const KEY = { boot: 'tornet.boot', seen: 'tornet.intro', offer: 'tornet.visning', prefs: 'tornet.val', lang: 'tornet.lang' };
 const store = {
@@ -53,6 +54,12 @@ let moment = /** @type {import('./repro.js').Repro|null} */ (null);
 export function rememberPrefs() {
   if (moment) return;
   if (!LOC.started || !S.chief) return;
+  // (det gemensamma huset: styrlogiken, slumpen och driftchefen hör till huset – bara regissören är fönstrets)
+  if (LOC.online) {
+    const now = JSON.stringify({ ...(store.get(KEY.prefs) || {}), dir: VIEW.autoWant });
+    if (now !== saved) { saved = now; store.set(KEY.prefs, JSON.parse(now)); }
+    return;
+  }
   if (!(S.chief.stratBy === 'chief' && S.strategy === 'peak')) ownStrat = S.strategy;
   const now = JSON.stringify({ strategy: ownStrat, incLevel: S.incLevel, chief: S.chief.on, mistakes: S.mistakes, maint: S.maint, dir: VIEW.autoWant });
   if (now === saved) return;
@@ -72,6 +79,16 @@ export function startGame(repro) {
   // språket: svenska om inget annat är valt (?lang=en i adressen går före)
   const q = new URLSearchParams(location.search).get('lang'), saved = store.get(KEY.lang);
   useLang(q === 'sv' || q === 'en' ? q : saved === 'en' ? 'en' : 'sv');
+  // det gemensamma huset: huset kommer från servern (online.js); tills det är inläst står ett tomt hus bakom rutan
+  if (isOnline(repro)) {
+    newSim(1, { roll: 'mjuk' });
+    const first = !store.get(KEY.seen);
+    boot(() => {
+      const enter = () => startOnline(goOnline);
+      if (first) { store.set(KEY.seen, 1); showIntro('start', enter); } else enter();
+    });
+    return;
+  }
   const o = prefs(), r = repro ? { ...repro.opts } : {};
   if (r.strategy && !(r.strategy in STRAT_NAMES)) delete r.strategy;
   newSim(repro ? repro.seed : Math.floor(Math.random() * 1e6), { roll: 'mjuk', strategy: o.strategy, incLevel: o.incLevel, chief: o.chief,
@@ -94,6 +111,15 @@ function go() {
   if (prefs().dir) startAuto();
   log('Dag 1 börjar – dörrarna öppnas!', 'sys');
   // första gången: Berit erbjuder en rundvisning (i panelen – hon börjar när hon har kommit till disken)
+  if (!store.get(KEY.offer)) { store.set(KEY.offer, 1); offerVisning(); }
+}
+
+/** huset från servern är inläst första gången: det som hänt sedan sist, regissören och Berits rundvisning */
+function goOnline() {
+  LOC.started = true;
+  if (prefs().dir) startAuto();
+  const away = awayHtml();
+  if (away) { showOverlay(away); onAwayDone(hideOverlay); }
   if (!store.get(KEY.offer)) { store.set(KEY.offer, 1); offerVisning(); }
 }
 

@@ -67,3 +67,11 @@ export function checkAct(name, args) {
   for (let i = 0; i < form.length; i++) if (!form[i](args[i])) return `argument ${i + 1} har fel form`;
   return '';
 }
+
+/** Åtgärder som är ett val för huset (incidentkortens val och styrlogiken): väljer två spelare olika inom CHOICE_MS
+ * gäller den första (servern släpper inte igenom den andra). Värdet = hur nyckeln byggs (hissens id hör till). */
+export const CHOICES = { fireMode: 0, generator: 0, autoRescue: 0, rescue: 1, strategy: 0, stormMode: 0, fan: 1, heist: 0, moveRoute: 0,
+  moveWind: 0, gondola: 0, dog: 0, leak: 0, crash: 0, rulltrappa: 0, tunnel: 0, panic: 0, party: 0, panoRescue: 0, incLevel: 0, chief: 0 };
+export const CHOICE_MS = 3000;
+/** nyckeln för ett val ('' = ingen) @param {string} name @param {any[]} args */
+export const choiceKey = (name, args) => (Object.hasOwn(CHOICES, name) ? (CHOICES[name] ? `${name}:${args[0]}` : name) : '');

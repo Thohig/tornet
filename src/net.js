@@ -6,9 +6,9 @@
 //
 // Översikt:
 // `connectHouse(url, { version, WS, onEvent })` → klienten: `state` ('ansluter', 'kö', 'laddar', 'inne', 'stängd'),
-// `me` (namnet servern gav), `target` (steget man får köra till), `act(namn, …args)`, `skip(ja)`, `here()`,
+// `me` (namnet servern gav), `target` (steget man får köra till), `act(namn, …args)`, `skip(ja)`, `here()`, `rename()`,
 // `advance(dt)` (stegar mot target, hämtar ikapp om den ligger efter) och `close()`. onEvent(typ, data) får
-// 'welcome', 'queue', 'players', 'vote', 'idle', 'bye', 'reload', 'err', 'loaded', 'desync', 'hash' och 'closed'.
+// 'welcome', 'queue', 'players', 'name', 'vote', 'idle', 'bye', 'reload', 'err', 'loaded', 'desync', 'hash' och 'closed'.
 import { S } from './state.js';
 import { DT, step } from './sim.js';
 import { queueAct } from './actions.js';
@@ -20,7 +20,9 @@ const BEHIND = 15;
 /**
  * @typedef {{ at: number, who: string, name: string, args: any[] }} TurnAct
  * @param {string} url @param {{ version: string, WS?: typeof WebSocket, onEvent?: (type: string, data?: any) => void,
- *   headers?: Record<string, string>, onStep?: () => void }} o (headers: bara i Node – webbläsaren skickar Origin själv)
+ *   headers?: Record<string, string>, onStep?: () => void,
+ *   since?: number, name?: string }} o (since = det senaste dygnet spelaren såg: servern svarar med det som hänt sedan
+ *   dess; name = namnet förra gången, som spelaren får tillbaka om det är ledigt) (headers: bara i Node – webbläsaren skickar Origin själv)
  */
 export function connectHouse(url, o) {
   const W = o.WS || globalThis.WebSocket, emit = o.onEvent || (() => {});
@@ -41,6 +43,7 @@ export function connectHouse(url, o) {
     /** @param {boolean} yes */
     skip(yes) { if (net.state === 'inne') ws.send(JSON.stringify({ t: 'skip', yes })); },
     here() { if (net.state === 'inne') ws.send(JSON.stringify({ t: 'here' })); },
+    rename() { if (net.state === 'inne') ws.send(JSON.stringify({ t: 'rename' })); },
     close() { ws.close(); },
     /** Kör simuleringen mot target. dt = verklig tid sedan förra bildrutan; ligger klienten efter kör den ikapp.
      * Returnerar antalet steg. @param {number} dt @param {number} [max] */
@@ -90,7 +93,7 @@ export function connectHouse(url, o) {
     emit('loaded', { step: S.step });
   }
   let snapAt = 0;
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: o.version }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: o.version, since: o.since || 0, name: o.name || '' }));
   ws.onmessage = ev => {
     if (typeof ev.data !== 'string') {
       if (!net.snapNext) return;
@@ -103,6 +106,7 @@ export function connectHouse(url, o) {
     if (m.t === 'snap') { net.snapNext = true; snapAt = m.step; net.loaded = false; net.early = []; net.state = 'laddar'; return; }
     if (m.t === 'welcome') { net.me = m.name; net.state = 'laddar'; }
     else if (m.t === 'queue') net.state = 'kö';
+    else if (m.t === 'name') net.me = m.name;
     else if (m.t === 'idle') { /* (gränssnittet frågar spelaren; here() svarar) */ }
     emit(m.t, m);
   };

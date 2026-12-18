@@ -230,7 +230,9 @@ function learnMap() {
  *  q = frågan till spelaren när chefen inte sköter beslutet. */
 function chiefLine(key, q) {
   const C = S.chief, d = C && C.dec[key];
-  if (C && C.manual[key]) return `<div class="inc-chief you">👤 <b>Du bestämmer:</b> ${esc(d ? d.text : '')}`
+  // (i det gemensamma huset: någon annans val står med namnet)
+  const other = d && d.who && d.who !== LOC.me ? d.who : '';
+  if (C && C.manual[key]) return `<div class="inc-chief you">👤 ${other ? sh`${bold(esc(other))} bestämmer:` : '<b>Du bestämmer:</b>'} ${esc(d ? d.text : '')}`
     + ` <button class="btn xs" data-act="chief:${key}" data-hint="Driftchefen tar över beslutet igen">🧑‍💼 Låt driftchefen bestämma</button></div>`;
   // (kuppen: polisens insatsledare bestämmer – chefen sitter bunden i driftcentralen)
   const police = key === 'heist';

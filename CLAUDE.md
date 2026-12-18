@@ -31,6 +31,7 @@ npm run lines       # kodrader över 200 tecken där koden (inte texten) är öv
 npm run new-incident -- <nyckel> "<Namn>" "<English>" [emoji]   # skelettet till en ny incident i alla register, med test
 npm run hooks       # git-kroken: npm run quick före varje commit, och check:ui när gränssnittet ändrats (git commit --no-verify hoppar över)
 npm run server      # multiplayer-servern: ett hus för alla på http://localhost:8803 (ws /tornet, hälsan /tornet/halsa); data i server/data/
+                    # spelet (localhost:8123) går in i det huset; ?seed=…/?lokal = ett eget lokalt hus, ?server=ws://… = ett annat
 npm run server-test # servern på riktigt: 50 inne och kön, hela klienter med samma kontrollsumma, åtgärderna, omröstningen, omstart (quick och check kör den)
 npm run league      # styrlogikerna mot varandra: väntetid (p50/p95/p99), kWh, trappa, ETA-fel; --save=x / --cmp=x; --flytt --flyttval=auto|varu|balk; --utanchef
 ```
@@ -79,18 +80,18 @@ Panelen och pixelgrafiken går inte att köra i Node – det gör `npm run playt
 | `systems.js` | registret över delsystemen och incidenterna (`systems()`, typen `System`): tick/reset/roll, incidentens `on`/`trigger`/`weight`/förvarning/`chief`/`chaos`/`detour`, och det folket och hissarna behöver (`roles`, `next`, `spot`, `arrive`, `blocks`, `out`). Listans ordning är simuleringens – en ny post läggs sist (att flytta en ändrar dygnen). Brand och strömavbrott är kärnans egna (`S.fire`, `S.outage`) |
 | `sync.js` | multiplayer: `stateHash()` (kontrollsumman över huset utom texterna och `LOCAL_FIELDS`, och slumpströmmarnas lägen), `saveState()`/`loadState()` (huset som JSON: objekten i en tabell, config-data som sökväg; fortsätter exakt där det var), `SAVE_VERSION` och `MIGRATIONS` för äldre bilder |
 | `repro.js` | ögonblicket i adressen: `reproQuery`, `parseRepro`, `fastForward` (`?seed=…&t=…&follow=…`) |
-| `actcheck.js` | kontrollen av en åtgärd som kommer över nätet: `ARGS` (argumentens form per åtgärd) och `checkAct(namn, args)` |
+| `actcheck.js` | kontrollen av en åtgärd som kommer över nätet: `ARGS` (argumentens form per åtgärd), `checkAct(namn, args)` och `CHOICES`/`choiceKey` (två olika val av samma sak inom `CHOICE_MS`: det första gäller) |
 | `night.js` | natten som spolas fram: `SKIP_SPEED`, `nightOpen()`, `nightStop(mark)` – samma villkor i gränssnittet och på servern |
 | `net.js` | klienten i det gemensamma huset: `connectHouse` läser in serverns bild och kör simuleringen fram till serverns steg, jämför kontrollsummorna och hämtar en ny bild om den glider isär |
 | `version.js` | kodens version: `codeVersion(read)` = kontrollsumman över simuleringsmodulernas källtext (servern och klienten måste ha samma) |
-| `actions.js` | spelarens åtgärder (tabellen `ACTIONS`): kön `queueAct(steg, vem, namn, …)` som `step` kör först (`runActs`, svaret i `hooks.acted`), `act()` direkt (testerna), `changeStrategy`, `triggers()` (allt som kan framkallas: `act('trigger', typ, mål)`) |
+| `actions.js` | spelarens åtgärder (tabellen `ACTIONS`): kön `queueAct(steg, vem, namn, …)` som `step` kör först (`runActs`, svaret i `hooks.acted`), `act()` direkt (testerna), `actingPlayer()` (vem som valde – står på chefens beslut som `who`), `changeStrategy`, `triggers()` (allt som kan framkallas: `act('trigger', typ, mål)`) |
 
 **Servern** (`server/`, Node utan beroenden; multiplayer, `UTREDNING-multiplayer.md`):
 
 | Fil | Ansvar |
 |---|---|
-| `index.mjs` | HTTP, WebSocket och spelarna: hälsan, Origin, gränser per IP-adress, högst 50 inne och kön, omröstningen om natten, frågan om man är kvar, felrapporterna |
-| `house.mjs` | huset: realtid (30 steg/s) oavsett om någon är inne, turerna var 100:e ms (`{ n, s, a, h }`), åtgärderna i turens första steg, ögonblicksbilden och loggen på disken (omstart = läs in och spela upp), vakten i drift med larmloggen |
+| `index.mjs` | HTTP, WebSocket och spelarna: hälsan, Origin, gränser per IP-adress, högst 50 inne och kön, namnen, omröstningen om natten, frågan om man är kvar, krocken mellan två val, felrapporterna |
+| `house.mjs` | huset: realtid (30 steg/s) oavsett om någon är inne, turerna var 100:e ms (`{ n, s, a, h }`), åtgärderna i turens första steg, ögonblicksbilden och loggen på disken (omstart = läs in och spela upp), vakten i drift med larmloggen, krönikan över dygnen (`away(since)` = det som hänt medan någon var borta) |
 | `ws.mjs` | WebSocket (RFC 6455) utan beroenden |
 
 Vakten (`makeWatcher`, reglerna som alltid gäller) och `stuckWatch` (det som kan fastna över dygnen) ligger i `tests/watch.js`, som testsviten, `npm run year` och servern använder.
@@ -120,6 +121,7 @@ Vakten (`makeWatcher`, reglerna som alltid gäller) och `stuckWatch` (det som ka
 | `local.js` | fönstrets eget tillstånd `LOC` (startad, paus, fart, namnbrickor, den man följer `LOC.sel`, musen, filtren, kamerans mål, `LOC.anim`, stängda rutor) – utanför `S`, sparas aldrig |
 | `input.js` | klick, tangenter och alla knappar: `doAction` för `data-act`, `extraActions`, `act()` = spelarens åtgärd via kön, vänsterklick följer |
 | `main.js` | huvudloopen: varje steg fångar sina fel i `guard` och visar dem i `#err` |
+| `online.js` | det gemensamma huset i gränssnittet: serverns adress (`serverUrl`, `?server=`), rutorna (ansluter, kö, stängt, uppdateras, är du kvar?), blocket Tornet tillsammans, omröstningen om natten och rutan med det som hänt medan du var borta; `?seed=`/`?lokal` = det lokala huset |
 
 Driftcentralen (`CONTROL`, P1) och personalrummet (`BREAK`, P2) ritas i hallen på sina våningar (pixhall.js); personalen syns på sin plats efter `spot.win` (`inWindow`/`winPos` i render.js). På stationen ligger platserna ute på perrongen (`win: 'hall'`): kiosken, tidtabellen och bänken ritas i `stationHall` (pixhall.js), och den som sitter på bänken ritas av `seated` i pixfolk.js. Det simuleringen vet om folket och hissarna ska synas i bilden: last har en figur i `CARGO_ROWS` (pixpeople.js), ett läge som tar hissen ur vanlig trafik får en korgskylt i `carSigns` (pixcars.js), och utseenden som beror på läget (rånarnas luvor, `masked`) avgörs i `personSprite`.
 

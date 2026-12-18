@@ -15,7 +15,7 @@ export const LOC = {
   sel: /** @type {Person|null} */ (null), hover: /** @type {Person|null} */ (null), hoverDoor: /** @type {number|null} */ (null),
   /** filtren i listan över folket och i loggen */
   rosterFilter: 'all', logFilter: 'all',
-  /** hur länge kameran håller kvar det man klickat på (S.anim) */
+  /** hur länge kameran håller kvar det man klickat på (LOC.anim) */
   followHold: 0,
   /** spårlappen för den man följer behöver ritas om */
   trackDirty: false,
@@ -23,6 +23,10 @@ export const LOC = {
   anim: 0,
   /** kamerans mål (världs-y) */
   camTarget: /** @type {number|null} */ (null),
+  /** det gemensamma huset: spelarens namn ('' = det lokala läget, där åtgärderna är fönstrets egna) */
+  me: '',
+  /** det gemensamma huset (online.js): sant när huset kommer från servern – ingen fart, paus eller eget frö */
+  online: false,
   /** informationsrutor som spelaren har stängt */
   dismissed: /** @type {Set<string>} */ (new Set()),
 };

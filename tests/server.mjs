@@ -60,13 +60,13 @@ const upgradeStatus = origin => new Promise(res => {
 });
 
 // ---------- Lätta klienter (räknar bara meddelandena) ----------
-/** @param {{ answerIdle?: boolean, version?: string }} [o] */
+/** @param {{ answerIdle?: boolean, version?: string, name?: string }} [o] */
 function light(o = {}) {
   const c = { msgs: /** @type {any[]} */ ([]), state: 'ansluter', name: '', pos: 0, closed: false, ws: /** @type {WebSocket} */ (/** @type {any} */ (null)) };
   const ws = new WebSocket(URL, /** @type {any} */ ({ headers: { origin: 'http://localhost' } }));
   c.ws = ws;
   ws.binaryType = 'arraybuffer';
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: o.version ?? VERSION }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: o.version ?? VERSION, name: o.name }));
   ws.onmessage = ev => {
     if (typeof ev.data !== 'string') return;
     const m = JSON.parse(ev.data);
@@ -136,8 +136,24 @@ try {
   });
   check(!!acted && acted.a.at === acted.b.at && acted.a.who === c1.last.welcome?.name, `åtgärden körs i samma steg hos båda (${acted?.a.at}), stämplad med ${acted?.a.who}`);
   check(c1.ev.filter(e => e.ev === 'err').length === 2 && !c2.ev.some(e => e.ev === 'acted' && e.name === 'carOff'), 'en hiss som inte finns och en okänd åtgärd släpps inte igenom');
+  // två olika val inom 3 s: det första gäller, och beslutet bär spelarens namn
+  tell(c1, { do: 'act', name: 'incLevel', args: ['lugn'] });
+  await sleep(150);
+  tell(c2, { do: 'act', name: 'incLevel', args: ['kaos'] });
+  check(!!await until(() => c2.ev.some(e => e.ev === 'err' && e.code === 'chosen' && e.by === c1.last.welcome?.name))
+    && !c1.ev.some(e => e.ev === 'acted' && e.name === 'incLevel' && e.who !== c1.last.welcome?.name), 'två olika val inom 3 s: den första gäller, den andra får veta vem som valde');
+  tell(c2, { do: 'rename' });
+  const renamed = await until(() => c2.last.name);
+  check(!!renamed && renamed.name !== c2.last.welcome?.name && !!await until(() => c1.ev.some(e => e.ev === 'players' && e.list.includes(renamed.name))),
+    `ett nytt namn syns hos de andra (${c2.last.welcome?.name} → ${renamed?.name})`);
+  // namnet förra gången: tillbaka om det är ledigt, aldrig någon annans och aldrig fritext
+  const back = light({ name: 'Zainab' }), taken = light({ name: renamed?.name }), made = light({ name: 'Admin<script>' });
+  await until(() => back.name && taken.name && made.name);
+  check(back.name === 'Zainab' && taken.name !== renamed?.name && made.name !== 'Admin<script>',
+    `namnet förra gången kommer tillbaka om det är ledigt (Zainab, ${taken.name}, ${made.name})`);
+  for (const c of [back, taken, made]) c.ws.close();
   for (let i = 0; i < 20; i++) tell(c1, { do: 'act', name: 'chief', args: [true] });
-  check(!!await until(() => c1.ev.some(e => e.ev === 'err' && /för många/.test(e.why))), 'för många åtgärder i följd släpps inte igenom');
+  check(!!await until(() => c1.ev.some(e => e.ev === 'err' && e.code === 'many')), 'för många åtgärder i följd släpps inte igenom');
 
   // omröstningen om natten: två inne, båda måste säga ja
   tell(c1, { do: 'skip', yes: true });
@@ -171,6 +187,24 @@ try {
   const larm = await until(() => existsSync(join(DATA, 'larm.jsonl')) && readFileSync(join(DATA, 'larm.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)), 30000);
   check(!!larm && larm.some(x => x.regel === 'wait' && existsSync(join(DATA, 'larm', x.bild))) && !/127\.0\.0\.1|::1/.test(JSON.stringify(larm)),
     `vakten larmar med en rad i larmloggen och en ögonblicksbild, utan IP-adresser (${larm ? larm[0].text : 'inget larm'})`);
+
+  // krönikan: ett hus i en egen process kör tre korta dygn med ett val, och svarar på vad som hänt sedan dygn 1
+  const kdir = mkdtempSync(join(tmpdir(), 'tornet-kronika-'));
+  const kron = spawn(process.execPath, ['--input-type=module', '-e', `
+    const { House } = await import(${JSON.stringify(join(ROOT, 'server', 'house.mjs'))});
+    const { S } = await import(${JSON.stringify(join(ROOT, 'src', 'state.js'))});
+    let h = new House({ dir: ${JSON.stringify(kdir)}, seed: 3, tempo: 'kort', log: () => {} });
+    h.addAct('Anna', 'strategy', ['eco']);
+    while (S.day < 3) h.turn(2);
+    h.close();
+    h = new House({ dir: ${JSON.stringify(kdir)}, log: () => {} });
+    console.log(JSON.stringify({ away: h.away(1), none: h.away(S.day), total: h.kronika.total }));`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let kout = ''; kron.stdout.on('data', d => { kout += d; });
+  await until(() => kron.exitCode !== null, 120000);
+  const K = JSON.parse(kout || '{}');
+  check(K.away && K.away.n === 2 && K.away.kept === 2 && K.away.served > 0 && K.away.choices.some(c => c.who === 'Anna') && K.none === null && K.total.days === 2,
+    `krönikan: ${K.away?.n} dygn sedan dygn 1, ${K.away?.served} betjänade, Annas val med, och den följer med en omstart`);
+  rmSync(kdir, { recursive: true, force: true });
 
   // servern dör: ögonblicksbilden och loggen ger exakt samma hus
   tell(c1, { do: 'act', name: 'strategy', args: ['peak'] });

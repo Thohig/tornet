@@ -14,6 +14,7 @@ import { parseRepro } from './repro.js';
 import { skipTick } from './input.js';
 import { tr } from './lang.js';
 import { LOC } from './local.js';
+import { onlineTick } from './online.js';
 
 // ---------- Start ----------
 // Ingen startmeny: huset startar direkt (start.js). ?seed=123 i adressen ger ett bestämt frö – samma dygn varje gång;
@@ -67,7 +68,8 @@ function frame(now) {
     lap('rundvisning');
     skipTick(); // (⏩ natten: stannar på morgonen eller när något händer)
   });
-  guard('simuleringen', () => { if (LOC.started && !LOC.paused) advance(dt, LOC.speed * slow); });
+  // (det gemensamma huset: servern är klockan – klienten kör fram till serverns steg, online.js)
+  guard('simuleringen', () => { if (LOC.online) onlineTick(dt); else if (LOC.started && !LOC.paused) advance(dt, LOC.speed * slow); });
   LOC.anim += dt;
   lap('simulering');
   guard('kameran', () => { updateDirector(); updateCamera(dt); });
