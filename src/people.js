@@ -144,6 +144,8 @@ export const CARGO = {
 const SPA = floorWith('spa');
 /** @param {Person} p */
 const withCargo = (p, kind) => { p.cargo = { ...CARGO[kind] }; return p; };
+/** personalens last (bara varuhissen), och hur länge de väntar på varuhissen innan lasten ställs i förrådet */
+const STAFF_CARGO = /** @type {Record<string, string>} */ ({ städare: 'städvagn', vaktmästare: 'verktygslåda' }), CARGO_GIVE_UP = 240;
 export function queueSpot(f) {
   const n = S.people.reduce((a, p) => a + (p.floor === f && (p.state === 'wait' || p.state === 'toQueue') ? 1 : 0), 0);
   return WAIT_X1 - rand(0, Math.min(380, 60 + n * 9));
@@ -371,6 +373,14 @@ export function updatePerson(p, dt) {
       // hissteknikern kan inte vänta på hissen hen ska laga: når bara den trasiga hissen jobbet (t.ex. panoramahissen
       // som gick sönder uppe vid takterrassen) tar hen trappan
       if (p.role === 'hisstekniker' && p.goal !== undefined && !workingRoute(p)) { toStairs(p, sv`Ingen hiss som går når ${fl(p.goal)} – tar trappan till jobbet`); break; }
+      // städaren och vaktmästaren kommer bara med i varuhissen: står den still länge (trasig, ambulansen, flytten, strömavbrott)
+      // ställer de lasten i förrådet på våningen och tar en vanlig hiss – en ny hämtas i förrådet där de ska
+      if (p.role && STAFF_CARGO[p.role] && p.cargo && needsFreight(p) && p.waited > CARGO_GIVE_UP) {
+        pev(p, sv`Har väntat på varuhissen i ${Math.round(p.waited / 60)} min – ställer ${p.cargo.name} i förrådet och tar en vanlig hiss`);
+        log(sv`🧹 ${pn(p)} ger upp varuhissen på ${fl(p.floor)} och ställer ${p.cargo.name} i förrådet`, 'person', null, p.id);
+        p.cargo = null; p.assigned = null; p.bank = null; p.fixAt = 0;
+        break;
+      }
       // tung last (möbler, tunga paket) bärs inte i trapporna: man väntar ut strömavbrottet vid hissen
       if (!S.power && S.outage && p.cargo && p.cargo.kg >= 15) {
         if (p.darkNoted !== S.outage.t0) { p.darkNoted = S.outage.t0; pev(p, sv`Strömavbrott – ${p.cargo.name} går inte att bära i trapporna, väntar ut det`); }
@@ -533,6 +543,9 @@ export function arriveOnFloor(p) {
     log(sv`↹ ${pn(p)} byter hiss på ${fl(p.floor)} (mot ${fl(p.goal)})`, 'person', null, p.id);
     return;
   }
+  // städaren eller vaktmästaren som ställde lasten i förrådet hämtar en ny här (om hen inte går hem; husets egen
+  // personal, crew.js, bär ingen last)
+  if (p.role && STAFF_CARGO[p.role] && p.crewId === undefined && !p.cargo && !p.leaving) { withCargo(p, STAFF_CARGO[p.role]); pev(p, sv`Hämtar en ny ${p.cargo.name} i förrådet på ${fl(p.floor)}`); }
   // branden släcktes innan hen hann ut: tillbaka dit hen kom ifrån (i stället för att gå hem för dagen)
   if (p.evacBack) { p.evacBack = false; if (fireReturn(p, 'Faran över – tillbaka in')) return; }
   const out = exitOf(p);

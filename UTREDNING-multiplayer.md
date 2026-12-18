@@ -65,6 +65,11 @@ att någon ser det, och driften. Kravet bryts ner i faserna:
 | Omstarter, uppdateringar och full disk | äldre bilder går att läsa in (fas 3), säkerhetskopiorna roteras | 3, 7 |
 | ”Medan du var borta” efter 35 000 dygn | en kort form: de största händelserna, rekorden och hur huset mår | 6 |
 
+*Tillägg 18 december 2026:* huset byggs om efter **3 000 dygn** (`MAX_DAYS` i `server/house.mjs`, ≈ en månad i
+realtid): kl 06 efter det sista dygnet börjar ett nytt hus med ett nytt frö på dag 1, och krönikan börjar om. Servern
+går fortfarande ett år utan att någon tittar, men inget enskilt hus behöver klara mer än 3 000 dygn (prövat
+med 5 000 dygn i följd, `npm run year -- --days=5000`).
+
 Faserna är ordnade så att allt som kan göras och testas **lokalt utan server** kommer först (fas 0–4). Varje fas
 håller `npm run check` grönt och kan committas för sig.
 

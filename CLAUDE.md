@@ -92,7 +92,7 @@ Panelen och pixelgrafiken går inte att köra i Node – det gör `npm run playt
 | Fil | Ansvar |
 |---|---|
 | `index.mjs` | HTTP, WebSocket och spelarna: hälsan, Origin, gränser per IP-adress, högst 50 inne och kön, namnen, omröstningen om natten, frågan om man är kvar, krocken mellan två val, felrapporterna |
-| `house.mjs` | huset: realtid (30 steg/s) oavsett om någon är inne, turerna var 100:e ms (`{ n, s, a, h }`), åtgärderna i turens första steg, ögonblicksbilden och loggen på disken (omstart = läs in och spela upp), vakten i drift med larmloggen, krönikan över dygnen (`away(since)` = det som hänt medan någon var borta) |
+| `house.mjs` | huset: realtid (30 steg/s) oavsett om någon är inne, turerna var 100:e ms (`{ n, s, a, h }`), åtgärderna i turens första steg, ögonblicksbilden och loggen på disken (omstart = läs in och spela upp), vakten i drift med larmloggen, krönikan över dygnen (`away(since)` = det som hänt medan någon var borta), ett nytt hus efter `MAX_DAYS` dygn (`newHouse`) |
 | `ws.mjs` | WebSocket (RFC 6455) utan beroenden |
 
 **Utläggningen** (`deploy/`, fas 7 i `UTREDNING-multiplayer.md`): servern körs på den gemensamma servern i `thohig-server-hetzner` (tjänsten `tornet`, 127.0.0.1:8803, huset i `/var/lib/tornet`). `.github/workflows/pages.yml` skickar paketet (`deploy/packa.sh`) till `tornet-deploy` och bygger sidan med serverns adress (variabeln `TORNET_SERVER` → `<meta name="tornet-server">`); adressen står aldrig i repot. **Serverrepot ändras bara efter att användaren har sagt ja.**

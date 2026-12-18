@@ -84,13 +84,17 @@ function freshName() {
   const free = NAMES.filter(n => !used.has(n));
   return free.length ? free[randomInt(free.length)] : `Gäst ${randomInt(1000, 9999)}`;
 }
+/** husets ögonblicksbild: snap och sedan den binära ramen @param {Player} p */
+function sendSnap(p) {
+  const snap = house.snapForJoin();
+  send(p, { t: 'snap', step: snap.step, bytes: snap.data.length });
+  p.conn.sendBinary(snap.data);
+}
 /** @param {Player} p */
 function admit(p) {
   p.state = 'in'; p.active = Date.now(); p.asked = 0;
   send(p, { t: 'welcome', name: p.name, max: MAX_PLAYERS, players: inside().map(q => q.name), v: VERSION, away: house.away(p.since) });
-  const snap = house.snapForJoin();
-  send(p, { t: 'snap', step: snap.step, bytes: snap.data.length });
-  p.conn.sendBinary(snap.data);
+  sendSnap(p);
   sendVote(p);
   toAll({ t: 'players', list: inside().map(q => q.name) });
 }
@@ -186,9 +190,7 @@ function onMessage(p, text) {
   }
   else if (m.t === 'desync') {
     house.o.log(`Klienten ${p.name} gled isär i steg ${m.at} – får en ny ögonblicksbild`);
-    const snap = house.snapForJoin();
-    send(p, { t: 'snap', step: snap.step, bytes: snap.data.length });
-    p.conn.sendBinary(snap.data);
+    sendSnap(p);
   } else if (m.t === 'report') saveReport(p, m);
 }
 /** felrapporten från en klient som gled isär: dess ögonblicksbild och steg (utan IP-adress) @param {Player} p @param {any} m */
@@ -238,7 +240,9 @@ const tick = setInterval(() => {
   const now = performance.now(), sec = (now - lastTurn) / 1000;
   lastTurn = now;
   const t = house.turn(sec);
-  if (inside().length) toAll({ t: 'turn', ...t });
+  // (ett nytt hus: alla som är inne får dess ögonblicksbild i stället för turen)
+  if (t.fresh) for (const p of inside()) sendSnap(p);
+  else if (inside().length) toAll({ t: 'turn', ...t });
   // (omröstningen som tar slut av sig själv; den som har varit borta länge)
   if (vote.open) countVote();
   const ms = Date.now();

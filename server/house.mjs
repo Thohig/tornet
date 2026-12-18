@@ -19,11 +19,14 @@
 // - **Krönikan** (kronika.json): en rad per dygn – betjänade, väntan, dygnets händelser per sort och spelarnas val –
 //   och summan över allt. De senaste KRONIKA_DAYS dygnen sparas; `away(since)` = det som hänt sedan dygnet since
 //   (rutan ”medan du var borta” när man kommer in).
+// - **Ett nytt hus** när det gamla har rullat MAX_DAYS dygn (≈ en månad i realtid): kl 06 efter det sista dygnet
+//   byggs ett nytt med ett nytt frö (newHouse), krönikan börjar om (summan och antalet hus följer med) och alla som
+//   är inne får det nya husets ögonblicksbild (turen har `fresh`). Ingen kod behöver klara hur långt som helst.
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, appendFileSync, readdirSync, rmSync, statSync, openSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { S, hooks, hour, clockStr } from '../src/state.js';
-import { DT, step, newSim } from '../src/sim.js';
+import { DT, step, newSim, newHouseNotice } from '../src/sim.js';
 import { queueAct } from '../src/actions.js';
 import { saveState, loadState, stateHash } from '../src/sync.js';
 import { fastForward } from '../src/repro.js';
@@ -31,21 +34,23 @@ import { SKIP_FROM, SKIP_SPEED, nightMark, nightStop } from '../src/night.js';
 import { STUCK, makeWatcher, stuckWatch } from '../tests/watch.js';
 
 const STEPS_PER_S = 1 / DT;
+/** dygn innan huset byggs om: 3 000 långa dygn à ≈15 min ≈ en månad i realtid */
+export const MAX_DAYS = 3000;
 const ALARM_SNAPS = 20, ALARM_LOG_MAX = 1 << 20, KRONIKA_DAYS = 400, ARCHIVE_DAYS = 7, ARCHIVE_MONTHS = 12;
 
 /**
  * @typedef {{ at: number, who: string, name: string, args: any[] }} TurnAct
- * @typedef {{ n: number, s: number, a: TurnAct[], h?: { at: number, h: string } }} Turn
+ * @typedef {{ n: number, s: number, a: TurnAct[], h?: { at: number, h: string }, fresh?: true }} Turn
  */
 
 export class House {
   /**
    * @param {{ dir: string, hashEvery?: number, snapEveryS?: number, seed?: number, tempo?: string, startH?: number,
    *   log?: (s: string) => void, stuck?: Partial<typeof STUCK>, replayHash?: (step: number, hash: string) => void,
-   *   now?: () => Date }} o (now = väggklockan för arkivet; testerna byter den)
+   *   now?: () => Date, maxDays?: number }} o (now = väggklockan för arkivet; testerna byter den; maxDays = MAX_DAYS)
    */
   constructor(o) {
-    this.o = { hashEvery: 300, snapEveryS: 300, log: s => console.log(s), now: () => new Date(), ...o };
+    this.o = { hashEvery: 300, snapEveryS: 300, log: s => console.log(s), now: () => new Date(), maxDays: MAX_DAYS, ...o };
     this.dir = o.dir;
     mkdirSync(join(this.dir, 'larm'), { recursive: true });
     mkdirSync(join(this.dir, 'rapporter'), { recursive: true });
@@ -64,7 +69,7 @@ export class House {
     hooks.incident = () => {}; hooks.dayEnd = () => {}; hooks.pev = () => {}; hooks.acted = () => {};
     this.restored = this.restore();
     if (!this.restored) {
-      newSim(o.seed ?? Math.floor(Math.random() * 1e6), { roll: 'mjuk', strategy: 'smart', incLevel: 'normal', chief: true, ...(o.tempo ? { tempo: o.tempo } : {}) });
+      this.build(o.seed ?? Math.floor(Math.random() * 1e6), o.tempo);
       if (o.startH) fastForward({ h: o.startH });
       this.snapshot();
     }
@@ -72,10 +77,32 @@ export class House {
     this.loadKronika();
   }
 
+  /** ett helt nytt hus (dag 1) @param {number} seed @param {string} [tempo] */
+  build(seed, tempo) {
+    newSim(seed, { roll: 'mjuk', strategy: 'smart', incLevel: 'normal', chief: true, ...(tempo ? { tempo } : {}) });
+  }
+  /** det gamla huset har rullat sina dygn: ett nytt hus, krönikan börjar om och vakten likaså. Returnerar turen. */
+  newHouse() {
+    const days = S.day - 1, tempo = S.tempo;
+    this.stopSkip({ code: 'morning' });
+    this.build(Math.floor(Math.random() * 1e6), tempo);
+    newHouseNotice(days);
+    this.o.log(`Nytt hus efter ${days} dygn (frö ${S.seed})`);
+    const K = this.kronika;
+    K.days = []; K.today = { day: S.day, choices: [] };
+    K.total.houses = (K.total.houses || 0) + 1;
+    this.seenDec = new WeakSet();
+    this.saveKronika();
+    this.newWatch();
+    this.stepsOwed = 0;
+    this.snapshot();
+    return { n: ++this.turnNo, s: S.step, a: [], fresh: /** @type {true} */ (true) };
+  }
+
   // ---------- Krönikan ----------
   get kronikaFile() { return join(this.dir, 'kronika.json'); }
   loadKronika() {
-    /** @type {{ days: any[], total: { days: number, served: number, incidents: number }, today: { day: number, choices: { who: string, text: string, time: string }[] } }} */
+    /** @type {{ days: any[], total: { days: number, served: number, incidents: number, houses?: number }, today: { day: number, choices: { who: string, text: string, time: string }[] } }} */
     this.kronika = existsSync(this.kronikaFile) ? JSON.parse(readFileSync(this.kronikaFile, 'utf8'))
       : { days: [], total: { days: 0, served: 0, incidents: 0 }, today: { day: S.day, choices: [] } };
     /** beslut i chefens logg som redan är räknade @type {WeakSet<object>} */
@@ -222,6 +249,8 @@ export class House {
    * @param {number} realSec @returns {Turn}
    */
   turn(realSec) {
+    // (dygnsskiftet efter det sista dygnet: ett nytt hus i stället för fler steg i det gamla)
+    if (S.day > /** @type {number} */ (this.o.maxDays)) return this.newHouse();
     this.stepsOwed += realSec * STEPS_PER_S * (this.skip ? SKIP_SPEED : 1);
     // (har servern hängt i mer än två sekunder tar den inte igen allt på en gång)
     this.stepsOwed = Math.min(this.stepsOwed, 2 * STEPS_PER_S * (this.skip ? SKIP_SPEED : 1));

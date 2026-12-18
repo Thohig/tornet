@@ -206,6 +206,25 @@ try {
     `krönikan: ${K.away?.n} dygn sedan dygn 1, ${K.away?.served} betjänade, Annas val med, och den följer med en omstart`);
   rmSync(kdir, { recursive: true, force: true });
 
+  // ett nytt hus när det gamla har rullat maxDays dygn: dag 1 med ett nytt frö, turen säger fresh, krönikan börjar om
+  const ndir = mkdtempSync(join(tmpdir(), 'tornet-nytt-'));
+  const nytt = spawn(process.execPath, ['--input-type=module', '-e', `
+    const { House } = await import(${JSON.stringify(join(ROOT, 'server', 'house.mjs'))});
+    const { S } = await import(${JSON.stringify(join(ROOT, 'src', 'state.js'))});
+    const h = new House({ dir: ${JSON.stringify(ndir)}, seed: 5, tempo: 'kort', maxDays: 2, log: () => {} });
+    let t, top = 0;
+    do { t = h.turn(2); top = Math.max(top, S.day); } while (!t.fresh && top < 5);
+    const seed = S.seed, fresh = { day: S.day, step: S.step, notice: S.notices.some(n => /nytt Tornet/.test(String(n.title))) };
+    while (S.day < 2) h.turn(2);
+    h.close();
+    console.log(JSON.stringify({ top, fresh, changed: seed !== 5, total: h.kronika.total, days: h.kronika.days.map(d => d.day) }));`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let nout = ''; nytt.stdout.on('data', d => { nout += d; });
+  await until(() => nytt.exitCode !== null, 120000);
+  const N = JSON.parse(nout || '{}');
+  check(N.top === 3 && N.fresh?.day === 1 && N.fresh.notice && N.changed && N.total?.houses === 1 && N.total.days === 3 && N.days.join() === '1',
+    `ett nytt hus efter ${N.total?.days ? N.total.days - 1 : '?'} dygn: dag ${N.fresh?.day}, rutan ${N.fresh?.notice ? 'syns' : 'saknas'}, krönikan ${N.days?.join()}`);
+  rmSync(ndir, { recursive: true, force: true });
+
   // arkivet: dygnets och månadens första bild med tak, en trasig bild ger arkivets, och inget läsbart = ingen server
   const adir = mkdtempSync(join(tmpdir(), 'tornet-arkiv-'));
   const ark = spawn(process.execPath, ['--input-type=module', '-e', `

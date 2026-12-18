@@ -292,6 +292,12 @@ export function rollDay() {
     { act: 'yesterday', actLabel: 'Gårdagen' });
   log(sv`🌅 Dag ${S.day} börjar – huset rullar vidare`, 'sys');
 }
+/** servern bygger ett nytt hus när det gamla har rullat sina dygn (MAX_DAYS i server/house.mjs): rutan i det nya
+ * @param {number} days hur många dygn det gamla huset hann med */
+export function newHouseNotice(days) {
+  notice('day', sv`🏗️ Ett nytt Tornet`, sv`Det förra huset rullade i ${days} dygn. Nu börjar Hiss-O-Matic 3000 om från dag 1 med nya hyresgäster.`);
+  log(sv`🏗️ Ett nytt Tornet – det förra rullade i ${days} dygn`, 'sys');
+}
 export function newSim(seed, opts = {}) {
   S.seed = seed >>> 0; S.day = opts.day || 1; S.log = []; S.fx = []; S.elevators = [];
   S.learnMem = null; S.learnToday = null; S.notices = []; S.noticeId = 1; S.step = 0; S.acts = [];

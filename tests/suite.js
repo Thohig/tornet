@@ -713,6 +713,28 @@ test('Varuhissen: städvagnar och paket åker bara varuhiss, och den tar bara go
   assert(deliveries > 0, 'inga paket levererades från lastkajen');
   return `${deliveries} leveranser · varuhissen ${trips} stopp · tyngsta avgång ${Math.round(maxKg)} kg (tre förmiddagar)`;
 });
+test('Varuhissen står still länge: städaren och vaktmästaren ställer lasten i förrådet, tar en vanlig hiss och hämtar en ny', () => {
+  sim(62);
+  runUntil(18.5); // (städarna kommer 17:30)
+  const V = /** @type {any} */ (S.elevators.find(e => e.freight));
+  breakDown(V, 'motorn byts'); V.fault.need = 1e6;
+  const own = p => (p.role === 'städare' || p.role === 'vaktmästare') && p.crewId === undefined;
+  /** @type {Set<number>} */
+  const gave = new Set(), back = new Set();
+  let worst = 0;
+  while (hour() < 29.5) {
+    step(DT);
+    for (const p of S.people) {
+      if (!own(p)) continue;
+      if (p.state === 'wait' && p.cargo && p.cargo.kg >= 22) worst = Math.max(worst, S.t - p.waitStart);
+      if (!p.cargo) gave.add(p.id); else if (gave.has(p.id)) back.add(p.id);
+    }
+  }
+  assert(gave.size > 0, 'ingen ställde lasten i förrådet fast varuhissen stod still');
+  assert(worst < 250, `någon med last väntade på varuhissen i ${worst.toFixed(0)} s`);
+  assert(back.size > 0, 'ingen hämtade en ny vagn eller låda');
+  return `${gave.size} ställde lasten i förrådet, ${back.size} hämtade en ny · längsta väntan med last ${worst.toFixed(0)} s`;
+});
 test('Garaget: bilar kör in på morgonen och ut på kvällen', () => {
   sim(1);
   // (de boendes bilar räknas inte – de kommer hem på kvällen)
