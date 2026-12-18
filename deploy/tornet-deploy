@@ -89,7 +89,8 @@ for v in "$U"/versioner/*; do
   case " $keep " in *" $v "*) ;; *) rm -rf "$v" ;; esac
 done
 
-$BYT > /dev/null 2>&1 || true
+# (9>&-: låset följer inte med till bytet – en server som startas därifrån skulle annars hålla det)
+$BYT > /dev/null 2>&1 9>&- || true
 if [ "$(readlink "$DIR/aktuell" 2> /dev/null || true)" = "$U/versioner/$ID" ]; then
   echo "utlagd: $ID"
   exit 0
