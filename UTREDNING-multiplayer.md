@@ -300,7 +300,7 @@ håller `npm run check` grönt och kan committas för sig.
   dygnet, spelarnas val, larmloggen och slitaget.
 - Styrlogiken, slumpen och driftchefen sparas inte i `localStorage` i det gemensamma huset, bara regissören.
 
-### Fas 7 – på den gemensamma servern
+### Fas 7 – på den gemensamma servern (klar 18 december 2026)
 Tornet får ingen egen maskin. Det blir det sjätte spelet på den gemensamma servern i `thohig-server-hetzner`
 (CX23 i Helsingfors, Ubuntu 26.04, Node 22, Caddy, `ufw`, trafikvakten), och följer mönstret där (*Att lägga
 till fler spel*). **Allt i serverrepot ändras där och bara efter att du har sagt ja** – den här planen ändrar
@@ -360,7 +360,7 @@ huset läses in från senaste bilden och fortsätter.
   förrän variabeln finns.
 - Spelet pingar `/ping` bara på den egna datorn (GitHub Pages har ingen).
 
-**Ordningen för att sätta i gång** (efter ditt ja till serverrepots ändringar):
+**Ordningen för att sätta i gång** (gjord 18 december 2026; samma ordning om servern byggs upp igen):
 1. Serverrepot: porten, vägen, trafikvakten och `tyst()` (ovan); Caddyfile ut med `caddy/installera.sh` när
    ingen spelar, och trafikvakten med `trafik/installera.sh`.
 2. En nyckel för utläggningen (`ssh-keygen -t ed25519 -f tornet-deploy -N ''`), och på servern som root
@@ -370,6 +370,13 @@ huset läses in från senaste bilden och fortsätter.
    och Settings › Pages › Source: **GitHub Actions**.
 4. Pusha `main` (eller kör `pages` för hand): Kontroll, sedan servern och sidan. Kontrollera
    `https://<namn>/tornet/halsa` och spelet på https://thohig.github.io/tornet/.
+
+**I gång sedan 18 december 2026:** Caddyfile med `/tornet*` lades ut 09:33 UTC, trafikvakten räknar `tornet`, och
+första versionen kom genom `pages` 10:01 UTC (”utlagd: 1aac144aa75c”). Sidan på GitHub Pages går in i huset med
+samma version och kontrollsummor som servern, och tjänsten använde 42 MB. Den första körningen fastnade i CI:
+servern som `testa.sh` startar ärvde låset i `tornet-deploy` (`flock` finns på Linux men inte på macOS), så nästa
+utläggning väntade i 600 s; låset stängs nu innan bytet startar. Kvar i serverrepot (*Kvar att göra* där):
+säkerhetskopior av `/var/lib/tornet` och extern övervakning av `/tornet/halsa`.
 
 ### Omfattning
 Fas 0 är en halv dag. Fas 1–2 ungefär en halv dag. Fas 3 är **det största enskilda jobbet** och tröskeln för hela

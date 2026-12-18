@@ -1,5 +1,9 @@
 # Ändringar
 
+## 2026-12-18 – Tornet är i gång på den gemensamma servern (multiplayer, fas 7 klar)
+- Huset lever på servern sedan 10:01 UTC, och sidan på GitHub Pages går in i det. Varje push till `main` som går igenom Kontroll lägger ut servern och sidan.
+- **Rättat:** utläggningstestet fastnade i CI. Servern som testet startar ärvde låset i `tornet-deploy` (`flock` finns på Linux men inte på macOS), så nästa utläggning väntade i 600 s.
+
 ## 2026-12-18 – utläggningen till den gemensamma servern (multiplayer, fas 7, Tornets del)
 - **`deploy/`:** tjänsten `tornet` (127.0.0.1:8803, huset i `/var/lib/tornet`, 256 MB och en halv processor – uppmätt 81 MB och 0,3 % med 50 inne), det tvingade kommandot `tornet-deploy`, bytet `tornet-byt`, `installera.sh`, `packa.sh` och `testa.sh` (`npm run deploy-test`, i CI).
 - **Bytet av version sker direkt:** huset sparas och läses in av den nya versionen. Svarar den inte inom 15 s kommer den förra tillbaka med huset som det var före bytet.
