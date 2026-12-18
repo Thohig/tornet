@@ -6,10 +6,11 @@
 // `input.js` – klick, tangenter och alla knappar: `doAction` för `data-act`, nya gränssnittsåtgärder läggs i
 // `extraActions`; vänsterklick i bilden följer person, hiss, korridor (nästa person därinne) eller våning – det
 // finns ingen högerklicksmeny
+import { SKIP_SPEED, nightMark, nightOpen, nightStop } from './night.js';
 import { ACTIONS, queueAct, runActs } from './actions.js';
 import { clamp } from './util.js';
 import { BX0, CAR_H, CAR_W, DOOR_X, FLOOR_H, GROUND_Y, H, INNER_X1, LOBBY, ROOF_Y, TOP, floorY, shaftX } from './config.js';
-import { S, hooks, hour } from './state.js';
+import { S, hooks } from './state.js';
 import { VIEW, camTarget, cv, detachCam, followCar, lookAt, scrollBy, scrollToFloor } from './view.js';
 import { personHead, peopleBehindDoor } from './render.js';
 import { foldInc, select } from './hud.js';
@@ -22,24 +23,23 @@ import { LOC } from './local.js';
 // ---------- Uppspelning och inställningar ----------
 export const SPEEDS = [0.25, 0.5, 1, 2];
 export function setSpeed(v) { skip = null; LOC.speed = v; }
-// ⏩ Spola fram natten: kvällen och natten är långa att sitta igenom, så huset kan köras i SKIP_SPEED× till
-// morgonen. Det stannar av sig självt kl SKIP_TO, när något händer (förvarning eller ny incident) eller när
-// spelaren väljer en fart. Bara uppspelningen går fortare – simuleringen tar samma steg (advance i sim.js).
-export const SKIP_SPEED = 12, SKIP_FROM = 21, SKIP_TO = 29.9;
-/** @type {{ prev: number, inc: number }|null} */
+// ⏩ Spola fram natten (night.js): bara uppspelningen går fortare – simuleringen tar samma steg (advance i sim.js).
+// Spolningen stannar av sig själv när natten är slut eller något händer (nightStop), eller när spelaren väljer en fart.
+export { SKIP_SPEED, SKIP_FROM, SKIP_TO } from './night.js';
+/** @type {{ prev: number, mark: number }|null} */
 let skip = null;
 export const skipping = () => !!skip;
-export const canSkip = () => LOC.started && !S.summaryShown && hour() >= SKIP_FROM && hour() < SKIP_TO - 0.15;
+export const canSkip = () => LOC.started && !S.summaryShown && nightOpen();
 export function toggleSkip() {
   if (skip) { const p = skip.prev; setSpeed(p); return; }
   if (!canSkip()) return;
-  skip = { prev: LOC.speed, inc: S.stats.incidents };
+  skip = { prev: LOC.speed, mark: nightMark() };
   LOC.speed = SKIP_SPEED; LOC.paused = false;
 }
 /** varje gång panelen uppdateras (main.js): spolningen stannar på morgonen eller när något händer */
 export function skipTick() {
   if (!skip) return;
-  if (hour() >= SKIP_TO || hour() < SKIP_FROM || S.warn || S.stats.incidents !== skip.inc || S.summaryShown) setSpeed(skip.prev);
+  if (nightStop(skip.mark) || S.summaryShown) setSpeed(skip.prev);
 }
 export function togglePause() { if (!S.summaryShown) LOC.paused = !LOC.paused; }
 const STRATS = ['smart', 'peak', 'eco', 'nearest', 'random', 'buttons'];

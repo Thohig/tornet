@@ -18,6 +18,14 @@
         "8124"
       ],
       "port": 8124
+    },
+    {
+      "name": "tornet-server",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "server/index.mjs"
+      ],
+      "port": 8803
     }
   ]
 }

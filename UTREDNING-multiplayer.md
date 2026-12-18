@@ -172,7 +172,7 @@ håller `npm run check` grönt och kan committas för sig.
   (`pev` ersätter `S.sel` i people.js). Testerna: kön ger samma hus som direkta åtgärder, och åtgärderna körs i sitt
   steg och i den ordning de kom kring 2³¹.
 
-### Fas 5 – servern (Node, ny mapp `server/`)
+### Fas 5 – servern (Node, ny mapp `server/`) (klar 18 december 2026)
 - WebSocket-server (`ws`) som importerar `src/` direkt. **Ett enda hus** för alla, utan rumskoder: man går in i
   Tornet. Servern kör huset i realtid (30 steg/s) **oavsett om någon är ansluten**.
 - **Servern är klockan:** den skickar turer med 10 Hz (`{tur, steg, åtgärder[]}`) till dem som är anslutna.
@@ -220,6 +220,40 @@ håller `npm run check` grönt och kan committas för sig.
   `caddy/installera.sh` väntar på `"spelare": 0` innan Caddy laddas om, men huset går vidare även då.
 - Lokalt: `node server/index.mjs` på localhost och en post i `.claude/launch.json`. `serve.py` behöver inte
   ändras, eftersom spelet ansluter till servern i stället för att servern lämnar ut filerna.
+- *Byggt:* `server/index.mjs` (spelarna), `server/house.mjs` (huset) och `server/ws.mjs` (WebSocket utan beroenden –
+  inget `npm install` på servern), klienten `src/net.js`, kontrollen `src/actcheck.js`, nattens villkor
+  `src/night.js` och kodens version `src/version.js`. Skillnader mot planen ovan:
+  - En åtgärd gäller i **turens första steg**, inte i *nu + D*. Klienterna kör aldrig längre än serverns senaste
+    steg, så alla har inte hunnit dit när turen kommer, och fördröjningen D behövs inte. Svarstiden blir högst en tur
+    (100 ms) plus nätet.
+  - En ny spelare får en **ny ögonblicksbild** från stegets början, gzippad i en binär ram (≈110 kB kl 17), inte den
+    senast sparade plus loggen. Den sparas per steg, så att många som kommer in samtidigt delar samma bild.
+  - Versionen är en kontrollsumma över simuleringsmodulernas källtext (`codeVersion`). Servern läser filerna, och
+    klienten hämtar samma filer från sin webbserver. Fel version ger `reload`.
+  - Vakten ligger i `tests/watch.js` (`makeWatcher`, och `stuckWatch` för det som fastnar, som också
+    `npm run year` använder). Ett brott mot en regel larmar högst en gång per regel och dygn: en rad i
+    `larm.jsonl`, en ögonblicksbild i `larm/` (högst 20) och driftchefen tillbaka från rasten om hen var på rast (en
+    åtgärd i kön). **Inte byggt:** att servern lagar en hiss eller avslutar en incident själv. En tvingad lagning
+    riskerar att bryta andra regler, och 1 000 dygn visade inget som fastnade. Larmloggen i gränssnittet hör till
+    fas 6, och den dagliga kontrollen som skickar den vidare hör till fas 7.
+  - Gränser: högst 8 förbindelser per IP-adress (IPv6 per /64) och 400 totalt, 4 åtgärder per sekund (10 i följd),
+    meddelanden in högst 2 MB, och en klient som har mer än 8 MB i kö ut kopplas bort. En felrapport (klientens bild
+    när den gled isär) sparas högst en gång per spelare och 10 minuter, och högst 20 ligger kvar. Varken IP-adresser
+    eller namn sparas i rapporterna eller larmen.
+  - Fart och paus i det gemensamma huset, och att klienten visar huset en bit efter servern, hör till gränssnittet i
+    fas 6. `net.advance(dt)` kör ikapp när klienten ligger mer än 15 steg efter.
+- *Testerna:* `npm run server-test` (quick, check och CI) startar en riktig server och prövar:
+  - hälsan, Origin och fel version;
+  - 50 inne, den 51:a i kön, och att den köande kommer in när någon går;
+  - hela klienter i egna processer med samma kontrollsumma som servern, också den som kommer in mitt i;
+  - åtgärderna i samma steg hos alla, och att fel form och för många stoppas;
+  - omröstningen och att natten spolas i 12×, och den som inte svarar på frågan om hen är kvar;
+  - en klient som glider isär med flit, och larmet;
+  - `SIGKILL` och omstart: loggen spelas upp till exakt samma hus som klienten hade, steg för steg;
+  - `SIGTERM`.
+  Testet tar ≈15 s. Testet Åtgärdskontrollen i sviten kräver en form per åtgärd och att alla slumpade
+  spelaråtgärder klarar kontrollen.
+- *Kvar:* klienten är bara prövad i Node. Webbläsaren kopplas in i fas 6.
 
 ### Fas 6 – gränssnittet
 - Ett nytt block i kontrollpanelen (`ORDER` i panels.js): gå in i huset, ditt namn, vilka som är där och

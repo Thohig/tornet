@@ -1,0 +1,220 @@
+// Servertestet (npm run server-test, ingår i check och quick): startar en riktig server (server/index.mjs) på en
+// ledig port med ett eget datakatalog och kör det multiplayer-planen kräver av fas 5:
+//   - hälsan, Origin som inte är tillåten, fel version (klienten laddar om),
+//   - 50 inne och den 51:a i kön, som kommer in när någon går,
+//   - hela klienter i egna processer (tests/netclient.mjs) som kör simuleringen och får samma kontrollsumma som
+//     servern, också den som kommer in mitt i,
+//   - åtgärderna: körs i samma steg hos alla, fel form och för många släpps inte igenom,
+//   - omröstningen om natten (spolar i 12×), den som inte svarar på frågan om hen är kvar släpper sin plats,
+//   - en klient som glider isär skickar en felrapport och får en ny bild, och vakten larmar i larmloggen,
+//   - servern dödas (SIGKILL) och startar om: ögonblicksbilden och loggen spelas upp till exakt samma hus,
+//   - SIGTERM sparar och avslutar.
+// Avslutas med kod 1 om något fallerar.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, cpSync, rmSync, existsSync, statSync, readdirSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { request } from 'node:http';
+import { createInterface } from 'node:readline';
+import { codeVersion } from '../src/version.js';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = 18800 + Math.floor(Math.random() * 1000), URL = `ws://127.0.0.1:${PORT}/tornet`;
+const DATA = mkdtempSync(join(tmpdir(), 'tornet-server-'));
+const VERSION = await codeVersion(n => readFile(join(ROOT, 'src', n), 'utf8'));
+const ENV = { ...process.env, TORNET_PORT: String(PORT), TORNET_DATA: DATA, TORNET_SEED: '7', TORNET_TEMPO: 'kort',
+  TORNET_START_H: '21.3', TORNET_HASH_EVERY: '30', TORNET_SNAP_S: '600', TORNET_IDLE_MS: '3000', TORNET_IDLE_GRACE_MS: '1500', TORNET_MAX_PER_IP: '100', TORNET_STUCK_WAIT: '20' };
+const t0 = performance.now();
+let fails = 0;
+/** @param {boolean} ok @param {string} what */
+function check(ok, what) { console.log(`${ok ? '\x1b[32m✓\x1b[0m' : '\x1b[31m✗\x1b[0m'} ${what}`); if (!ok) fails++; }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** vänta tills fn() är sann (eller tiden går ut) @param {() => any} fn @param {number} ms */
+async function until(fn, ms = 15000) { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn(); if (v) return v; await sleep(50); } return null; }
+
+// ---------- Servern ----------
+/** @type {import('node:child_process').ChildProcess|null} */
+let server = null;
+const serverLog = [];
+async function startServer() {
+  server = spawn(process.execPath, [join(ROOT, 'server', 'index.mjs')], { env: ENV, stdio: ['ignore', 'pipe', 'pipe'] });
+  createInterface({ input: /** @type {any} */ (server.stdout) }).on('line', l => serverLog.push(l));
+  createInterface({ input: /** @type {any} */ (server.stderr) }).on('line', l => serverLog.push(`(fel) ${l}`));
+  const ok = await until(() => serverLog.some(l => l.startsWith('Tornet på')), 30000);
+  if (!ok) { console.log(serverLog.join('\n')); throw new Error('servern startade inte'); }
+}
+/** @returns {Promise<any>} */
+const health = () => new Promise((res, rej) => request({ host: '127.0.0.1', port: PORT, path: '/tornet/halsa' }, r => {
+  let b = ''; r.on('data', d => { b += d; }); r.on('end', () => res(JSON.parse(b)));
+}).on('error', rej).end());
+/** en uppgradering med en viss Origin: statuskoden @param {string} origin */
+const upgradeStatus = origin => new Promise(res => {
+  const req = request({ host: '127.0.0.1', port: PORT, path: '/tornet', headers: { connection: 'Upgrade', upgrade: 'websocket',
+    'sec-websocket-version': '13', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==', origin } });
+  req.on('upgrade', r => { r.socket.destroy(); res(101); });
+  req.on('response', r => res(r.statusCode));
+  req.on('error', () => res(0));
+  req.end();
+});
+
+// ---------- Lätta klienter (räknar bara meddelandena) ----------
+/** @param {{ answerIdle?: boolean, version?: string }} [o] */
+function light(o = {}) {
+  const c = { msgs: /** @type {any[]} */ ([]), state: 'ansluter', name: '', pos: 0, closed: false, ws: /** @type {WebSocket} */ (/** @type {any} */ (null)) };
+  const ws = new WebSocket(URL, /** @type {any} */ ({ headers: { origin: 'http://localhost' } }));
+  c.ws = ws;
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: o.version ?? VERSION }));
+  ws.onmessage = ev => {
+    if (typeof ev.data !== 'string') return;
+    const m = JSON.parse(ev.data);
+    if (m.t === 'turn') return;
+    c.msgs.push(m);
+    if (m.t === 'welcome') { c.state = 'inne'; c.name = m.name; }
+    if (m.t === 'queue') { c.state = 'kö'; c.pos = m.pos; }
+    if (m.t === 'idle' && o.answerIdle !== false) ws.send(JSON.stringify({ t: 'here' }));
+  };
+  ws.onclose = () => { c.closed = true; };
+  ws.onerror = () => {};
+  return c;
+}
+
+// ---------- Hela klienter (egna processer) ----------
+function full() {
+  const p = spawn(process.execPath, [join(ROOT, 'tests', 'netclient.mjs'), URL, VERSION], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const c = { p, ev: /** @type {any[]} */ ([]), last: /** @type {any} */ ({}) };
+  createInterface({ input: /** @type {any} */ (p.stdout) }).on('line', l => { const e = JSON.parse(l); c.ev.push(e); c.last[e.ev] = e; });
+  createInterface({ input: /** @type {any} */ (p.stderr) }).on('line', l => c.ev.push({ ev: 'stderr', line: l }));
+  return c;
+}
+/** @param {ReturnType<typeof full>} c @param {object} cmd */
+const tell = (c, cmd) => /** @type {any} */ (c.p.stdin).write(`${JSON.stringify(cmd)}\n`);
+/** @param {ReturnType<typeof full>} c */
+async function status(c) { delete c.last.status; tell(c, { do: 'status' }); return until(() => c.last.status, 5000); }
+/** @param {ReturnType<typeof full>} c */
+const errors = c => c.ev.filter(e => e.ev === 'stderr' || e.ev === 'desync');
+
+try {
+  await startServer();
+  const h0 = await health();
+  check(h0.spelare === 0 && h0.steg > 0 && h0.version === VERSION, `hälsan svarar utan spelare (dag ${h0.dag}, steg ${h0.steg})`);
+  check(await upgradeStatus('https://example.com') === 403, 'en annan Origin släpps inte in');
+  check(await upgradeStatus('https://thohig.github.io') === 101, 'spelets Origin släpps in');
+  const old = light({ version: 'gammal' });
+  check(!!await until(() => old.msgs.some(m => m.t === 'reload') && old.closed), 'en klient med fel version får ladda om');
+
+  // en hel klient först, sedan fullt hus
+  const c1 = full();
+  check(!!await until(() => c1.last.loaded, 20000), 'en hel klient läser in ögonblicksbilden');
+  const crowd = [];
+  for (let i = 0; i < 49; i++) crowd.push(light());
+  check(!!await until(() => crowd.every(c => c.state === 'inne'), 20000), '50 inne samtidigt');
+  const extra = light();
+  check(!!await until(() => extra.state === 'kö' && extra.pos === 1), 'den 51:a hamnar i kön (nummer 1)');
+  const h1 = await health();
+  check(h1.spelare === 50 && h1.kö === 1, `hälsan: ${h1.spelare} inne, ${h1.kö} i kön`);
+  const names = new Set(crowd.map(c => c.name));
+  check(names.size === 49, 'alla har olika namn');
+  crowd[0].ws.close();
+  check(!!await until(() => extra.state === 'inne'), 'den som köade kommer in när någon går');
+  const s1 = await until(async () => { const s = await status(c1); return s.hashesOk >= 2 && s; });
+  check(s1 && s1.hashesOk >= 2 && s1.desyncs === 0, `den hela klienten har samma kontrollsumma som servern (${s1?.hashesOk} gånger) med 50 inne`);
+  for (const c of [...crowd, extra]) c.ws.close();
+  await until(async () => (await health()).spelare === 1);
+
+  // en till hel klient mitt i, och åtgärderna
+  const c2 = full();
+  check(!!await until(() => c2.last.loaded, 20000), 'en hel klient som kommer in mitt i läser in');
+  tell(c1, { do: 'act', name: 'strategy', args: ['eco'] });
+  tell(c1, { do: 'act', name: 'carOff', args: [99] });
+  tell(c1, { do: 'act', name: 'nosuch', args: [] });
+  const acted = await until(() => {
+    const a = c1.ev.find(e => e.ev === 'acted' && e.name === 'strategy'), b = c2.ev.find(e => e.ev === 'acted' && e.name === 'strategy');
+    return a && b && { a, b };
+  });
+  check(!!acted && acted.a.at === acted.b.at && acted.a.who === c1.last.welcome?.name, `åtgärden körs i samma steg hos båda (${acted?.a.at}), stämplad med ${acted?.a.who}`);
+  check(c1.ev.filter(e => e.ev === 'err').length === 2 && !c2.ev.some(e => e.ev === 'acted' && e.name === 'carOff'), 'en hiss som inte finns och en okänd åtgärd släpps inte igenom');
+  for (let i = 0; i < 20; i++) tell(c1, { do: 'act', name: 'chief', args: [true] });
+  check(!!await until(() => c1.ev.some(e => e.ev === 'err' && /för många/.test(e.why))), 'för många åtgärder i följd släpps inte igenom');
+
+  // omröstningen om natten: två inne, båda måste säga ja
+  tell(c1, { do: 'skip', yes: true });
+  check(!!await until(() => c2.ev.some(e => e.ev === 'vote' && e.open && e.yes === 1 && e.need === 2)), 'förslaget att spola fram natten syns hos den andra (1 ja, 2 behövs)');
+  tell(c2, { do: 'skip', yes: true });
+  check(!!await until(async () => (await health()).spolar), 'två ja av två: natten spolas fram');
+  const a = await health(); await sleep(1000); const b = await health();
+  check(b.steg - a.steg > 200, `servern kör fortare när natten spolas (${b.steg - a.steg} steg på en sekund)`);
+  tell(c1, { do: 'skip', yes: false });
+  check(!!await until(async () => !(await health()).spolar), 'ett nej när det spolar stoppar det');
+
+  // den som inte svarar på frågan om hen är kvar
+  const sleepy = light({ answerIdle: false });
+  check(!!await until(() => sleepy.msgs.some(m => m.t === 'bye' && m.why === 'idle') && sleepy.closed, 10000), 'den som inte svarar på frågan om hen är kvar släpper sin plats');
+  check(!c1.ev.some(e => e.ev === 'bye'), 'de hela klienterna (som svarar) är kvar');
+
+  // en klient som glider isär: felrapporten sparas, och den får en ny ögonblicksbild och stämmer igen
+  tell(c2, { do: 'corrupt' });
+  check(!!await until(() => c2.ev.some(e => e.ev === 'desync')), 'en klient som har glidit isär märker det vid nästa kontrollsumma');
+  const okBefore = (await status(c2)).hashesOk;
+  check(!!await until(async () => (await status(c2)).hashesOk >= okBefore + 2) && existsSync(join(DATA, 'rapporter')) && readdirSync(join(DATA, 'rapporter')).length === 1,
+    'den skickar en felrapport, får en ny ögonblicksbild och stämmer igen');
+  c2.ev = c2.ev.filter(e => e.ev !== 'desync');
+
+  await sleep(1500);
+  const s1b = await status(c1), s2 = await status(c2);
+  check(s1b.hashesOk > s1.hashesOk && s2.hashesOk >= 3 && !errors(c1).length && !errors(c2).length,
+    `båda klienterna har samma kontrollsumma som servern hela tiden (${s1b.hashesOk} och ${s2.hashesOk} jämförelser, ingen glidning)`);
+
+  // vakten i drift (gränsen för hur länge någon får köa är 20 s i testet): en rad i larmloggen och en ögonblicksbild
+  const larm = await until(() => existsSync(join(DATA, 'larm.jsonl')) && readFileSync(join(DATA, 'larm.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)), 30000);
+  check(!!larm && larm.some(x => x.regel === 'wait' && existsSync(join(DATA, 'larm', x.bild))) && !/127\.0\.0\.1|::1/.test(JSON.stringify(larm)),
+    `vakten larmar med en rad i larmloggen och en ögonblicksbild, utan IP-adresser (${larm ? larm[0].text : 'inget larm'})`);
+
+  // servern dör: ögonblicksbilden och loggen ger exakt samma hus
+  tell(c1, { do: 'act', name: 'strategy', args: ['peak'] });
+  await until(() => c1.ev.some(e => e.ev === 'acted' && e.name === 'strategy' && e.at > (acted?.a.at ?? 0)));
+  /** @type {any} */ (server).kill('SIGKILL');
+  await until(() => c1.ev.some(e => e.ev === 'closed'), 5000);
+  const copy = mkdtempSync(join(tmpdir(), 'tornet-kopia-'));
+  cpSync(DATA, copy, { recursive: true });
+  delete c1.last.hashes; tell(c1, { do: 'hashes' });
+  const hist = new Map((await until(() => c1.last.hashes, 5000))?.list || []);
+  const replay = spawn(process.execPath, ['--input-type=module', '-e', `
+    const { House } = await import(${JSON.stringify(join(ROOT, 'server', 'house.mjs'))});
+    const h = [];
+    const house = new House({ dir: ${JSON.stringify(copy)}, log: () => {}, replayHash: (s, x) => { h.push([s, x]); if (h.length > 2000) h.shift(); } });
+    console.log(JSON.stringify({ h, acts: house.replayed.acts, steps: house.replayed.steps }));`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let rout = ''; replay.stdout.on('data', d => { rout += d; });
+  await until(() => replay.exitCode !== null, 60000);
+  const r = JSON.parse(rout || '{"h":[],"acts":0,"steps":0}'), common = /** @type {[number, string][]} */ (r.h).filter(([s]) => hist.has(s));
+  check(common.length > 100 && r.acts >= 3 && common.every(([s, x]) => hist.get(s) === x),
+    `omstarten spelar upp loggen till samma hus som klienten hade (${r.steps} steg och ${r.acts} åtgärder, de sista ${common.length} stegen jämförda)`);
+  rmSync(copy, { recursive: true, force: true });
+  const lastStep = Math.max(...hist.keys());
+  tell(c1, { do: 'quit' }); tell(c2, { do: 'quit' });
+
+  serverLog.length = 0;
+  await startServer();
+  const h2 = await health();
+  check(h2.steg >= lastStep, `efter omstarten fortsätter huset där det var (steg ${h2.steg} ≥ ${lastStep})`);
+  const c3 = full();
+  check(!!await until(() => c3.last.loaded, 20000), 'en klient läser in huset efter omstarten');
+  check(!!await until(async () => { const s = await status(c3); return s.hashesOk >= 2; }, 10000) && !errors(c3).length, 'och har samma kontrollsumma som servern');
+  tell(c3, { do: 'quit' });
+
+  const before = statSync(join(DATA, 'hus.json.gz')).mtimeMs;
+  /** @type {any} */ (server).kill('SIGTERM');
+  check(!!await until(() => /** @type {any} */ (server).exitCode !== null, 5000) && /** @type {any} */ (server).exitCode === 0
+    && statSync(join(DATA, 'hus.json.gz')).mtimeMs >= before, 'SIGTERM sparar huset och avslutar');
+  check(existsSync(join(DATA, 'logg.jsonl')), 'loggen efter ögonblicksbilden finns');
+} catch (err) {
+  console.log(err); fails++;
+} finally {
+  if (server && server.exitCode === null) server.kill('SIGKILL');
+  if (fails) console.log(`\nServerns logg:\n${serverLog.slice(-30).join('\n')}`);
+  rmSync(DATA, { recursive: true, force: true });
+}
+console.log(`\n${fails ? `\x1b[31m✗ ${fails} fel` : '\x1b[32m✓ servern klarar allt'}\x1b[0m på ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+process.exit(fails ? 1 : 0);

@@ -1,5 +1,14 @@
 # Ändringar
 
+## 2026-12-18 – servern: ett hus för alla som lever dygnet runt (multiplayer, fas 5)
+- **Servern** (`npm run server`, `server/`): huset går i realtid oavsett om någon är inne, och servern är klockan. Var 100:e ms skickar den en tur med stegnumret, åtgärderna och ibland kontrollsumman. Högst 50 är inne, och fler väntar i en kö. Den som inte har gjort något på 30 minuter får frågan om hen är kvar. Omröstningen om att spola fram natten avgörs med mer än hälften ja. Huset sparas på disken var 5:e minut med en logg efter bilden, och efter en omstart fortsätter det exakt där det var. Servern följer den gemensamma serverns regler: 127.0.0.1:8803, Origin, gränser per IP-adress och hälsan `/tornet/halsa`.
+- **Klienten** (`src/net.js`) läser in serverns ögonblicksbild och kör simuleringen fram till serverns steg. Den jämför kontrollsummorna och hämtar en ny bild, med en felrapport, om den glider isär. Gränssnittet kopplas in i fas 6.
+- **Åtgärdskontrollen** (`src/actcheck.js`): servern släpper bara igenom åtgärder med rätt namn och argument.
+- **Nattens spolning** stannar på samma villkor i spelet och på servern (`src/night.js`).
+- **Kodens version** (`src/version.js`): en kontrollsumma över simuleringens källtext, och en klient med en annan version laddar om.
+- **Vakten** ligger i `tests/watch.js`, som testsviten, `npm run year` och servern använder. Servern larmar i en larmlogg med en ögonblicksbild.
+- `npm run server-test` prövar allt mot en riktig server och ingår i quick, check och CI. CI kör nu också determinismkontrollen.
+
 ## 2026-12-18 – huset går att spara, och åtgärderna gäller i ett bestämt steg (multiplayer, fas 3–4)
 - **Spara och läsa in:** `saveState()`/`loadState()` i sync.js gör huset till JSON och tillbaka, och det fortsätter exakt där det var (samma kontrollsumma), också mitt i en incident och över dygnsskiftet. Slumpströmmarnas lägen och tempot följer med. Dygnets schema är data i stället för funktioner.
 - **Äldre ögonblicksbilder:** bilden har en version (`SAVE_VERSION`) och översättningar (`MIGRATIONS`); fält som saknas får sina startvärden (`initialState()` i state.js). `tests/snapshots/v1.json` (`npm run snapshot`) läses in av testerna.

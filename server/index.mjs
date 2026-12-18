@@ -1,0 +1,244 @@
+// Tornets server: ett enda hus för alla (house.mjs) som lever dygnet runt, och spelarna som går in i det över
+// WebSocket. node server/index.mjs (lokalt: http://localhost:8803, spelet ansluter till ws://localhost:8803/tornet).
+//
+// Den gemensamma serverns regler (docs/gemensam-server.md i thohig-server-hetzner): lyssnar bara på 127.0.0.1
+// (Caddy framför), tar bara emot Origin https://thohig.github.io (och localhost), gränser per IP-adress (IPv6 per
+// /64), X-Forwarded-For bara från 127.0.0.1, IP-adresser bara i minnet. Hälsan /tornet/halsa ändrar ingenting.
+//
+// Protokollet (JSON i textramar; ögonblicksbilden gzippad i en binär ram):
+//   klienten → hello {v}, act {name, args}, skip {yes}, here, desync {at, h}, report {at, h, snap}
+//   servern  → welcome {name, players, max}, snap {step} + binär ram, turn {n, s, a, h?}, queue {pos},
+//              players {list}, vote {…}, idle, bye {why}, reload, err {why}
+// Högst MAX_PLAYERS är inne; fler väntar i kön och kommer in när någon går. Den som inte har gjort något på
+// IDLE_MS får frågan idle och släpper sin plats om den inte svarar here inom IDLE_GRACE_MS.
+//
+// Miljövariabler: TORNET_PORT (8803), TORNET_HOST (127.0.0.1), TORNET_DATA (server/data), TORNET_ORIGINS (komma),
+// och för testerna TORNET_SEED, TORNET_TEMPO, TORNET_START_H, TORNET_HASH_EVERY, TORNET_SNAP_S, TORNET_IDLE_MS,
+// TORNET_IDLE_GRACE_MS, TORNET_MAX_PLAYERS, TORNET_MAX_PER_IP, TORNET_STUCK_WAIT (sekunder i kö före larm).
+import { createServer } from 'node:http';
+import { randomInt } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { accept } from './ws.mjs';
+import { House } from './house.mjs';
+import { S } from '../src/state.js';
+import { NAMES } from '../src/config.js';
+import { checkAct, SERVER_ONLY } from '../src/actcheck.js';
+import { codeVersion } from '../src/version.js';
+import { nightOpen } from '../src/night.js';
+import { SAVE_VERSION } from '../src/sync.js';
+
+const env = process.env, here = dirname(fileURLToPath(import.meta.url));
+const num = (k, d) => (env[k] !== undefined ? +env[k] : d);
+const PORT = num('TORNET_PORT', 8803), HOST = env.TORNET_HOST || '127.0.0.1';
+const DATA = env.TORNET_DATA || join(here, 'data');
+const ORIGINS = (env.TORNET_ORIGINS || 'https://thohig.github.io').split(',').map(s => s.trim()).filter(Boolean);
+const MAX_PLAYERS = num('TORNET_MAX_PLAYERS', 50), MAX_PER_IP = num('TORNET_MAX_PER_IP', 8), MAX_CONNS = 400;
+const IDLE_MS = num('TORNET_IDLE_MS', 30 * 60_000), IDLE_GRACE_MS = num('TORNET_IDLE_GRACE_MS', 60_000);
+const ACTS_PER_S = 4, ACTS_BURST = 10, VOTE_S = 30, VOTE_COOLDOWN_S = 120, REPORT_EVERY_S = 600, REPORTS_MAX = 20;
+const MAX_IN = 2 << 20, MAX_OUT = 8 << 20, TURN_MS = 100;
+
+const VERSION = await codeVersion(n => readFile(join(here, '..', 'src', n), 'utf8'));
+const house = new House({
+  dir: DATA, hashEvery: num('TORNET_HASH_EVERY', 300), snapEveryS: num('TORNET_SNAP_S', 300),
+  seed: env.TORNET_SEED ? +env.TORNET_SEED : undefined, stuck: env.TORNET_STUCK_WAIT ? { wait: +env.TORNET_STUCK_WAIT } : {}, tempo: env.TORNET_TEMPO, startH: env.TORNET_START_H ? +env.TORNET_START_H : undefined,
+});
+
+/**
+ * @typedef {{ conn: import('./ws.mjs').Conn, ip: string, name: string, state: 'hello'|'queue'|'in',
+ *   active: number, asked: number, tokens: number, tokenT: number, reportAt: number, proposeAt: number }} Player
+ */
+/** @type {Set<Player>} */
+const conns = new Set();
+/** @type {Player[]} */
+const queue = [];
+const inside = () => [...conns].filter(p => p.state === 'in');
+/** @param {Player} p @param {object} msg */
+const send = (p, msg) => p.conn.send(JSON.stringify(msg));
+/** @param {object} msg */
+const toAll = msg => { const s = JSON.stringify(msg); for (const p of inside()) p.conn.send(s); };
+
+// ---------- IP-adresser (bara i minnet) ----------
+/** @param {import('node:http').IncomingMessage} req */
+function clientIp(req) {
+  let ip = req.socket.remoteAddress || '';
+  if (ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1') {
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+    if (xff.length) ip = xff[xff.length - 1]; // (Caddy lägger klientens adress sist)
+  }
+  ip = ip.replace(/^::ffff:/, '');
+  // (IPv6: en hel /64 räknas som en adress – en enda anslutning har ofta tusentals)
+  return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
+}
+/** @param {string|undefined} o */
+const originOk = o => !!o && (ORIGINS.includes(o) || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o));
+
+// ---------- Spelarna ----------
+function freshName() {
+  const used = new Set([...conns].map(p => p.name));
+  const free = NAMES.filter(n => !used.has(n));
+  return free.length ? free[randomInt(free.length)] : `Gäst ${randomInt(1000, 9999)}`;
+}
+/** @param {Player} p */
+function admit(p) {
+  p.state = 'in'; p.active = Date.now(); p.asked = 0;
+  send(p, { t: 'welcome', name: p.name, max: MAX_PLAYERS, players: inside().map(q => q.name), v: VERSION });
+  const snap = house.snapForJoin();
+  send(p, { t: 'snap', step: snap.step, bytes: snap.data.length });
+  p.conn.sendBinary(snap.data);
+  sendVote(p);
+  toAll({ t: 'players', list: inside().map(q => q.name) });
+}
+function fillFromQueue() {
+  while (queue.length && inside().length < MAX_PLAYERS) admit(/** @type {Player} */ (queue.shift()));
+  queue.forEach((p, i) => send(p, { t: 'queue', pos: i + 1 }));
+}
+/** @param {Player} p */
+function leave(p) {
+  if (!conns.delete(p)) return;
+  const i = queue.indexOf(p);
+  if (i >= 0) queue.splice(i, 1);
+  if (p.state === 'in') {
+    vote.yes.delete(p.name); vote.no.delete(p.name);
+    toAll({ t: 'players', list: inside().map(q => q.name) });
+    countVote();
+    if (!inside().length) house.stopSkip('ingen är inne');
+  }
+  fillFromQueue();
+}
+
+// ---------- Omröstningen om natten ----------
+const vote = { open: false, by: '', until: 0, yes: /** @type {Set<string>} */ (new Set()), no: /** @type {Set<string>} */ (new Set()) };
+const voteMsg = () => ({ t: 'vote', open: vote.open, skipping: !!house.skip, by: vote.by, yes: vote.yes.size, no: vote.no.size,
+  players: inside().length, need: Math.floor(inside().length / 2) + 1, left: vote.open ? Math.max(0, Math.ceil((vote.until - Date.now()) / 1000)) : 0 });
+/** @param {Player} [p] */
+const sendVote = p => (p ? send(p, voteMsg()) : toAll(voteMsg()));
+function countVote() {
+  if (!vote.open) return;
+  const need = Math.floor(inside().length / 2) + 1;
+  if (vote.yes.size >= need) {
+    vote.open = false;
+    if (nightOpen()) house.startSkip();
+    sendVote();
+  } else if (Date.now() > vote.until || vote.no.size > inside().length - need) { vote.open = false; sendVote(); }
+}
+/** @param {Player} p @param {boolean} yes */
+function onSkip(p, yes) {
+  if (house.skip) { if (!yes) { house.stopSkip(`${p.name} ville sluta`); } return; }
+  if (!vote.open) {
+    if (!yes || !nightOpen()) return;
+    if (Date.now() < p.proposeAt) { send(p, { t: 'err', why: 'vänta en stund innan du föreslår igen' }); return; }
+    p.proposeAt = Date.now() + VOTE_COOLDOWN_S * 1000;
+    Object.assign(vote, { open: true, by: p.name, until: Date.now() + VOTE_S * 1000 });
+    vote.yes.clear(); vote.no.clear();
+  }
+  (yes ? vote.yes : vote.no).add(p.name);
+  (yes ? vote.no : vote.yes).delete(p.name);
+  countVote();
+  if (vote.open) sendVote();
+}
+house.onSkipEnd = why => { toAll({ ...voteMsg(), stopped: why }); };
+
+// ---------- Meddelanden ----------
+/** @param {Player} p @param {string} text */
+function onMessage(p, text) {
+  let m;
+  try { m = JSON.parse(text); } catch { p.conn.close(1007, 'inte JSON'); return; }
+  if (!m || typeof m !== 'object') return;
+  if (p.state === 'hello') {
+    if (m.t !== 'hello') { p.conn.close(1008, 'hello först'); return; }
+    if (m.v !== VERSION) { send(p, { t: 'reload', v: VERSION }); p.conn.close(1000, 'ny version'); return; }
+    p.state = 'queue';
+    queue.push(p);
+    fillFromQueue();
+    return;
+  }
+  if (p.state !== 'in') return;
+  p.active = Date.now(); p.asked = 0;
+  if (m.t === 'act') {
+    const now = Date.now();
+    p.tokens = Math.min(ACTS_BURST, p.tokens + (now - p.tokenT) / 1000 * ACTS_PER_S); p.tokenT = now;
+    if (p.tokens < 1) { send(p, { t: 'err', why: 'för många åtgärder' }); return; }
+    p.tokens--;
+    const why = SERVER_ONLY.has(m.name) ? 'bara servern' : checkAct(m.name, m.args);
+    if (why) { send(p, { t: 'err', why: `${m.name}: ${why}` }); return; }
+    house.addAct(p.name, m.name, m.args);
+  } else if (m.t === 'skip') onSkip(p, !!m.yes);
+  else if (m.t === 'here') { /* (aktiv igen) */ }
+  else if (m.t === 'desync') {
+    house.o.log(`Klienten ${p.name} gled isär i steg ${m.at} – får en ny ögonblicksbild`);
+    const snap = house.snapForJoin();
+    send(p, { t: 'snap', step: snap.step, bytes: snap.data.length });
+    p.conn.sendBinary(snap.data);
+  } else if (m.t === 'report') saveReport(p, m);
+}
+/** felrapporten från en klient som gled isär: dess ögonblicksbild och steg (utan IP-adress) @param {Player} p @param {any} m */
+async function saveReport(p, m) {
+  if (Date.now() < p.reportAt) return;
+  p.reportAt = Date.now() + REPORT_EVERY_S * 1000;
+  const { readdir, rm, writeFile } = await import('node:fs/promises');
+  const dir = join(DATA, 'rapporter');
+  const old = (await readdir(dir)).sort();
+  while (old.length >= REPORTS_MAX) await rm(join(dir, /** @type {string} */ (old.shift())));
+  const { gzipSync } = await import('node:zlib');
+  await writeFile(join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}-steg${Number(m.at) | 0}.json.gz`),
+    gzipSync(JSON.stringify({ at: m.at, h: m.h, serverStep: S.step, version: VERSION, snap: m.snap })));
+}
+
+// ---------- HTTP och WebSocket ----------
+const server = createServer((req, res) => {
+  if (req.method === 'GET' && (req.url === '/tornet/halsa' || req.url === '/halsa')) {
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ spelare: inside().length, kö: queue.length, dag: S.day, steg: S.step, version: VERSION, bild: SAVE_VERSION, spolar: !!house.skip }));
+    return;
+  }
+  res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+  res.end('Tornet – här finns bara huset (WebSocket /tornet) och hälsan (/tornet/halsa)\n');
+});
+server.on('upgrade', (req, socket, head) => {
+  const deny = (/** @type {string} */ code) => socket.end(`HTTP/1.1 ${code}\r\nConnection: close\r\n\r\n`);
+  if (req.url !== '/tornet' && req.url !== '/') return deny('404 Not Found');
+  if (!originOk(req.headers.origin)) return deny('403 Forbidden');
+  const ip = clientIp(req);
+  if (conns.size >= MAX_CONNS || [...conns].filter(p => p.ip === ip).length >= MAX_PER_IP) return deny('429 Too Many Requests');
+  const conn = accept(req, /** @type {import('node:net').Socket} */ (socket), head, { maxIn: MAX_IN, maxOut: MAX_OUT });
+  if (!conn) return;
+  /** @type {Player} */
+  const p = { conn, ip, name: '', state: 'hello', active: Date.now(), asked: 0, tokens: ACTS_BURST, tokenT: Date.now(), reportAt: 0, proposeAt: 0 };
+  p.name = freshName();
+  conns.add(p);
+  conn.on('message', t => onMessage(p, t));
+  conn.on('close', () => leave(p));
+  // (den som aldrig säger hello släpps)
+  setTimeout(() => { if (p.state === 'hello') conn.close(1008, 'inget hello'); }, 10_000).unref();
+});
+
+// ---------- Klockan ----------
+let lastTurn = performance.now();
+const tick = setInterval(() => {
+  const now = performance.now(), sec = (now - lastTurn) / 1000;
+  lastTurn = now;
+  const t = house.turn(sec);
+  if (inside().length) toAll({ t: 'turn', ...t });
+  // (omröstningen som tar slut av sig själv; den som har varit borta länge)
+  if (vote.open) countVote();
+  const ms = Date.now();
+  for (const p of inside()) {
+    if (!p.asked && ms - p.active > IDLE_MS) { p.asked = ms; send(p, { t: 'idle' }); }
+    else if (p.asked && ms - p.asked > IDLE_GRACE_MS) { send(p, { t: 'bye', why: 'idle' }); p.conn.close(1000, 'borta'); }
+  }
+}, TURN_MS);
+
+server.listen(PORT, HOST, () => house.o.log(`Tornet på http://${HOST}:${PORT} (ws /tornet, hälsan /tornet/halsa) · version ${VERSION} · dag ${S.day} steg ${S.step}`));
+
+/** spara och stäng: en ny version av koden startar sedan och läser in huset */
+function shutdown() {
+  clearInterval(tick);
+  for (const p of conns) { send(p, { t: 'bye', why: 'omstart' }); p.conn.close(1012, 'omstart'); }
+  house.close();
+  server.close();
+  setTimeout(() => process.exit(0), 200).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

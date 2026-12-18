@@ -38,5 +38,9 @@ jobs:
         run: node tools/lines.mjs
       - name: Språkmallar
         run: node tools/lang.mjs --check
+      - name: Determinismen
+        run: node tools/determinism.mjs
       - name: Tester
         run: npm test
+      - name: Servern
+        run: node tests/server.mjs

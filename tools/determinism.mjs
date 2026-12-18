@@ -7,7 +7,7 @@
 // Math.random (utom grafikens vrand i rng.js), vrand/vpick, Date och performance.now (bara rng.js-strömmarna och S.t).
 //
 // Simuleringens moduler = allt som sim.js och actions.js importerar, direkt eller via andra moduler (de importerar
-// aldrig gränssnittet). Avslutas med kod 1 om något hittades.
+// aldrig gränssnittet), och det multiplayer kör med dem: night.js, actcheck.js och klienten net.js. Avslutas med kod 1 om något hittades.
 import { readFileSync } from 'node:fs';
 import * as acorn from 'acorn';
 import * as walk from 'acorn-walk';
@@ -17,7 +17,7 @@ const BAD_MATH = new Set(['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 
   'acosh', 'atanh', 'exp', 'expm1', 'log', 'log2', 'log10', 'log1p', 'pow', 'hypot', 'cbrt', 'random']);
 
 const files = new Map();
-const todo = ['sim.js', 'actions.js'];
+const todo = ['sim.js', 'actions.js', 'night.js', 'actcheck.js', 'net.js'];
 while (todo.length) {
   const f = todo.pop();
   if (files.has(f)) continue;
