@@ -1,14 +1,15 @@
 // Det gemensamma huset i gränssnittet (multiplayer, fas 6): sidan ansluter till servern (net.js), läser in huset och
 // visar det. Allt spelaren gör går till servern (onlineAct), som lägger det i kön åt alla. Här finns det som bara
 // gäller fönstret: rutan medan sidan ansluter, köar eller när servern är nere (och försöker igen), frågan om man är
-// kvar, panelblocket ”Tornet tillsammans” (ditt namn, vilka som är inne, omröstningen om natten) och rutan med det
+// kvar, panelblocket ”Tornet tillsammans” (hur många som är inne – öppnar vyn Huset – och omröstningen om natten) och rutan med det
 // som hänt sedan man var här sist. Simuleringen påverkas bara av det servern skickar.
 //
 // Översikt:
 // `serverUrl()` – adressen: ?server= i adressen, annars sidans <meta name="tornet-server"> (fas 7 skriver in den),
 // annars ws://<datorn>:8803/tornet när sidan körs lokalt, annars ingen (= stängt); `isOnline(repro)` = det
 // gemensamma huset (inte ?seed=, ?lokal, provspelningen eller testerna); `startOnline(loaded)`, `onlineTick(dt)`,
-// `onlineAct(namn, …)`, `onlineSkip()`, `ONL` (läget, spelarna, omröstningen), `togetherHtml()`, `awayHtml()`
+// `onlineAct(namn, …)`, `onlineSkip()`, `ONL` (läget, spelarna, omröstningen), `togetherHtml()`, `insideHtml()` (ditt
+// namn och vilka som är inne, i vyn Huset), `awayHtml()`
 import { S, hour } from './state.js';
 import { connectHouse } from './net.js';
 import { codeVersion } from './version.js';
@@ -214,17 +215,29 @@ export function repaintOnline() { boxKey = ''; paintBox(); }
 // ---------- Panelblocket: Tornet tillsammans ----------
 /** blocket i kontrollpanelen (panels.js) */
 export function togetherHtml() {
-  const others = ONL.players.filter(n => n !== LOC.me), V = ONL.vote;
-  const list = others.length ? `${esc(others.slice(0, 10).join(', '))}${others.length > 10 ? sv` och ${others.length - 10} till` : ''}` : '';
-  let vote = '';
-  if (V && V.skipping) vote = `<div class="tg-vote">⏩ ${sh`Natten spolas fram – ${V.yes} röstade ja.`} <button class="btn xs" data-act="skip">Sluta spola</button></div>`;
-  else if (V && V.open) {
-    vote = `<div class="tg-vote">⏩ ${sh`${esc(V.by)} vill spola fram natten · ${V.yes} av ${V.need} ja behövs (${V.left} s)`}`
+  const n = ONL.players.filter(x => x !== LOC.me).length;
+  const row = `<button class="tg-row" data-act="view:house" data-hint="<b>🏢 Huset</b><br>Vilka som är inne, husets inställningar och vem som valde vad">`
+    + `👥 ${n ? sv`Du och ${n} till i huset` : 'Du är ensam i huset just nu'}<span class="dim">🏢 Huset ›</span></button>`;
+  return row + voteHtml() + (ONL.err ? `<div class="tg-err">⚠️ ${esc(ONL.err.text)}</div>` : '');
+}
+/** omröstningen om natten: pågår, spolar eller avbruten ('' = ingen) */
+function voteHtml() {
+  const V = ONL.vote;
+  if (V && V.skipping) return `<div class="tg-vote">⏩ ${sh`Natten spolas fram – ${V.yes} röstade ja.`} <button class="btn xs" data-act="skip">Sluta spola</button></div>`;
+  if (V && V.open) {
+    return `<div class="tg-vote">⏩ ${sh`${esc(V.by)} vill spola fram natten · ${V.yes} av ${V.need} ja behövs (${V.left} s)`}`
       + (ONL.myVote === null ? ` <button class="btn xs" data-act="vote:yes">Ja</button><button class="btn xs" data-act="vote:no">Nej</button>` : ` <span class="dim">${ONL.myVote ? 'Du röstade ja.' : 'Du röstade nej.'}</span>`) + '</div>';
-  } else if (V && V.stopped) vote = `<div class="tg-vote dim">${stopText(V.stopped)}</div>`;
-  return `<div class="tg-me">👤 ${sh`Du heter ${`<b>${esc(LOC.me)}</b>`} i huset.`} <button class="btn xs" data-act="rename" data-hint="Ett nytt namn ur listan – du kan inte skriva ett eget">🎲 Nytt namn</button></div>`
-    + `<div class="tg-who">${others.length ? sh`${others.length + 1} inne: du och ${list}.` : 'Du är ensam i huset just nu.'}</div>`
-    + vote + (ONL.err ? `<div class="tg-err">⚠️ ${esc(ONL.err.text)}</div>` : '');
+  }
+  if (V && V.stopped) return `<div class="tg-vote dim">${stopText(V.stopped)}</div>`;
+  return '';
+}
+/** vyn Huset (panels.js): ditt namn och vilka som är inne */
+export function insideHtml() {
+  const others = ONL.players.filter(n => n !== LOC.me);
+  const list = others.length ? `${esc(others.slice(0, 30).join(', '))}${others.length > 30 ? sv` och ${others.length - 30} till` : ''}` : '';
+  return `<div class="hs-h"><span>${sv`👥 Inne nu (${others.length + 1})`}</span></div>`
+    + `<div class="tg-me">${sh`Du heter ${`<b>${esc(LOC.me)}</b>`} i huset.`} <button class="btn xs" data-act="rename" data-hint="Ett nytt namn ur listan – du kan inte skriva ett eget">🎲 Nytt namn</button></div>`
+    + `<div class="tg-who">${others.length ? sh`Med dig: ${list}.` : 'Du är ensam i huset just nu.'}</div>`;
 }
 
 // ---------- Medan du var borta ----------

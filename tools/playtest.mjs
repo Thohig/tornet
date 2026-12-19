@@ -70,6 +70,8 @@ const MOMENTS = [
   { name: 'frö7-incident1', seed: 7, inc: 0, views: ['dator'] },
   { name: 'frö7-incident2', seed: 7, inc: 1, views: ['dator'] },
   { name: 'frö33-incident1', seed: 33, inc: 0, views: ['dator'] },
+  // vyn Huset i panelen (act = en knapp i panelen som trycks före bilden)
+  { name: 'frö21-huset', q: 'seed=21&h=10.2', act: 'view:house', views: ['dator'] },
 ];
 
 /** Texten i bilden i senaste bildrutan (TEXTLOG i pixart.js): det som ritas över annan text, och alla texter
@@ -236,6 +238,7 @@ async function eyes() {
       await page.goto(`http://localhost:${PORT}/?${q}&lang=${LANG}`);
       await page.evaluate(async () => { await document.fonts.ready; (await import('/src/pixart.js')).TEXTLOG.on = true; });
       await page.evaluate(STARTED_JS);
+      if (m.act) await page.evaluate(async a => (await import('/src/input.js')).doAction(a), m.act);
       await page.clock.runFor(1500); // (kameran hinner fram till det den följer, panelen ritas)
       // en sista bildruta med fast animationstid (LOC.anim räknas upp med bildrutornas tid: tv:n som flimrar …);
       // klockan står still, så ingen ny bildruta hinner ritas före skärmdumpen

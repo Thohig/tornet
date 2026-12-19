@@ -38,6 +38,9 @@ const makeInit = () => ({
   // KNAPPAR-läget: hallanrop { 'grupp|våning|riktning': anrop } och hur ofta folk trycker fel (av/lite/mycket)
   calls: /** @type {Record<string, import('./buttons.js').HallCall>} */ ({}), mistakes: 'lite',
   // drift: underhåll 'natt' (nattservice) eller 'fel' (bara när något går sönder), när teknikern kommer, rusningsläge
+  // de gemensamma inställningarna (styrlogiken, driftchefen, slumpen, felknappar, underhåll): vem som ändrade var och en
+  // senast (playerSet i chief.js; who = '' i det lokala huset) – följer med över dygnen som inställningarna själva
+  setBy: /** @type {Record<string, { who: string, text: string, day: number, time: string }>} */ ({}),
   maint: 'natt', techCallAt: /** @type {number|null} */ (null), foreman: /** @type {{ car: number, at: number }|null} */ (null), pano: /** @type {import('./pano.js').Pano|null} */ (null),
   // extra tekniker: samtalet till hissjouren (syns i grafiken) och när kollegan kommer
   techCall: /** @type {{ by: number, t0: number, until: number, n: number, cars: number[], trapped?: string|null }|null} */ (null), extraAt: /** @type {number|null} */ (null), peakMode: /** @type {string|null} */ (null),

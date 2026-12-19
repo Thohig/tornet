@@ -376,6 +376,24 @@ body.cinema #side{display:none !important}
 .b-together .tg-me,.b-together .tg-who,.b-together .tg-vote,.b-together .tg-err{margin:2px 0;line-height:1.35}
 .b-together .tg-err{color:#a00000}
 .b-together .btn.xs{margin-left:4px}
+.b-together .tg-row{display:flex;width:100%;gap:6px;align-items:center;justify-content:space-between;font:inherit;text-align:left;cursor:pointer;
+  background:var(--face);color:#000;border:0;box-shadow:var(--raised);padding:3px 6px}
+.b-together .tg-row:active{box-shadow:var(--sunken)}
+/* ---------- Vyn Huset (panels.js): avdelningar med en grå rubrik, märket gäller alla / bara du ---------- */
+.b-view .hs{margin:0 0 6px;padding:0 0 4px;border-bottom:1px solid var(--shade)}
+.b-view .hs:last-child{border-bottom:0}
+.hs-h{display:flex;align-items:center;justify-content:space-between;gap:4px;font-weight:700;margin:3px 0 2px}
+.hs-tag{font-weight:400;font-size:10px;padding:0 4px;box-shadow:var(--sunken);background:#fff}
+.hs-tag.all{background:var(--note)}
+.hs-by{font-size:10.5px;color:#303030;margin:1px 0 2px}
+.hs-ch{font-size:11px;line-height:1.35;margin:1px 0}
+.hs-ch .lt{color:#505050;margin-right:2px}
+.hs-cars{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;margin:3px 0}
+.hs-car{display:flex;align-items:center;gap:4px;cursor:pointer}
+.hs-n{flex:none;width:24px;text-align:center;font-size:10px;font-weight:700;padding:0 2px}
+.hs-bar{flex:1;height:7px;background:#fff;box-shadow:var(--sunken)}
+.hs-bar i{display:block;height:100%;background:var(--navy)}
+.hs-bar.out i{background:#a00000}
 .overlay.narrow.soft{background:rgba(0,40,40,.45)}
 .card.away ul{margin:4px 0 8px 18px;padding:0}
 .card.away h3{margin:8px 0 2px}

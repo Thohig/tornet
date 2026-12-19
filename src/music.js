@@ -83,11 +83,23 @@ const EVENTS = Array.from({ length: LEN }, (_, i) => {
 // av som standard: på bara om spelaren har slagit på den
 let on = false;
 try { on = localStorage.getItem(KEY) === '1'; } catch { /* privat fönster m.m. */ }
+/** kassetten i hissen man följer */
 export const musicOn = () => on;
 export function toggleMusic() {
   on = !on;
   try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* ignoreras */ }
   return on;
+}
+// husmusiken (score.js) har ett eget val: från början samma som kassetten (förr var de ett och samma val)
+const HOUSE_KEY = 'hiss.husmusik';
+let house = on;
+try { const v = localStorage.getItem(HOUSE_KEY); if (v !== null) house = v === '1'; } catch { /* privat fönster m.m. */ }
+/** husmusiken: dygnets stycken när man inte lyssnar på en kassett */
+export const houseOn = () => house;
+export function toggleHouse() {
+  house = !house;
+  try { localStorage.setItem(HOUSE_KEY, house ? '1' : '0'); } catch { /* ignoreras */ }
+  return house;
 }
 
 // ---------- Ljudkedjan ----------

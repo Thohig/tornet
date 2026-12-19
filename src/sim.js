@@ -313,6 +313,7 @@ export function newSim(seed, opts = {}) {
   if (opts.chiefStrat !== undefined) S.chief.strat = !!opts.chiefStrat;
   if (opts.mistakes !== undefined) S.mistakes = opts.mistakes;
   if (opts.maint !== undefined) S.maint = opts.maint;
+  S.setBy = {};
   S.roll = opts.roll ?? 'ny'; // (testerna och ligan kör ett dygn i taget; spelet rullar vidare, se main.js)
   S.yesterday = null;
   S.tempo = setTempo(opts.tempo ?? S.tempo);

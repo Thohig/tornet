@@ -1,11 +1,11 @@
 // Kontrollpanelen: hela gränssnittet utom bilden, i kolumnen till vänster. Panelen består av block som vart
 // och ett får ett läge efter vad som händer just nu – 'full' (utfällt), 'row' (en rad) eller 'link' (en länk
 // längst ner) – eller inte syns alls:
-//   lugnt     → allt är utfällt: framkalla, styrning, kameran, driftchefen och dagens siffror
-//   incident  → korten tar över överst; framkalla och styrning krymper till länkar
+//   lugnt     → allt är utfällt: framkalla, kameran, driftchefen och dagens siffror
+//   incident  → korten tar över överst; framkalla krymper till en länk
 //   följer    → det du följer (person, hiss eller våning) får ett eget block högt upp
 // Får något inte plats krymper de minst viktiga blocken. Länkarna längst ner öppnar vyer i panelen
-// (register, logg, inställningar, resultat). Biografläget (H) döljer panelen och visar en textskylt i bilden.
+// (register, logg, huset, resultat). Biografläget (H) döljer panelen och visar en textskylt i bilden.
 // Bara gränssnitt: läser tillståndet och går via doAction/act() för allt som ändrar något.
 //
 // Översikt:
@@ -25,12 +25,15 @@
 // består av block (`ORDER` i panels.js: uppspelning med paus/fart (och ⏩ på kvällen och natten: `toggleSkip` i
 // input.js spelar upp i `SKIP_SPEED`× till morgonen och stannar när något händer – bara uppspelningen, simuleringen
 // tar samma steg), kamerans verktyg (regissör, biograf, namnbrickor, ljud), ? hjälp och dygnets stapel – händelser –
-// det du följer – driftradion – framkalla – styrning – dagen – vy – länkar) som vart och ett får läget `full`, `row`
+// det du följer – driftradion – framkalla – dagen – vy – länkar) som vart och ett får läget `full`, `row`
 // eller `link` efter situationen (`layout`): lugnt = allt utfällt; en incident eller förvarning = korten överst,
-// driftradion på en rad, framkalla och styrning som länkar längst ner; följer du en person, hiss eller våning får
+// driftradion på en rad, framkalla som länk längst ner; följer du en person, hiss eller våning får
 // den ett eget block med det som går att göra just där (framkalla fel i hissen, brand/besökare/buss på våningen).
 // Får något inte plats krymper blocken i `SQUEEZE`-ordning; läget räknas om när situationen ändras (`UI.key`).
-// Länkarna öppnar vyer i panelen (register, logg, inställningar, resultat); Esc stänger vyn eller slutar följa.
+// Länkarna öppnar vyer i panelen (register, logg, huset, resultat); Esc stänger vyn eller slutar följa. Vyn 🏢 Huset
+// samlar allt som går att ställa in: husets gemensamma inställningar (driftchefen, styrlogiken, slumpen, felknappar,
+// underhåll – med vem som ändrade dem senast, `S.setBy`), ditt fönsters (regissören, ljudet, namnbrickorna, språket),
+// vem som valde vad i dag och hissarnas skick; i det gemensamma huset även vilka som är inne (`insideHtml`).
 // Incidentkorten är utfällda tills spelaren fäller ihop dem (`foldInc`), informationsrutor fälls ihop av sig själva
 // efter en stund – och direkt medan en incident som går att åtgärda pågår. Incidentrutan har två sorters kort:
 // **incidenter** som spelaren kan åtgärda (brand, ström, storm, överhettad motor – rutan blinkar) och
@@ -45,13 +48,14 @@ import { CONTROL, CREW, END_H, FL, LOBBY, ROOF, START_H, STRAT_HINT, STRAT_NAMES
 import { S, clockStr, hour, phaseName } from './state.js';
 import { FIRE_FLOORS, INC_LEVELS, INC_LEVEL_NAMES } from './incidents.js';
 import { VIEW, nightness, resize, tooNarrow } from './view.js';
-import { crewNow, startAuto } from './director.js';
+import { crewNow, startAuto, toggleAuto } from './director.js';
 import { chiefOnDuty } from './chief.js';
 import { $, ikon, carHtml, dayNumbers, drawPortrait, incidentPanel, logHtml, personHtml, rosterHtml, statsHtml } from './hud.js';
 import { peopleBehindDoor } from './render.js';
-import { soundOn } from './sound.js';
-import { getLang, tr, trDom } from './lang.js';
-import { musicOn } from './music.js';
+import { fxOn, soundOn, toggleFx } from './sound.js';
+import { getLang, sh, tr, trDom } from './lang.js';
+import { PAL } from './pixpal.js';
+import { houseOn, musicOn, toggleHouse } from './music.js';
 import { lastDay, summaryHtml } from './summary.js';
 import { guideName } from './visning.js';
 import { SKIP_SPEED, SPEEDS, canSkip, extraActions, skipping, toggleSkip, uiHooks } from './input.js';
@@ -62,13 +66,14 @@ import { busFrom } from './tour.js';
 import { incUi } from './incui.js';
 import { sv } from './sv.js';
 import { LOC } from './local.js';
-import { repaintOnline, skipState, togetherHtml } from './online.js';
+import { insideHtml, repaintOnline, skipState, togetherHtml } from './online.js';
+import { outReason } from './dispatch.js';
 
 const side = $('side'), portrait = $('portrait');
 
 // ---------- Vyer och utfällda länkar (bara gränssnittets tillstånd) ----------
 /** @typedef {{ key: string, html: string, focus: string[], spot: string[] }} TourPanel */
-/** @type {{ view: null|'roster'|'log'|'stats'|'set'|'yesterday', open: Set<string>, fireFloor: string, squeezed: Set<string>, key: string, tour: TourPanel|null, chaosArm: number }} */
+/** @type {{ view: null|'roster'|'log'|'stats'|'house'|'yesterday', open: Set<string>, fireFloor: string, squeezed: Set<string>, key: string, tour: TourPanel|null, chaosArm: number }} */
 const UI = { view: null, open: new Set(), fireFloor: '', squeezed: new Set(), key: '', tour: null, chaosArm: 0 };
 /** knappen som beställer en rundvisning hos den som guidar härnäst (Berit på dagen, kvällsvärden annars) */
 const tourBtn = () => { const n = guideName(); return ikon('visning:now', '🛎️', sv`Be ${n} visa runt`, sv`${n} ringer efter en vikarie till disken och visar en gäst runt i huset – du följer med`, false, S.visning ? ' disabled' : ''); };
@@ -78,7 +83,7 @@ export function setTour(t) { UI.tour = t; UI.view = null; updatePanel(); }
 const focused = k => !!UI.tour && UI.tour.focus.includes(k);
 /** vyerna: ikon, namn och förklaring (länkarna längst ner är ikoner) */
 const VIEWS = { roster: ['📋', 'Register', 'Alla i huset just nu – klicka på någon för att följa hen'], log: ['📜', 'Logg', 'Allt som har hänt, med filter'],
-  set: ['⚙️', 'Inställningar', 'Felknappar, underhåll och vad som händer när dygnet tar slut'], stats: ['🏆', 'Resultat', 'Dagens siffror och betyg'] };
+  house: ['🏢', 'Huset', 'Driftchefen, styrlogiken, slumpen, ljudet och regissören – och vem som valde vad'], stats: ['🏆', 'Resultat', 'Dagens siffror och betyg'] };
 /** vyer som inte har en egen länk: gårdagens sammanfattning (öppnas från informationsrutan eller resultatet) */
 const VIEW_TITLE = v => (v === 'yesterday' ? sv`🌅 Dag ${lastDay()?.day ?? ''}` : VIEWS[v].slice(0, 2).join(' '));
 extraActions.view = b => { UI.view = UI.view === b || b === 'back' ? null : /** @type {any} */ (b); S.logDirty = true; };
@@ -281,12 +286,64 @@ function chaosBtn() {
   if (armed()) return `<button class="btn chaos armed" data-act="chaos" data-hint="<b>Murphys lag</b><br>Locket är uppfällt – tryck igen för att utlösa! (${hint})">💥 TRYCK FÖR KAOS!</button>`;
   return `<button class="btn chaos lid" data-act="chaos" data-hint="<b>Murphys lag</b><br>Fäll upp locket – och tryck en gång till inom tre sekunder. ${hint}">🛡️ Murphys lag</button>`;
 }
-function stratHtml() {
+// ---------- Vyn Huset: allt som går att ställa in, samlat ----------
+// Två avdelningar: husets gemensamma inställningar (simuleringen – går via kön och gäller alla som är inne i det
+// gemensamma huset; under varje val vem som ändrade det senast, S.setBy) och ditt fönsters (regissören, ljudet,
+// namnbrickorna, språket – LOC och localStorage). Överst vilka som är inne, nederst vem som valde vad i dag och
+// hissarnas skick. I det lokala huset samma vy utan Inne nu och utan märkena.
+extraActions.director = b => { if ((b === 'on') !== !!VIEW.autoWant) toggleAuto(); };
+extraActions.fx = () => { toggleFx(); };
+extraActions.house = () => { toggleHouse(); };
+/** vem som ändrade en gemensam inställning senast (bara i det gemensamma huset) @param {string} key */
+function setByHtml(key) {
+  const b = S.setBy[key];
+  if (!LOC.online || !b || !b.who) return '';
+  return `<div class="hs-by">${b.day === S.day ? sh`👤 ${`<b>${esc(b.who)}</b>`} valde ${esc(b.text)} kl ${b.time}` : sh`👤 ${`<b>${esc(b.who)}</b>`} valde ${esc(b.text)} dag ${b.day}`}</div>`;
+}
+const hsHead = (title, tag, hint) => `<div class="hs-h"><span>${title}</span>${LOC.online ? `<span class="hs-tag ${tag}" data-hint="${hint}">${tag === 'all' ? 'gäller alla' : 'bara du'}</span>` : ''}</div>`;
+function sharedHtml() {
   const chief = S.chief && S.chief.on;
-  return `<div class="lbl">Driftchefen</div><div class="row">${btn('chiefon:on', 'Sköter huset', chief, 'Driftchefen tar alla beslut och berättar varför')}${btn('chiefon:off', 'Rast – jag bestämmer', !chief, 'Incidentkorten frågar dig')}</div>`
+  const set = (key, list) => `<div class="row">${list.map(([k, t]) => btn(`setting:${key}:${k}`, t, S[key] === k)).join('')}</div>`;
+  return hsHead('🎛️ Husets inställningar', 'all', 'Det du väljer här ändras för alla som är inne – och alla ser att det var du')
+    + `<div class="lbl">Driftchefen</div><div class="row">${btn('chiefon:on', 'Sköter huset', chief, 'Driftchefen tar alla beslut och berättar varför')}${btn('chiefon:off', LOC.online ? 'Rast – vi bestämmer' : 'Rast – jag bestämmer', !chief, 'Incidentkorten frågar dig')}</div>${setByHtml('chief')}`
     + `<div class="lbl">Styrlogik <span class="dim">(S)</span></div><div class="row">${Object.keys(STRAT_NAMES).map(k => btn(`strat:${k}`, STRAT_NAMES[k], S.strategy === k)).join('')}</div>`
-    + `<div class="hint">${STRAT_HINT[S.strategy]}</div>`
-    + `<div class="lbl">Slumpen</div><div class="row">${INC_LEVELS.map(v => btn(`inclevel:${v}`, INC_LEVEL_NAMES[v], S.incLevel === v, 'Hur ofta incidenter och hissfel kommer av sig själva')).join('')}</div>`;
+    + `<div class="hint">${STRAT_HINT[S.strategy]}</div>${setByHtml('strategy')}`
+    + `<div class="lbl">Slumpen</div><div class="row">${INC_LEVELS.map(v => btn(`inclevel:${v}`, INC_LEVEL_NAMES[v], S.incLevel === v, 'Hur ofta incidenter och hissfel kommer av sig själva')).join('')}</div>${setByHtml('incLevel')}`
+    + `<div class="lbl">Felknappar</div>${set('mistakes', [['av', 'Av'], ['lite', 'Lite'], ['mycket', 'Mycket']])}`
+    + `<div class="hint">Hur ofta folk trycker på fel knapp (och barn på alla) – syns med styrlogiken Knappar.</div>${setByHtml('mistakes')}`
+    + `<div class="lbl">Underhåll</div>${set('maint', [['natt', 'Nattservice'], ['fel', 'Bara vid fel']])}`
+    + `<div class="hint">Nattservice håller nere slitaget – utan den slits hissarna dag för dag och går oftare sönder.</div>${setByHtml('maint')}`;
+}
+function windowHtml() {
+  const c = crewNow(), who = c ? esc(c.who.name) : 'Regissören', snd = soundOn();
+  const off = snd ? '' : '<br><i>Ljudet är av – slå på det först (M)</i>';
+  return hsHead('🖥️ Ditt fönster', 'me', 'Sparas i din webbläsare och gäller bara dig')
+    + `<div class="lbl">Regissören <span class="dim">(A)</span></div><div class="row">${btn('director:on', sv`${who} klipper bilden`, !!VIEW.autoWant, 'Kameran klipper till det mest sevärda i huset')}${btn('director:off', 'Jag har kameran', !VIEW.autoWant, 'Du styr kameran själv')}</div>`
+    + `<div class="lbl">Ljud <span class="dim">(M)</span></div><div class="row">${btn('sound', snd ? '🔊 På' : '🔇 Av', snd)}${btn('fx', 'Effekter', fxOn(), 'Dörrar, pling, motorer och larm' + off)}${btn('house', 'Husmusiken', houseOn(), 'Dygnets musik: ragtime i rusningen, vals på förmiddagen, jazz till lunch, lounge på kvällen, speldosa på natten' + off)}${btn('music', 'Kassetten', musicOn(), 'Hissmusiken i hissen du följer – då tystnar husmusiken' + off)}</div>`
+    + `<div class="lbl">Visa</div><div class="row">${btn('tags', 'Namnbrickor (T)', LOC.tags)}${btn('lang:sv', 'Svenska', getLang() === 'sv')}${btn('lang:en', 'English', getLang() === 'en')}</div>`;
+}
+const WHO_N = 8;
+/** vem som valde vad i dag: spelarnas beslut och ändringar ur dagens beslutslogg (S.chief.log), det senaste först */
+function choicesHtml() {
+  const D = S.chief ? S.chief.log.filter(d => d.by === 'player').slice(-WHO_N).reverse() : [];
+  const rows = D.map(d => `<div class="hs-ch"><span class="lt">${d.time}</span> ${d.who ? `<b>${esc(d.who)}</b>` : 'Du'}: ${esc(d.text)}${d.outcome ? ` <span class="dim">– ${esc(d.outcome)}</span>` : ''}</div>`).join('');
+  return `<div class="hs-h"><span>👤 Vem valde vad i dag</span></div>`
+    + (rows || `<div class="dim">${LOC.online ? 'Ingen har valt något i dag – driftchefen sköter allt.' : 'Du har inte valt något i dag – driftchefen sköter allt.'}</div>`);
+}
+/** hissarnas skick: slitaget och de som är ur drift */
+function healthHtml() {
+  const cars = S.elevators.map(e => {
+    const w = Math.max(0, Math.min(1, e.wear)), why = outReason(e);
+    return `<div class="hs-car" data-act="follow:${e.id}" data-hint="${sv`${esc(e.name)}: slitage ${Math.round(w * 100)} %`}${why ? ` – ${esc(why)}` : ''}"><span class="hs-n" style="background:${e.color};color:${PAL.on(e.color)}">${esc(e.name)}</span>`
+      + `<span class="hs-bar${why ? ' out' : ''}"><i style="width:${(w * 100).toFixed(0)}%"></i></span></div>`;
+  }).join('');
+  const out = S.elevators.filter(e => outReason(e)).length;
+  return `<div class="hs-h"><span>🔧 Hissarnas skick</span>${out ? `<span class="dim">${sv`${out} ur drift`}</span>` : ''}</div><div class="hs-cars">${cars}</div>`
+    + `<div class="hint">Slitaget följer med från dag till dag – nattservicen håller nere det. Klicka på en hiss för att följa den.</div>`;
+}
+function houseHtml() {
+  return (LOC.online ? `<div class="hs">${insideHtml()}</div>` : '')
+    + `<div class="hs">${sharedHtml()}</div><div class="hs">${windowHtml()}</div><div class="hs">${choicesHtml()}</div><div class="hs">${healthHtml()}</div>`;
 }
 function dayHtml() {
   const d = dayNumbers();
@@ -298,35 +355,28 @@ function viewHtml(v) {
   if (v === 'log') return chips('lf', LOC.logFilter, [['all', 'Allt'], ['lift', 'Hissar'], ['person', 'Personer'], ['button', 'Knappar'], ['sel', 'Följd']]) + `<div class="log">${logHtml()}</div>`;
   if (v === 'stats') return `<div class="stats">${statsHtml()}</div>`;
   if (v === 'yesterday') return summaryHtml();
-  const set = (key, list) => `<div class="row">${list.map(([k, t]) => btn(`setting:${key}:${k}`, t, S[key] === k)).join('')}</div>`;
-  return `<div class="lbl">Felknappar</div>${set('mistakes', [['av', 'Av'], ['lite', 'Lite'], ['mycket', 'Mycket']])}`
-    + `<div class="hint">Hur ofta folk trycker på fel knapp (och barn på alla) – syns med styrlogiken Knappar.</div>`
-    + `<div class="lbl">Underhåll</div>${set('maint', [['natt', 'Nattservice'], ['fel', 'Bara vid fel']])}`
-    + `<div class="hint">Nattservice håller nere slitaget – utan den slits hissarna dag för dag och går oftare sönder.</div>`
-    + `<div class="lbl">Language / Språk</div><div class="row">${btn('lang:en', 'English', getLang() === 'en')}${btn('lang:sv', 'Svenska', getLang() === 'sv')}</div>`
-    + `<div class="lbl">Visa</div><div class="row">${btn('tags', 'Namnbrickor (T)', LOC.tags)}${btn('sound', sv`Ljud (M) ${soundOn() ? '🔊' : '🔇'}`, soundOn())}${btn('music', 'Musik ♪', musicOn())}</div>`
-    + `<div class="hint">När ljudet är på: husmusiken följer dygnet (ragtime i rusningen, vals på förmiddagen, jazz till lunch, lounge på kvällen, speldosa på natten) med korta inslag när något händer. Följer du en hiss hörs i stället kassetten i korgen.</div>`;
+  return houseHtml();
 }
 /** blocken som kan bli länkar: ikon, namn och förklaring */
 const BLOCKS = { chief: ['📻', 'Driftradion', 'Det senaste som hänt i huset'], trig: ['⚡', 'Framkalla', 'Brand, strömavbrott, storm, hissfel …'],
-  strat: ['🎛️', 'Styrning', 'Driftchefen, styrlogiken och slumpen'], day: ['📊', 'Dagen', 'Dagens siffror i korthet'] };
+  day: ['📊', 'Dagen', 'Dagens siffror i korthet'] };
 const TITLES = Object.fromEntries(Object.entries(BLOCKS).map(([k, v]) => [k, `${v[0]} ${v[1]}`]));
 
 // ---------- Layouten: vilket läge varje block får just nu ----------
 // ordning uppifrån och ner; de som krymper först när det inte får plats står sist i SQUEEZE
-const ORDER = ['tour', 'play', 'together', 'events', 'follow', 'chief', 'trig', 'strat', 'day', 'view', 'links'];
-const SQUEEZE = ['strat', 'trig', 'day', 'chief'];
+const ORDER = ['tour', 'play', 'together', 'events', 'follow', 'chief', 'trig', 'day', 'view', 'links'];
+const SQUEEZE = ['trig', 'day', 'chief'];
 function layout(busy, F, inc) {
   const calm = !busy && !F;
   /** @type {Record<string, string|null>} */
   const m = { tour: UI.tour ? 'full' : null, play: 'full', together: LOC.online && LOC.started ? 'full' : null, events: null, follow: F ? 'full' : null, view: UI.view ? 'full' : null, links: 'full',
-    chief: calm ? 'full' : 'row', trig: calm ? 'full' : 'link', strat: calm ? 'full' : 'link', day: busy ? 'link' : 'row' };
+    chief: calm ? 'full' : 'row', trig: calm ? 'full' : 'link', day: busy ? 'link' : 'row' };
   if (LOC.started && (inc.n || S.warn)) m.events = 'full';
   for (const k of UI.open) if (m[k] === 'link' || m[k] === 'row') m[k] = 'full';
   for (const k of UI.squeezed) if (!UI.open.has(k) && !focused(k) && m[k]) m[k] = k === 'chief' ? 'row' : 'link';
   // en vy (register, logg …) tar platsen under händelserna: verktygen blir länkar
-  if (UI.view) for (const k of ['follow', 'chief', 'trig', 'strat', 'day']) if (m[k]) m[k] = k === 'follow' ? 'row' : 'link';
-  if (!LOC.started) for (const k of ['trig', 'strat', 'day']) m[k] = null;
+  if (UI.view) for (const k of ['follow', 'chief', 'trig', 'day']) if (m[k]) m[k] = k === 'follow' ? 'row' : 'link';
+  if (!LOC.started) for (const k of ['trig', 'day']) m[k] = null;
   // rundvisningen: det Berit pratar om är utfällt (om det finns just nu)
   if (UI.tour) for (const k of UI.tour.focus) if (m[k]) m[k] = 'full';
   return m;
@@ -359,7 +409,7 @@ function render(m, F, inc) {
     if (!mode) continue;
     if (mode === 'link') { const [i, n, h] = BLOCKS[k]; links.push(ikon(`open:${k}`, i, n, sv`${h} – klicka för att fälla ut`)); continue; }
     let html = '', cls = `blk b-${k} m-${mode}`;
-    const fold = k in TITLES && mode === 'full' && (UI.open.has(k) || k === 'trig' || k === 'strat') ? `<button class="blk-x" data-act="fold:${k}" data-hint="Fäll ihop">▁</button>` : '';
+    const fold = k in TITLES && mode === 'full' && (UI.open.has(k) || k === 'trig') ? `<button class="blk-x" data-act="fold:${k}" data-hint="Fäll ihop">▁</button>` : '';
     if (focused(k)) cls += ' tour-hi';
     if (k === 'tour') html = UI.tour.html;
     else if (k === 'play') html = playHtml();
@@ -371,7 +421,6 @@ function render(m, F, inc) {
     }
     else if (k === 'chief') html = (mode === 'full' ? head(TITLES.chief) : '') + radioHtml(mode);
     else if (k === 'trig') html = head(TITLES.trig, fold) + trigHtml();
-    else if (k === 'strat') html = head(TITLES.strat, fold) + stratHtml();
     else if (k === 'day') html = dayHtml();
     else if (k === 'view') html = head(VIEW_TITLE(UI.view), `<button class="blk-x" data-act="view:back" data-hint="Tillbaka (Esc)">✕</button>`) + viewHtml(UI.view);
     else if (k === 'links') {

@@ -515,7 +515,7 @@ export function showIntro(mode = LOC.started ? 'help' : 'start', then = /** @typ
     ${help ? `<div class="intro-tour"><button class="btn" id="tour-go"${S.visning ? ' disabled' : ''}>🛎️ BE ${guideName().toUpperCase()} VISA RUNT</button><span>Ny i huset? ${esc(guideName())} visar dig runt och berättar vad du ser.</span></div>` : ''}
     <ul class="intro-short">
       <li><b>${touch ? 'Tryck' : 'Klicka'}</b> på en person, en hiss eller en våning för att följa den – allt om den syns i kontrollpanelen till vänster.</li>
-      <li><b>Kontrollpanelen</b> anpassar sig efter vad som händer: när det är lugnt kan du framkalla incidenter och byta styrlogik, när något händer visar den bara det.</li>
+      <li><b>Kontrollpanelen</b> anpassar sig efter vad som händer: när det är lugnt kan du framkalla incidenter, när något händer visar den bara det. Styrlogiken, slumpen och ljudet hittar du under 🏢 Huset längst ner.</li>
       <li>Hissen eller våningen du följer har egna knappar: framkalla ett hissfel, en brand eller släpp in besökare just där.</li>
       <li>Knapparna är <b>ikoner</b> – ${touch ? 'håll fingret på en' : 'vila musen på en'} så står det vad den gör.</li>
       ${touch ? '<li><b>Dra</b> i bilden med ett finger för att se resten av huset; två fingrar zoomar.</li>' : `<li class="intro-keys"><kbd>Mellanslag</kbd> paus · <kbd>−</kbd>/<kbd>+</kbd> hastighet · <kbd>N</kbd> spola fram natten · <kbd>H</kbd> biografläge · <kbd>S</kbd> styrlogik · <kbd>T</kbd> namnbrickor · <kbd>F</kbd> koppla loss/på kameran · <kbd>A</kbd> regissör (kameran väljer själv) · <kbd>Esc</kbd> sluta följa/tillbaka</li>`}
@@ -533,7 +533,7 @@ export function showIntro(mode = LOC.started ? 'help' : 'start', then = /** @typ
       <li>Bilden visar <b>hallen framför hissarna</b> – rummen ligger bakom korridoren, och folk syns när de kommer ut för att vänta på hissen. Siffran vid korridoren är hur många som är inne.</li>
       <li><b>Klicka på en person</b> för att följa hen – kameran följer med och panelen visar vart hen ska och varför, även när hen är inne i rummen. <b>Klicka på en korridor</b> för att följa någon som är därinne, <b>på en hiss</b> för dess plan och last, och <b>på en våning</b> för att framkalla något där.</li>
       <li>${touch ? '<b>Dra</b> i bilden' : '<b>Scrolla</b> med mushjulet eller piltangenterna'} – då kopplas kameran loss, och regissören 🎬 tar den igen när du har låtit bli en stund. Slutar du följa någon tar regissören över direkt.</li>
-      <li>Register 📋, logg 📜, inställningar ⚙️ och dagens resultat 🏆 ligger längst ner i kontrollpanelen.</li>
+      <li>Register 📋, logg 📜, huset 🏢 (styrningen, slumpen, ljudet och vem som valde vad) och dagens resultat 🏆 ligger längst ner i kontrollpanelen.</li>
     </ul>
     </details></div>`);
   const go = () => {

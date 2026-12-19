@@ -1,5 +1,12 @@
 # Ändringar
 
+## 2026-12-19 – vyn 🏢 Huset: alla inställningar samlade
+- **Vyn Huset** ersätter blocket 🎛️ Styrning och vyn ⚙️ Inställningar. Den har två avdelningar. Husets inställningar (driftchefen, styrlogiken, slumpen, felknappar och underhåll) gäller alla som är inne. Ditt fönsters inställningar (regissören, ljudet, namnbrickorna och språket) gäller bara dig. Under dem finns vem som valde vad i dag och hissarnas skick, alltså slitaget och de som är ur drift. I det gemensamma huset står också vilka som är inne överst.
+- **Vem ändrade senast:** under varje gemensam inställning står vem som ändrade den och när, till exempel ”👤 Anna valde Felknappar: mycket kl 12:58” (`S.setBy`, `playerSet` i chief.js). Det följer med över dygnsskiftet som inställningarna själva. Driftradion säger ”👤 Anna ändrade: …”, och ändringen står bland dagens beslut. Ett val som inte ändrar något räknas inte.
+- **Tornet tillsammans** är nu en rad, ”👥 Du och 3 till i huset”, som öppnar vyn. Omröstningen om natten finns kvar där.
+- **Ljudet** har tre val under ljudet (M): effekter, husmusiken och kassetten i hissen. Förut slog ”Musik” på båda musikerna samtidigt. Följer du en hiss med kassetten avstängd fortsätter husmusiken.
+- Rundvisningen pekar på 🏢 Huset i stället för Styrning. Provspelningen har ett nytt ögonblick med vyn öppen (`frö21-huset`). Facit har ny kontrollsumma, men alla andra nyckeltal är oförändrade.
+
 ## 2026-12-18 – ett nytt hus varje månad, och personalen som fastnade vid varuhissen
 - **Ett nytt Tornet efter 3 000 dygn** (`MAX_DAYS` i `server/house.mjs`, ≈ en månad i realtid): kl 06 efter det sista dygnet bygger servern ett nytt hus med ett nytt frö. Rutan ”🏗️ Ett nytt Tornet” berättar hur länge det förra rullade, krönikan börjar om (summan och antalet hus följer med) och alla som är inne får det nya huset direkt.
 - **Rättat:** städaren och vaktmästaren (last ≥ 22 kg, bara varuhissen) kunde köa i över 10 minuter när varuhissen var trasig, upptagen av ambulansen eller flytten, eller stod still i ett strömavbrott – tre gånger på 5 000 dygn. Efter 4 minuter ställer de nu lasten i förrådet, tar en vanlig hiss (eller trappan) och hämtar en ny där de ska.

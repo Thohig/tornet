@@ -15,6 +15,16 @@ Byggdes 27–28/11 men rullades tillbaka (se `CHANGELOG.md`, 2026-11-28). Koden 
 ## Multiplayer
 
 - **Styra tillsammans** – rum där alla spelare kan styra samma hus, med lockstep via en Node-server på Hetzner. Huset lever dygnet runt på servern, och spelet görs bara för dator (mobilvyn avvecklas). Utredning och plan i åtta faser (0–7): `UTREDNING-multiplayer.md` (16–17/12). Fas 0–4 går att bygga lokalt utan server; fas 3 (spara och läsa in `S`) är det stora jobbet.
+- **Vyn 🏢 Huset – en samlad kontrollpanel** (19/12) – en vy i `VIEWS` som ersätter blocket 🎛️ Styrning och vyn ⚙️ Inställningar; Tornet tillsammans krymper till en rad som öppnar den. Avdelningarna:
+  - **Inne nu** – du (🎲 Nytt namn), de andra, omröstningen om natten.
+  - **Huset – gäller alla** – driftchefen (sköter huset / rast), styrlogiken, slumpen, felknappar, underhåll. Under varje val: vem som ändrade senast och när. (Byggt med `S.setBy` och `playerSet` i chief.js, eftersom `S.chief.log` börjar om varje dygn.)
+  - **Ditt fönster – bara du** (`LOC`, `localStorage`) – regissören (klipper åt mig / jag har kameran, ev. slowmo), ljudet delat i effekter, husmusiken och kassetten i hissen, namnbrickor, språket. Genvägarna (A, M, T, S) och 🎬 i uppspelningsraden finns kvar.
+  - **Vem gjorde vad** – spelarnas val och det de framkallat, med hur det gick (`outcome`).
+  - **Krönikan och hälsan** – dag n av `MAX_DAYS`, dygnets incidenter, slitaget per hiss, vaktens larm; servern skickar krönikan löpande (som `away`), inte bara när man kommer in.
+  - Ingen omröstning om inställningarna, inte heller om driftchefens rast: **bara en spärr på servern** – samma gemensamma inställning kan ändras högst en gång per ~30 s (”Grå Ugglan bytte just – vänta lite”).
+  - I det lokala huset (`?lokal`, `?seed=`) samma vy utan Inne nu, Vem gjorde vad och märket ”gäller alla”.
+  - Byggordning: ~~1) vyn, flytten och `who` på alla gemensamma val~~ (byggt 19/12, se `CHANGELOG.md`), 2) spärren, 3) krönikan löpande, 4) driftcentralen på P1 i bilden visar spelarnas namn och öppnar vyn.
+  - Kvar från steg 1: det spelarna framkallar (brand, storm …) står inte i Vem valde vad – bara besluten och inställningarna.
 
 ## Fler olyckor att fundera på
 

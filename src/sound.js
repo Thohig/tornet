@@ -8,11 +8,12 @@
 // `sound.js` – ljudeffekterna, Web Audio; anropar musiken varje bildruta; rytmen i huset: när musik spelar skjuts
 // dörrarnas och plingets ljud fram till nästa sextondel i musikens takt – `onGrid` i music.js med rutnätet
 // `musicGrid()` från kassetten i hissen man följer, annars `scoreGrid()` från husmusikens starkaste stycke – och
-// plingets andra ton kommer två sextondelar senare
+// plingets andra ton kommer två sextondelar senare; ljudet (M, `soundOn`) slår på och av allt, och under det väljs
+// effekterna (`fxOn`), husmusiken (`houseOn` i music.js) och kassetten (`musicOn`) var för sig (vyn Huset)
 import { CAR_H, FLOOR_H, VMAX, W, floorY, shaftCX } from './config.js';
 import { S } from './state.js';
 import { VIEW, camTarget } from './view.js';
-import { musicGrid, musicOn, onGrid, updateMusic } from './music.js';
+import { houseOn, musicGrid, musicOn, onGrid, updateMusic } from './music.js';
 import { musicHush, scoreGrid, updateScore } from './score.js';
 import { vrand } from './rng.js';
 import { incUi } from './incui.js';
@@ -37,6 +38,16 @@ let cars = [];
 
 try { on = localStorage.getItem(KEY) === '1'; } catch { /* privat fönster m.m. */ }
 export const soundOn = () => on;
+// ljudeffekterna (dörrar, pling, motorer, incidenternas ljud) har ett eget val under ljudet: på från början
+const FX_KEY = 'hiss.effekter';
+let fx = true;
+try { fx = localStorage.getItem(FX_KEY) !== '0'; } catch { /* privat fönster m.m. */ }
+export const fxOn = () => fx;
+export function toggleFx() {
+  fx = !fx;
+  try { localStorage.setItem(FX_KEY, fx ? '1' : '0'); } catch { /* ignoreras */ }
+  return fx;
+}
 
 /** Slår på/av ljudet. Måste anropas från ett klick eller en tangent (webbläsarens krav). */
 export function toggleSound() {
@@ -236,14 +247,15 @@ function listenCar() {
 export function updateSound(intro = false, talking = false) {
   if (!on || !ac || ac.state !== 'running') return;
   ensureCars();
-  incidentSounds();
-  const lc = listenCar();
+  if (fx) incidentSounds();
+  const lc = listenCar(), tapeOn = !!lc && musicOn();
   const duck = talking ? 0.3 : 1;
   updateMusic(ac, master, lc, lc ? panOf(lc) : 0, musicHush() * duck);
-  updateScore(ac, master, musicOn(), !lc, intro, duck);
+  // (husmusiken tystnar för kassetten i hissen man följer – men inte om kassetten är avstängd)
+  updateScore(ac, master, houseOn(), !tapeOn, intro, duck);
   const now = ac.currentTime;
   // musikens rutnät: kassetten i hissen man följer, annars husmusiken (null = ingen musik, ljuden låter genast)
-  const grid = !musicOn() ? null : lc ? musicGrid() : scoreGrid();
+  const grid = tapeOn ? musicGrid() : houseOn() ? scoreGrid() : null;
   const at = onGrid(now, grid);
   const gap = grid ? Math.max(0.15, Math.min(0.3, 2 * grid.st)) : 0.2;
   const still = LOC.paused || !LOC.started;
@@ -255,14 +267,14 @@ export function updateSound(intro = false, talking = false) {
     const k = pitchOf(e);
     c.osc.frequency.setTargetAtTime((42 + 38 * v) * k, now, 0.08);
     c.sub.frequency.setTargetAtTime((21 + 19 * v) * k, now, 0.08);
-    c.gain.gain.setTargetAtTime(v > 0.01 ? (0.04 + 0.1 * v) * near : 0, now, 0.12);
+    c.gain.gain.setTargetAtTime(fx && v > 0.01 ? (0.04 + 0.1 * v) * near : 0, now, 0.12);
     c.pan.pan.setTargetAtTime(pan, now, 0.1);
 
     // engångsljud: bara vid förändringar sedan förra bildrutan
     const ph = e.doorPhase, was = c.phase, fl = e.overloadFlash || 0;
     c.phase = ph;
     const flashUp = fl > c.flash + 0.5; c.flash = fl;
-    if (still || near < MIN_NEAR) continue;
+    if (!fx || still || near < MIN_NEAR) continue;
     // överlastsummern är en varning och får alltid låta; resten glesas ut
     if (flashUp) { buzzer(near, pan); c.last = lastAny = now; continue; }
     if (now - c.last < MIN_GAP || now - lastAny < ALL_GAP) continue;

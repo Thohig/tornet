@@ -170,11 +170,11 @@ export const STOPS = [
   { k: 'perrong', title: 'Perrongen', f: () => STATION, way: () => 'Nu går vi ner till tunnelbanan. Hissarna i låga zonen och expressen X1 går ända ner.',
     text: () => perrongText() },
   { k: 'sky', title: 'Sky Café', f: () => CAFE, way: () => 'Upp till sky lobbyn på 6:an! Expressen går raka vägen – där byter man till H-hissarna i höga zonen.',
-    text: () => skyText(), focus: ['strat'] },
+    text: () => skyText(), focus: ['links'], spot: ['[data-act="view:house"]'] },
   { k: 'tak', title: 'Takterrassen', f: () => ROOF, way: () => 'Sista biten upp till taket – H-hissarna går ända upp.',
     text: () => takText(), focus: ['trig'] },
   { k: 'slut', title: 'Tillbaka i entrén', f: () => LOBBY, way: () => 'Nu åker vi ner till entrén igen.',
-    text: () => slutText(), focus: ['trig', 'strat', 'links'] },
+    text: () => slutText(), focus: ['trig', 'links'] },
 ];
 
 const kickiName = () => CREW_BY.kicki.name;
@@ -219,7 +219,7 @@ function skyText() {
   const open = floorOpen(CAFE, hour());
   const n = S.people.filter(p => p.floor === CAFE && p.state === 'office' && !p.crewId && !onTour(p)).length;
   const cafe = open ? (n > 2 ? sv`Sky Café har ${n} gäster just nu – kanelbullarna är kända i hela stan.` : 'Sky Café är nästan tomt just nu – passa på!') : 'Sky Café har stängt för i dag, men utsikten är gratis.';
-  return sv`Det här är sky lobbyn på 6:an. Hissarna har zoner: L-hissarna går i den låga zonen och H-hissarna i den höga – staplade i samma schakt! Den som ska mellan zonerna byter hiss här. ${cafe} Under Styrning kan du välja hur hissarna tänker.`;
+  return sv`Det här är sky lobbyn på 6:an. Hissarna har zoner: L-hissarna går i den låga zonen och H-hissarna i den höga – staplade i samma schakt! Den som ska mellan zonerna byter hiss här. ${cafe} Under Huset längst ner kan du välja hur hissarna tänker.`;
 }
 function takText() {
   const w = S.storm ? ' Håll i dig – det blåser rejält i dag!' : '';

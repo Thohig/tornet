@@ -17,7 +17,7 @@
     "personer": 182,
     "kvar": 17,
     "hissar": "L1@3.0000:146stopp:306.00vån L2@3.0000:126stopp:251.00vån X1@9.0000:65stopp:366.00vån X2@3.0000:73stopp:390.00vån H1@9.0000:129stopp:260.00vån H2@9.0000:129stopp:276.00vån V@10.9529:66stopp:431.05vån P@3.0000:55stopp:448.00vån",
-    "kontrollsumma": "72ff0c05b6d46166"
+    "kontrollsumma": "0fd22847f3aca5c8"
   },
   "smart-102": {
     "resor": 865,
@@ -37,7 +37,7 @@
     "personer": 200,
     "kvar": 14,
     "hissar": "L1@3.0000:140stopp:290.00vån L2@3.0000:106stopp:229.00vån X1@3.0000:85stopp:516.00vån X2@3.0000:59stopp:342.00vån H1@9.0000:119stopp:256.00vån H2@9.0000:120stopp:248.00vån V@3.1444:77stopp:404.86vån P@3.0000:66stopp:480.00vån",
-    "kontrollsumma": "3df99a80f870b6e1"
+    "kontrollsumma": "a012a632e15da71b"
   },
   "smart-103": {
     "resor": 782,
@@ -57,7 +57,7 @@
     "personer": 178,
     "kvar": 15,
     "hissar": "L1@3.0000:126stopp:260.00vån L2@3.0000:101stopp:253.00vån X1@9.0000:77stopp:440.00vån X2@3.0000:66stopp:380.00vån H1@17.0000:121stopp:246.00vån H2@9.0000:114stopp:224.00vån V@11.0000:73stopp:371.00vån P@3.0000:53stopp:432.00vån",
-    "kontrollsumma": "2d837955cd1a944a"
+    "kontrollsumma": "1a4d6d37a7377c1c"
   },
   "smart-104": {
     "resor": 927,
@@ -77,7 +77,7 @@
     "personer": 187,
     "kvar": 14,
     "hissar": "L1@3.0000:149stopp:308.00vån L2@3.0000:130stopp:267.00vån X1@3.0000:77stopp:438.00vån X2@3.0000:63stopp:342.00vån H1@9.0000:148stopp:324.00vån H2@9.0000:108stopp:270.00vån V@10.0000:97stopp:538.00vån P@3.0000:67stopp:556.00vån",
-    "kontrollsumma": "71147cc4b0a83d81"
+    "kontrollsumma": "402b325e8b017783"
   },
   "smart-105": {
     "resor": 916,
@@ -97,7 +97,7 @@
     "personer": 190,
     "kvar": 15,
     "hissar": "L1@3.0000:134stopp:282.00vån L2@3.0000:126stopp:245.00vån X1@3.0000:80stopp:456.00vån X2@3.0000:62stopp:320.00vån H1@10.2823:124stopp:258.72vån H2@9.0000:135stopp:274.00vån V@2.7783:84stopp:407.22vån P@3.0000:54stopp:422.00vån",
-    "kontrollsumma": "25c076048d28a8e5"
+    "kontrollsumma": "905445dacd7f10fb"
   },
   "smart-106": {
     "resor": 1022,
@@ -117,7 +117,7 @@
     "personer": 203,
     "kvar": 13,
     "hissar": "L1@3.0000:153stopp:300.00vån L2@3.0000:126stopp:269.00vån X1@3.0000:87stopp:468.00vån X2@3.0000:62stopp:326.00vån H1@9.0000:136stopp:282.00vån H2@9.0000:130stopp:238.72vån V@12.0000:85stopp:390.00vån P@3.0000:59stopp:518.00vån",
-    "kontrollsumma": "8339e12cc6174e71"
+    "kontrollsumma": "90bb2566b0b7378b"
   },
   "smart-107": {
     "resor": 955,
@@ -137,7 +137,7 @@
     "personer": 189,
     "kvar": 14,
     "hissar": "L1@3.0000:149stopp:280.00vån L2@3.0000:126stopp:259.00vån X1@8.5567:90stopp:498.44vån X2@3.0000:58stopp:318.00vån H1@9.0000:140stopp:324.00vån H2@9.0000:135stopp:252.00vån V@3.0000:74stopp:361.00vån P@3.0000:61stopp:480.00vån",
-    "kontrollsumma": "b2bba01e2d7d1fa7"
+    "kontrollsumma": "67674e1809f496f1"
   },
   "smart-108": {
     "resor": 917,
@@ -157,7 +157,7 @@
     "personer": 194,
     "kvar": 14,
     "hissar": "L1@3.0000:155stopp:296.00vån L2@3.0000:122stopp:251.00vån X1@9.0000:95stopp:466.00vån X2@3.0000:69stopp:354.00vån H1@9.0000:156stopp:328.00vån H2@9.0000:131stopp:248.00vån V@3.0000:110stopp:401.00vån P@3.0000:58stopp:474.00vån",
-    "kontrollsumma": "563097cc7fd36345"
+    "kontrollsumma": "168c509af5b6e35b"
   },
   "nearest-201": {
     "resor": 877,
@@ -177,7 +177,7 @@
     "personer": 196,
     "kvar": 16,
     "hissar": "L1@3.0000:111stopp:198.00vån L2@0.0000:127stopp:228.00vån X1@3.0000:91stopp:432.00vån X2@3.0000:70stopp:282.00vån H1@9.0000:118stopp:258.00vån H2@12.0000:122stopp:241.00vån V@9.0317:57stopp:273.03vån P@3.0000:38stopp:300.00vån",
-    "kontrollsumma": "c8c4f5f7e8d93220"
+    "kontrollsumma": "942fdc593757f50a"
   },
   "nearest-202": {
     "resor": 883,
@@ -197,7 +197,7 @@
     "personer": 201,
     "kvar": 18,
     "hissar": "L1@2.0000:136stopp:187.00vån L2@3.0000:113stopp:221.00vån X1@3.0000:95stopp:450.00vån X2@3.0000:63stopp:270.00vån H1@17.0000:127stopp:218.00vån H2@9.0000:123stopp:174.00vån V@10.0000:71stopp:318.00vån P@0.0000:49stopp:405.00vån",
-    "kontrollsumma": "e006a3e63b7afeef"
+    "kontrollsumma": "4f5215140498346d"
   },
   "random-301": {
     "resor": 765,
@@ -217,7 +217,7 @@
     "personer": 201,
     "kvar": 13,
     "hissar": "L1@2.0000:117stopp:259.00vån L2@0.0000:111stopp:244.00vån X1@3.0000:73stopp:414.00vån X2@3.0000:44stopp:245.27vån H1@9.0000:105stopp:216.00vån H2@9.0000:120stopp:256.00vån V@5.0000:75stopp:423.00vån P@0.0000:50stopp:385.00vån",
-    "kontrollsumma": "6d61c01df135377a"
+    "kontrollsumma": "4d30670b1f209da0"
   },
   "random-302": {
     "resor": 817,
@@ -237,7 +237,7 @@
     "personer": 199,
     "kvar": 13,
     "hissar": "L1@2.0000:120stopp:253.00vån L2@0.0000:120stopp:214.00vån X1@3.0000:81stopp:426.00vån X2@3.0000:59stopp:270.00vån H1@12.0000:118stopp:253.00vån H2@12.0000:119stopp:233.00vån V@3.0000:70stopp:275.00vån P@3.0000:44stopp:388.00vån",
-    "kontrollsumma": "209114cd5e3b7e26"
+    "kontrollsumma": "92fd1cbb44c65f7c"
   },
   "peak-401": {
     "resor": 864,
@@ -257,7 +257,7 @@
     "personer": 196,
     "kvar": 16,
     "hissar": "L1@3.0000:125stopp:292.00vån L2@3.0000:118stopp:261.00vån X1@5.2510:67stopp:388.98vån X2@3.0000:70stopp:366.00vån H1@9.0000:128stopp:282.00vån H2@9.0000:116stopp:242.00vån V@3.0000:82stopp:483.00vån P@3.0000:63stopp:530.00vån",
-    "kontrollsumma": "bf637768862506c9"
+    "kontrollsumma": "2b46088ab3cc0463"
   },
   "eco-501": {
     "resor": 949,
@@ -277,7 +277,7 @@
     "personer": 202,
     "kvar": 15,
     "hissar": "L1@3.0000:143stopp:260.00vån L2@3.0000:117stopp:233.00vån X1@9.0000:90stopp:444.00vån X2@9.0000:61stopp:276.00vån H1@9.0000:137stopp:270.00vån H2@12.0000:122stopp:227.00vån V@3.4011:88stopp:337.40vån P@9.0000:59stopp:432.00vån",
-    "kontrollsumma": "9ea306c03537fa99"
+    "kontrollsumma": "620fa40a4adabd63"
   },
   "buttons-601": {
     "resor": 772,
@@ -297,6 +297,6 @@
     "personer": 189,
     "kvar": 14,
     "hissar": "L1@1.0000:121stopp:262.00vån L2@3.0000:108stopp:267.00vån X1@9.0000:87stopp:414.00vån X2@3.0000:52stopp:270.00vån H1@9.0000:125stopp:196.00vån H2@9.0000:119stopp:196.00vån V@3.0000:94stopp:441.00vån P@5.7710:63stopp:446.77vån",
-    "kontrollsumma": "ca0f29fcd40a7871"
+    "kontrollsumma": "3078155e572c5aeb"
   }
 }

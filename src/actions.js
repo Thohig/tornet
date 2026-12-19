@@ -14,13 +14,13 @@ import { endVisning, nextVisning, orderVisning } from './visning.js';
 import { heistChoice } from './heist.js';
 import { systems } from './systems.js';
 import { rebuildPicks } from './dispatch.js';
-import { setFireMode, setIncLevel, startGenerator, startRescue, toggleAutoRescue, toggleOff, trigger } from './incidents.js';
+import { INC_LEVEL_NAMES, setFireMode, setIncLevel, startGenerator, startRescue, toggleAutoRescue, toggleOff, trigger } from './incidents.js';
 import { setStormMode, setWeather, strikeNow } from './weather.js';
 import { moveNow, setMoveBlankets, setMoveRoute, setMoveWind } from './visits.js';
 import { orderService, startFan } from './service.js';
 import { delayTrain } from './train.js';
 import { vipNow } from './life.js';
-import { chiefBack, playerChose, setChief } from './chief.js';
+import { chiefBack, playerChose, playerSet, setChief } from './chief.js';
 import { panoText, setPanoHow } from './pano.js';
 import { startChaos } from './chaos.js';
 import { gondolaText, setGondolaHow } from './gondola.js';
@@ -44,8 +44,10 @@ export function changeStrategy(k) {
   rebuildPicks();
   log(sv`Styrlogik bytt till ${STRAT_NAMES[k]} – alla väntande fördelas om`, 'sys');
 }
-/** inställningar som spelaren kan ändra under dygnet */
+/** inställningar som spelaren kan ändra under dygnet, och hur ändringen skrivs i loggen */
 const SETTINGS = ['mistakes', 'maint'];
+const SETTING_TEXT = { mistakes: { av: 'Felknappar: av', lite: 'Felknappar: lite', mycket: 'Felknappar: mycket' },
+  maint: { natt: 'Underhåll: nattservice', fel: 'Underhåll: bara vid fel' } };
 /** Händelser som bara kan framkallas (de har ingen post med trigger i registret, systems.js). */
 const EXTRA_TRIGGERS = {
   move: () => moveNow(), lightning: () => strikeNow(), cold: () => setWeather('cold'), heatwave: () => setWeather('heatwave'),
@@ -68,10 +70,10 @@ export const ACTIONS = {
   autoRescue: () => { if (!S.outage) return; toggleAutoRescue(); playerChose('power', sv`Auto-räddning ${S.outage.auto ? 'på' : 'av'}`, { inc: 'power' }); },
   rescue: id => { if (!S.outage) return; startRescue(car(id), 'manual'); playerChose('power', sv`Nödsänk ${car(id).name}`, { inc: 'power', car: id }); },
   carOff: id => toggleOff(car(id)),
-  strategy: k => { changeStrategy(k); playerChose('strategy', STRAT_NAMES[k]); },
-  setting: (key, v) => { if (SETTINGS.includes(key)) S[key] = v; },
-  incLevel: v => setIncLevel(v),
-  chief: on => setChief(on),
+  strategy: k => { const was = S.strategy; changeStrategy(k); playerChose('strategy', STRAT_NAMES[k]); if (was !== k) playerSet('strategy', STRAT_NAMES[k], false); },
+  setting: (key, v) => { if (!SETTINGS.includes(key) || S[key] === v || !SETTING_TEXT[key][v]) return; S[key] = v; playerSet(key, SETTING_TEXT[key][v]); },
+  incLevel: v => { if (S.incLevel === v) return; setIncLevel(v); if (S.incLevel === v) playerSet('incLevel', sv`Slumpen: ${INC_LEVEL_NAMES[v]}`); },
+  chief: on => { if (!S.chief || S.chief.on === !!on) return; setChief(on); playerSet('chief', on ? 'Driftchefen sköter huset' : 'Driftchefen på rast'); },
   chiefBack: key => chiefBack(key),
   stormMode: m => { if (!S.storm) return; setStormMode(m); playerChose('storm', m === 'sway' ? 'Svajläge' : 'Kör som vanligt', { inc: 'storm' }); },
   fan: id => { startFan(car(id)); if (car(id).hot) playerChose(`heat${id}`, sv`Extrafläkten i ${car(id).name}`, { inc: 'heat', car: id }); },

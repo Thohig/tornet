@@ -109,6 +109,19 @@ export function playerChose(key, text, o = {}) {
   if (d.who) log(sv`👤 ${d.who} valde: ${text}`, 'chief');
   if (C.on) C.say = { text: d.who ? sv`Okej – ${d.who} bestämmer!` : 'Okej – du bestämmer!', t0: S.t, until: S.t + 4, dec: false };
 }
+/**
+ * Spelaren ändrade en gemensam inställning (styrlogiken, driftchefen, slumpen, felknappar, underhåll): vem och när
+ * står i S.setBy (vyn Huset visar det under valet), och ändringen står i dagens beslut. log = en rad i driftradion med
+ * namnet (styrlogiken har redan sin rad från playerChose).
+ * @param {string} key @param {string} text @param {boolean} [withLog]
+ */
+export function playerSet(key, text, withLog = true) {
+  const who = actingPlayer();
+  S.setBy[key] = { who, text, day: S.day, time: clockStr() };
+  if (!withLog) return;
+  if (S.chief) record(key, text, '', 'player', { info: true });
+  if (who) log(sv`👤 ${who} ändrade: ${text}`, 'chief');
+}
 /** Spelaren lämnar tillbaka beslutet till chefen (knappen på incidentkortet). */
 export function chiefBack(key) {
   const C = S.chief;

@@ -2692,6 +2692,28 @@ test('Vem som valde: en spelares val i kön står på beslutet och i loggen', ()
   assert(S.chief.dec.strategy.who === '', 'ett val direkt (ingen spelare) fick ett namn');
   return `Anna valde ${d.text}`;
 });
+test('Vem som ändrade: de gemensamma inställningarna minns vem som ändrade dem senast, också över dygnsskiftet', () => {
+  sim(87, { tempo: 'kort', chief: true, roll: 'mjuk' });
+  while (hour() < 9) step(DT);
+  queueAct(S.step + 1, 'Anna', 'setting', 'mistakes', 'mycket');
+  queueAct(S.step + 1, 'Bo', 'incLevel', 'kaos');
+  queueAct(S.step + 1, 'Bo', 'chief', false);
+  queueAct(S.step + 1, 'Cia', 'strategy', 'eco');
+  queueAct(S.step + 1, 'Cia', 'setting', 'maint', 'natt'); // (samma som förut: ingen ändring)
+  for (let n = 0; n < 3; n++) step(DT);
+  const B = S.setBy;
+  assert(B.mistakes?.who === 'Anna' && B.mistakes.text === 'Felknappar: mycket', `felknappar: ${JSON.stringify(B.mistakes)}`);
+  assert(B.incLevel?.who === 'Bo' && B.chief?.who === 'Bo' && B.strategy?.who === 'Cia', `vem: ${JSON.stringify(B)}`);
+  assert(!B.maint, 'ett val som inte ändrade något räknades som en ändring');
+  assert(S.log.some(l => l.text.includes('Anna ändrade: Felknappar: mycket')), 'ingen loggrad om Annas ändring');
+  assert(S.chief.log.some(d => d.by === 'player' && d.who === 'Anna' && d.info), 'ändringen står inte i dagens beslut');
+  const day = S.day;
+  while (S.day === day) step(DT);
+  assert(S.setBy.mistakes?.who === 'Anna' && S.setBy.mistakes.day === day, 'vem som ändrade glömdes vid dygnsskiftet');
+  sim(87, { tempo: 'kort' });
+  assert(!Object.keys(S.setBy).length, 'en ny simulering minns förra husets ändringar');
+  return Object.entries(B).map(([k, b]) => `${k}: ${b.who}`).join(' · ');
+});
 test('Kön: åtgärderna körs i sitt steg och i den ordning de kom, också när stegräknaren passerar 2³¹', () => {
   sim(85, { tempo: 'kort' });
   while (hour() < 8) step(DT);

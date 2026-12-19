@@ -113,7 +113,7 @@ Vakten (`makeWatcher`, reglerna som alltid gäller) och `stuckWatch` (det som ka
 | `director.js` | regissören: den automatiska kameran (`VIEW.auto`) som poängsätter det sevärda och klipper dit; `slowmo` |
 | `summary.js` | dygnets siffror (`STATS`), `saveDay()` och sammanfattningen `summaryHtml()` |
 | `hud.js` | html för panelens innehåll: hissen och personen man följer, incidentkorten med kortens byggstenar (`line`, `acts`, `hint`, `choice`), välkomstrutan |
-| `panels.js` | kontrollpanelen `#side` (blocken i `ORDER`, `layout`), textskylten `#lower`, verktygstipset och rutan för ett för litet fönster |
+| `panels.js` | kontrollpanelen `#side` (blocken i `ORDER`, `layout`), vyn 🏢 Huset med alla inställningar (husets gemensamma med vem som ändrade dem, `S.setBy`, och ditt fönsters), textskylten `#lower`, verktygstipset och rutan för ett för litet fönster |
 | `describe.js` | texter om personer för HUD och spårlapp |
 | `sound.js` | ljudeffekterna (Web Audio) i musikens takt; incidenternas ljud står i registret (`sound` i incui.js) |
 | `music.js` | hissmusiken: kassetten i hissen man följer, avstängd tills spelaren slår på den |
@@ -124,7 +124,7 @@ Vakten (`makeWatcher`, reglerna som alltid gäller) och `stuckWatch` (det som ka
 | `local.js` | fönstrets eget tillstånd `LOC` (startad, paus, fart, namnbrickor, den man följer `LOC.sel`, musen, filtren, kamerans mål, `LOC.anim`, stängda rutor) – utanför `S`, sparas aldrig |
 | `input.js` | klick, tangenter och alla knappar: `doAction` för `data-act`, `extraActions`, `act()` = spelarens åtgärd via kön, vänsterklick följer |
 | `main.js` | huvudloopen: varje steg fångar sina fel i `guard` och visar dem i `#err` |
-| `online.js` | det gemensamma huset i gränssnittet: serverns adress (`serverUrl`, `?server=`), rutorna (ansluter, kö, stängt, uppdateras, är du kvar?), blocket Tornet tillsammans, omröstningen om natten och rutan med det som hänt medan du var borta; `?seed=`/`?lokal` = det lokala huset |
+| `online.js` | det gemensamma huset i gränssnittet: serverns adress (`serverUrl`, `?server=`), rutorna (ansluter, kö, stängt, uppdateras, är du kvar?), blocket Tornet tillsammans (en rad som öppnar vyn Huset), omröstningen om natten och rutan med det som hänt medan du var borta; `?seed=`/`?lokal` = det lokala huset |
 
 Driftcentralen (`CONTROL`, P1) och personalrummet (`BREAK`, P2) ritas i hallen på sina våningar (pixhall.js); personalen syns på sin plats efter `spot.win` (`inWindow`/`winPos` i render.js). På stationen ligger platserna ute på perrongen (`win: 'hall'`): kiosken, tidtabellen och bänken ritas i `stationHall` (pixhall.js), och den som sitter på bänken ritas av `seated` i pixfolk.js. Det simuleringen vet om folket och hissarna ska synas i bilden: last har en figur i `CARGO_ROWS` (pixpeople.js), ett läge som tar hissen ur vanlig trafik får en korgskylt i `carSigns` (pixcars.js), och utseenden som beror på läget (rånarnas luvor, `masked`) avgörs i `personSprite`.
 
