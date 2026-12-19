@@ -143,6 +143,17 @@ try {
   tell(c2, { do: 'act', name: 'incLevel', args: ['kaos'] });
   check(!!await until(() => c2.ev.some(e => e.ev === 'err' && e.code === 'chosen' && e.by === c1.last.welcome?.name))
     && !c1.ev.some(e => e.ev === 'acted' && e.name === 'incLevel' && e.who !== c1.last.welcome?.name), 'två olika val inom 3 s: den första gäller, den andra får veta vem som valde');
+  // spärren: efter 3 s får ingen annan ändra samma gemensamma inställning förrän 30 s har gått – men den som ändrade får rätta sig
+  await sleep(3200);
+  tell(c2, { do: 'act', name: 'incLevel', args: ['kaos'] });
+  const locked = await until(() => c2.ev.find(e => e.ev === 'err' && e.code === 'locked'));
+  tell(c1, { do: 'act', name: 'incLevel', args: ['normal'] });
+  const fixed = await until(() => c2.ev.filter(e => e.ev === 'acted' && e.name === 'incLevel' && e.who === c1.last.welcome?.name).length >= 2);
+  check(!!locked && locked.by === c1.last.welcome?.name && locked.left > 20 && locked.left <= 30 && !!fixed,
+    `spärren: ${c2.last.welcome?.name} får vänta ${locked?.left} s på slumpen, ${c1.last.welcome?.name} får rätta sitt val`);
+  const chron = c1.last.welcome?.chron;
+  check(!!chron && chron.day >= 1 && chron.max > 1 && chron.house >= 1 && Array.isArray(chron.last) && Array.isArray(chron.alarms),
+    `krönikan följer med när man kommer in (dag ${chron?.day} av ${chron?.max}, hus nr ${chron?.house})`);
   tell(c2, { do: 'rename' });
   const renamed = await until(() => c2.last.name);
   check(!!renamed && renamed.name !== c2.last.welcome?.name && !!await until(() => c1.ev.some(e => e.ev === 'players' && e.list.includes(renamed.name))),

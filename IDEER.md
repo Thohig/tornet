@@ -23,7 +23,7 @@ Byggdes 27–28/11 men rullades tillbaka (se `CHANGELOG.md`, 2026-11-28). Koden 
   - **Krönikan och hälsan** – dag n av `MAX_DAYS`, dygnets incidenter, slitaget per hiss, vaktens larm; servern skickar krönikan löpande (som `away`), inte bara när man kommer in.
   - Ingen omröstning om inställningarna, inte heller om driftchefens rast: **bara en spärr på servern** – samma gemensamma inställning kan ändras högst en gång per ~30 s (”Grå Ugglan bytte just – vänta lite”).
   - I det lokala huset (`?lokal`, `?seed=`) samma vy utan Inne nu, Vem gjorde vad och märket ”gäller alla”.
-  - Byggordning: ~~1) vyn, flytten och `who` på alla gemensamma val~~ (byggt 19/12, se `CHANGELOG.md`), 2) spärren, 3) krönikan löpande, 4) driftcentralen på P1 i bilden visar spelarnas namn och öppnar vyn.
+  - Byggordning: ~~1) vyn, flytten och `who` på alla gemensamma val, 2) spärren, 3) krönikan löpande, 4) driftcentralen på P1 i bilden visar spelarnas namn och öppnar vyn~~ (byggt 19/12, se `CHANGELOG.md`).
   - Kvar från steg 1: det spelarna framkallar (brand, storm …) står inte i Vem valde vad – bara besluten och inställningarna.
 
 ## Fler olyckor att fundera på

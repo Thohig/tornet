@@ -33,6 +33,8 @@ export const ONL = {
   err: /** @type {{ text: string, until: number }|null} */ (null),
   /** det som hänt sedan man var här sist (serverns away) */
   away: /** @type {any} */ (null),
+  /** krönikan i vyn Huset (serverns chron: dygnet, huset, de senaste dygnen, vaktens larm) */
+  chron: /** @type {any} */ (null),
   net: /** @type {Net|null} */ (null),
   /** försöket att ansluta igen: om hur många sekunder, och hur många gånger i rad */
   retryIn: 0, tries: 0,
@@ -78,9 +80,10 @@ async function connect() {
 /** @param {Net} net @param {string} t @param {any} m */
 function onEvent(net, t, m) {
   if (net !== ONL.net) return;
-  if (t === 'welcome') { LOC.me = m.name; store.set(KEY.name, m.name); ONL.players = m.players.concat(m.name); ONL.away = m.away; ONL.tries = 0; ONL.status = 'laddar'; }
+  if (t === 'welcome') { LOC.me = m.name; store.set(KEY.name, m.name); ONL.players = m.players.concat(m.name); ONL.away = m.away; ONL.chron = m.chron || null; ONL.tries = 0; ONL.status = 'laddar'; }
   else if (t === 'queue') { ONL.status = 'kö'; ONL.pos = m.pos; }
   else if (t === 'players') ONL.players = m.list;
+  else if (t === 'chron') ONL.chron = m;
   else if (t === 'name') { LOC.me = m.name; store.set(KEY.name, m.name); }
   else if (t === 'vote') { ONL.vote = m; if (!m.open) ONL.myVote = null; }
   else if (t === 'idle') ONL.idle = true;
@@ -166,6 +169,7 @@ function stopText(s) {
 function errText(m) {
   if (m.code === 'many') return 'Lugn – för många knapptryck på en gång.';
   if (m.code === 'chosen') return sv`${m.by} valde precis något annat – det gäller.`;
+  if (m.code === 'locked') return sv`${m.by} ändrade det nyss – vänta ${m.left} s.`;
   if (m.code === 'wait') return 'Vänta en stund innan du föreslår igen.';
   return 'Servern tog inte emot det.';
 }
@@ -245,6 +249,20 @@ const EVENT_NAMES = { fire: '🔥 Brand', power: '⚡ Strömavbrott', storm: '�
   medical: '🚑 Ambulans', move: '📦 Flytt', pano: '🧗 Fast på fasaden', heist: '🦹 Kupp', gondola: '🪟 Gondolen', dog: '🐩 Hunden', leak: '💧 Vattenläcka',
   crash: '💻 Hiss-O-Matic kraschade', tunnel: '🚇 Tåget i tunneln', panic: '😱 Panik i hissen', party: '🎈 Firmafest', rulltrappa: '🛗 Rulltrappan',
   chaos: '🛡️ Murphys lag', bus: '🚌 Turistbuss', visning: '🛎️ Rundvisning' };
+/** vyn Huset (panels.js): krönikan – vilket dygn och hus, summan, de senaste dygnen och vaktens larm ('' = ingen ännu) */
+export function chronHtml() {
+  const C = ONL.chron;
+  if (!C) return '';
+  const icons = types => Object.entries(types || {}).sort((a, b) => b[1] - a[1]).slice(0, 4)
+    .map(([k, n]) => `<span data-hint="${esc(EVENT_NAMES[k] || k)}">${esc((EVENT_NAMES[k] || k).split(' ')[0])}${n > 1 ? `×${n}` : ''}</span>`).join(' ');
+  const days = C.last.map(d => `<div class="hs-ch"><span class="lt">${sv`Dag ${d.day}`}</span> ${sv`${d.served} resor · snitt ${d.wait} s`} ${icons(d.types)}</div>`).join('');
+  const alarms = C.alarms.length ? C.alarms.map(a => `<div class="hs-ch">⚠️ ${sh`Dag ${a.dag}: ${esc(a.text)}`}</div>`).join('')
+    : '<div class="hs-ch dim">🛡️ Vakten har inte larmat.</div>';
+  return `<div class="hs-h"><span>📜 Krönikan</span><span class="dim">${sv`Hus nr ${C.house}`}</span></div>`
+    + `<div>${sh`Dag ${`<b>${C.day}</b>`} av ${C.max} – sedan blir det ett nytt Tornet.`}</div>`
+    + `<div class="hint">${C.total.incidents === 1 ? sv`Hittills: ${C.total.days} dygn, ${C.total.served} resor och en incident.` : sv`Hittills: ${C.total.days} dygn, ${C.total.served} resor och ${C.total.incidents} incidenter.`}</div>`
+    + (days || '<div class="hs-ch dim">Det första dygnet pågår.</div>') + alarms;
+}
 /** rutan som visas när man kommer in efter att ha varit borta ('' = inget att berätta) */
 export function awayHtml() {
   const A = ONL.away;

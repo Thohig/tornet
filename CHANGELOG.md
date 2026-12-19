@@ -1,5 +1,11 @@
 # Ändringar
 
+## 2026-12-19 – spärren, krönikan och driftcentralen i det gemensamma huset
+- **Spärren:** har någon ändrat en av husets gemensamma inställningar (driftchefen, styrlogiken, slumpen, felknappar, underhåll) får ingen annan ändra samma inställning förrän 30 s har gått. Den som försöker får svaret ”Anna ändrade det nyss – vänta 24 s.” Den som ändrade får rätta sitt eget val, och ett val som inte ändrar något stoppas aldrig. Servern håller räkningen (`settingKey`/`settingSame`/`SETTING_MS` i actcheck.js). Krocken mellan två val inom 3 s gäller som förut.
+- **Krönikan i vyn Huset:** dag n av 3 000, vilket hus i ordningen, summan sedan huset byggdes, de fyra senaste dygnen med resor, snittväntan och händelser, och vaktens senaste larm. Servern skickar den när man kommer in och till alla när ett dygn är slut, ett nytt hus byggs eller vakten larmar (`chronicle()`/`chronSig()` i house.mjs, meddelandet `chron`).
+- **Driftcentralen på P1:** i det gemensamma huset växlar fönstrets textremsa var femte sekund mellan DRIFTCENTRAL och ”INNE: GUSTAV, ANNA …”. Ett klick på fönstret öppnar vyn Huset, men ett klick på driftchefen eller bildproducenten följer dem som förut.
+- Servertestet prövar spärren och att krönikan följer med när man kommer in.
+
 ## 2026-12-19 – vyn 🏢 Huset: alla inställningar samlade
 - **Vyn Huset** ersätter blocket 🎛️ Styrning och vyn ⚙️ Inställningar. Den har två avdelningar. Husets inställningar (driftchefen, styrlogiken, slumpen, felknappar och underhåll) gäller alla som är inne. Ditt fönsters inställningar (regissören, ljudet, namnbrickorna och språket) gäller bara dig. Under dem finns vem som valde vad i dag och hissarnas skick, alltså slitaget och de som är ur drift. I det gemensamma huset står också vilka som är inne överst.
 - **Vem ändrade senast:** under varje gemensam inställning står vem som ändrade den och när, till exempel ”👤 Anna valde Felknappar: mycket kl 12:58” (`S.setBy`, `playerSet` i chief.js). Det följer med över dygnsskiftet som inställningarna själva. Driftradion säger ”👤 Anna ändrade: …”, och ändringen står bland dagens beslut. Ett val som inte ändrar något räknas inte.

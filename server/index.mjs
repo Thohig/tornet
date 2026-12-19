@@ -7,10 +7,10 @@
 //
 // Protokollet (JSON i textramar; ögonblicksbilden gzippad i en binär ram):
 //   klienten → hello {v, since, name}, act {name, args}, skip {yes}, rename, here, desync {at, h}, report {at, h, snap}
-//   servern  → welcome {name, players, max, away}, snap {step} + binär ram, turn {n, s, a, h?}, queue {pos},
+//   servern  → welcome {name, players, max, away, chron}, chron {…} (krönikan i vyn Huset), snap {step} + binär ram, turn {n, s, a, h?}, queue {pos},
 //              players {list}, name {name}, vote {…}, idle, bye {why}, reload, err {code, …}
 // Felen har en kod (gränssnittet skriver texten): many = för många åtgärder, bad = fel form, chosen = någon annan
-// valde just (by), wait = vänta innan du föreslår igen. since = det senaste dygnet klienten såg (away = krönikan sedan dess).
+// valde just (by), locked = någon annan ändrade samma inställning nyss (by, left = sekunder kvar), wait = vänta innan du föreslår igen. since = det senaste dygnet klienten såg (away = krönikan sedan dess).
 // Högst MAX_PLAYERS är inne; fler väntar i kön och kommer in när någon går. Den som inte har gjort något på
 // IDLE_MS får frågan idle och släpper sin plats om den inte svarar here inom IDLE_GRACE_MS.
 //
@@ -26,7 +26,7 @@ import { accept } from './ws.mjs';
 import { House } from './house.mjs';
 import { S } from '../src/state.js';
 import { NAMES } from '../src/config.js';
-import { CHOICE_MS, checkAct, choiceKey, SERVER_ONLY } from '../src/actcheck.js';
+import { CHOICE_MS, SETTING_MS as SETTING_MS0, checkAct, choiceKey, settingKey, settingSame, SERVER_ONLY } from '../src/actcheck.js';
 import { codeVersion } from '../src/version.js';
 import { nightOpen } from '../src/night.js';
 import { SAVE_VERSION } from '../src/sync.js';
@@ -39,6 +39,7 @@ const ORIGINS = (env.TORNET_ORIGINS || 'https://thohig.github.io').split(',').ma
 const MAX_PLAYERS = num('TORNET_MAX_PLAYERS', 50), MAX_PER_IP = num('TORNET_MAX_PER_IP', 8), MAX_CONNS = 400;
 const IDLE_MS = num('TORNET_IDLE_MS', 30 * 60_000), IDLE_GRACE_MS = num('TORNET_IDLE_GRACE_MS', 60_000);
 const ACTS_PER_S = 4, ACTS_BURST = 10, VOTE_S = 30, VOTE_COOLDOWN_S = 120, REPORT_EVERY_S = 600, REPORTS_MAX = 20;
+const SETTING_MS = num('TORNET_SETTING_MS', SETTING_MS0); // (spärren för husets gemensamma inställningar)
 const SNAP_EVERY_MS = 5000; // (desync: högst en ny bild så här ofta per anslutning; en som ber tätare får den när tiden har gått)
 const MAX_IN = 2 << 20, MAX_OUT = 8 << 20, TURN_MS = 100;
 
@@ -58,6 +59,8 @@ const conns = new Set();
 const queue = [];
 /** det senaste valet per nyckel (choiceKey): vem, argumenten och när @type {Map<string, { who: string, args: string, at: number }>} */
 const chosen = new Map();
+/** den senaste ändringen av en gemensam inställning (settingKey): vem och när @type {Map<string, { who: string, at: number }>} */
+const settled = new Map();
 /** när nästa felrapport får sparas, per IP-adress (bara i minnet) @type {Map<string, number>} */
 const reportAt = new Map();
 const inside = () => [...conns].filter(p => p.state === 'in');
@@ -96,7 +99,7 @@ function sendSnap(p) {
 /** @param {Player} p */
 function admit(p) {
   p.state = 'in'; p.active = Date.now(); p.asked = 0;
-  send(p, { t: 'welcome', name: p.name, max: MAX_PLAYERS, players: inside().map(q => q.name), v: VERSION, away: house.away(p.since) });
+  send(p, { t: 'welcome', name: p.name, max: MAX_PLAYERS, players: inside().map(q => q.name), v: VERSION, away: house.away(p.since), chron: house.chronicle() });
   sendSnap(p);
   sendVote(p);
   toAll({ t: 'players', list: inside().map(q => q.name) });
@@ -180,6 +183,13 @@ function onMessage(p, text) {
     // två olika val för samma sak inom CHOICE_MS: den första gäller
     const ck = choiceKey(m.name, m.args), was = ck ? chosen.get(ck) : null, args = JSON.stringify(m.args);
     if (was && was.who !== p.name && was.args !== args && now - was.at < CHOICE_MS) { send(p, { t: 'err', code: 'chosen', by: was.who }); return; }
+    // husets gemensamma inställningar: ändrade någon annan samma inställning för mindre än SETTING_MS sedan får man vänta
+    const sk = settingKey(m.name, m.args);
+    if (sk && !settingSame(m.name, m.args)) {
+      const last = settled.get(sk);
+      if (last && last.who !== p.name && now - last.at < SETTING_MS) { send(p, { t: 'err', code: 'locked', by: last.who, left: Math.ceil((SETTING_MS - (now - last.at)) / 1000) }); return; }
+      settled.set(sk, { who: p.name, at: now });
+    }
     if (ck) chosen.set(ck, { who: p.name, args, at: now });
     house.addAct(p.name, m.name, m.args);
   } else if (m.t === 'skip') onSkip(p, !!m.yes);
@@ -255,7 +265,7 @@ server.on('upgrade', (req, socket, head) => {
 });
 
 // ---------- Klockan ----------
-let lastTurn = performance.now();
+let lastTurn = performance.now(), chronSig = house.chronSig();
 const tick = setInterval(() => {
   const now = performance.now(), sec = (now - lastTurn) / 1000;
   lastTurn = now;
@@ -263,6 +273,9 @@ const tick = setInterval(() => {
   // (ett nytt hus: alla som är inne får dess ögonblicksbild i stället för turen)
   if (t.fresh) for (const p of inside()) sendSnap(p);
   else if (inside().length) toAll({ t: 'turn', ...t });
+  // (krönikan till alla när ett dygn är slut, ett nytt hus byggs eller vakten larmar)
+  const cs = house.chronSig();
+  if (cs !== chronSig) { chronSig = cs; if (inside().length) toAll({ t: 'chron', ...house.chronicle() }); }
   // (omröstningen som tar slut av sig själv; den som har varit borta länge)
   if (vote.open) countVote();
   const ms = Date.now();

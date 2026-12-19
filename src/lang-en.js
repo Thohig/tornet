@@ -3375,4 +3375,16 @@ export default {
   "Slitaget följer med från dag till dag – nattservicen håller nere det. Klicka på en hiss för att följa den.": "Wear carries over from day to day – night service keeps it down. Click an elevator to follow it.",
   "👤 {0} valde {1} kl {2}": "👤 {0} chose {1} at {2}",
   "👤 {0} valde {1} dag {2}": "👤 {0} chose {1} on day {2}",
+  // spärren, krönikan och driftcentralen (online.js, pixhall.js)
+  "{0} ändrade det nyss – vänta {1} s.": "{0} just changed that – wait {1} s.",
+  "Dag {0}": "Day {0}",
+  "{0} resor · snitt {1} s": "{0} trips · avg {1} s",
+  "🛡️ Vakten har inte larmat.": "🛡️ The watch hasn't raised an alarm.",
+  "Hus nr {0}": "Building no. {0}",
+  "📜 Krönikan": "📜 The chronicle",
+  "Dag {0} av {1} – sedan blir det ett nytt Tornet.": "Day {0} of {1} – then there'll be a new Tower.",
+  "Hittills: {0} dygn, {1} resor och {2} incidenter.": "So far: {0} days, {1} trips and {2} incidents.",
+  "Hittills: {0} dygn, {1} resor och en incident.": "So far: {0} days, {1} trips and one incident.",
+  "Det första dygnet pågår.": "The first day is under way.",
+  "Inne: {0}": "In: {0}",
 };

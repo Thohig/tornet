@@ -6,8 +6,9 @@
 // Översikt:
 // `ARGS` = argumentens form per åtgärd (testet Åtgärdskontrollen kräver en post per åtgärd i `ACTIONS`),
 // `checkAct(namn, args)` = '' om åtgärden får köras, annars varför inte; `SERVER_ONLY` = åtgärder som bara servern
-// får lägga i kön
+// får lägga i kön; `settingKey`/`settingSame`/`SETTING_MS` = spärren för husets gemensamma inställningar
 import { EL, LABELS, STRAT_NAMES } from './config.js';
+import { S } from './state.js';
 import { INC_LEVELS } from './incidents.js';
 import { ACTIONS, triggers } from './actions.js';
 
@@ -75,3 +76,21 @@ export const CHOICES = { fireMode: 0, generator: 0, autoRescue: 0, rescue: 1, st
 export const CHOICE_MS = 3000;
 /** nyckeln för ett val ('' = ingen) @param {string} name @param {any[]} args */
 export const choiceKey = (name, args) => (Object.hasOwn(CHOICES, name) ? (CHOICES[name] ? `${name}:${args[0]}` : name) : '');
+
+/** Spärren för husets gemensamma inställningar (vyn Huset): har en spelare ändrat en inställning får ingen annan
+ * ändra samma inställning förrän SETTING_MS har gått (den som ändrade får rätta sig). Servern håller räkningen. */
+export const SETTING_MS = 30_000;
+/** inställningen en åtgärd ändrar ('' = ingen gemensam inställning) @param {string} name @param {any[]} args */
+export function settingKey(name, args) {
+  if (name === 'strategy' || name === 'chief' || name === 'incLevel') return name;
+  if (name === 'setting') return `setting:${args[0]}`;
+  return '';
+}
+/** valet är det som redan gäller (ändrar inget – spärras aldrig) @param {string} name @param {any[]} args */
+export function settingSame(name, args) {
+  if (name === 'strategy') return S.strategy === args[0];
+  if (name === 'chief') return !!S.chief && S.chief.on === args[0];
+  if (name === 'incLevel') return S.incLevel === args[0];
+  if (name === 'setting') return /** @type {any} */ (S)[args[0]] === args[1];
+  return false;
+}

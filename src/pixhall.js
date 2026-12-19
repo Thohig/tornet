@@ -2,7 +2,8 @@
 // reception), driftcentralen med driftchefen, personalrummet, perrongen och skyltarna i hallen.
 //
 // Driftcentralen och personalrummet:
-// Driftcentralen (kontrollrummet) ritas i hallen på våningen med taggen `control` (`CONTROL` i config, P1): en skärm
+// Driftcentralen (kontrollrummet) ritas i hallen på våningen med taggen `control` (`CONTROL` i config, P1; i det
+// gemensamma huset växlar textremsan med vilka som är inne, och ett klick på fönstret öppnar vyn Huset, `controlHit`): en skärm
 // per hiss, larmljus, kontrollbordet med driftchefen och bildproducentens skärm; repliken (`S.chief.say`) rullar i
 // fönstrets textremsa och syns som pratbubbla (`drawChiefPx`, där chefen är). Regissören klipper dit när chefen
 // fattar ett beslut. Personalrummet ritas likadant på våningen med taggen `break` (`BREAK`, P2). Personalen syns på
@@ -35,7 +36,7 @@ import { clamp, fl } from './util.js';
 import { alarm, chiefOnDuty, chiefPerson, CHIEFS } from './chief.js';
 import { nextTrainMin, TRAIN_DOORS, trainDoors } from './train.js';
 import { allowed } from './dispatch.js';
-import { ants, box, FLAMES, g, INK, line, lo, once, pill, R, reserve, STAIR_ICON, starSprite, X, Y } from './pixcore.js';
+import { ants, box, CY, FLAMES, g, INK, line, lo, once, pill, R, reserve, STAIR_ICON, starSprite, X, X0, Y } from './pixcore.js';
 import { blinkOf } from './pixcars.js';
 import { bubble } from './pixfolk.js';
 import { unlockedFloor } from './visning.js';
@@ -44,6 +45,7 @@ import { wetFloor, wetShaft } from './leak.js';
 import { escalatorClosed, escalatorStopped } from './rulltrappa.js';
 import { sv } from './sv.js';
 import { LOC } from './local.js';
+import { ONL } from './online.js';
 /** @typedef {import('./people.js').Person} Person */
 
 // ---------- Hallen på varje våning ----------
@@ -391,6 +393,17 @@ function boilerDoor(top, bot) {
 /** var chefens huvud ritades i den här bildrutan (låg upplösning), null = syns inte */
 let chiefAt = /** @type {{ x: number, y: number }|null} */ (null);
 export const resetChiefAt = () => { chiefAt = null; };
+/** var driftcentralens fönster ritades senast (världens enheter, för klicket i input.js), null = syns inte */
+let controlAt = /** @type {{ x0: number, y0: number, x1: number, y1: number }|null} */ (null);
+/** ligger punkten (världens enheter) i driftcentralens fönster? Ett klick där öppnar vyn Huset (input.js) */
+export const controlHit = (x, y) => !!controlAt && x >= controlAt.x0 && x <= controlAt.x1 && y >= controlAt.y0 && y <= controlAt.y1;
+/** textremsan när chefen inte säger något: DRIFTCENTRAL, och i det gemensamma huset var femte sekund vilka som är inne */
+function stripText() {
+  const who = LOC.online && ONL.status === 'inne' ? ONL.players : [];
+  if (!who.length || Math.floor(LOC.anim / 5) % 2 === 0) return null;
+  const names = who.slice(0, 12).join(', ') + (who.length > 12 ? ' …' : '');
+  return plain(sv`Inne: ${names}`.toUpperCase());
+}
 /** den som sitter i ett fönster ritas med en egen figur (humöret efter larmet – personens eget p.mood rörs inte) @param {Person} p */
 export const winFig = (p, mood) => ({ id: p.id, mood, child: false, smoked: false, look: p.look });
 const sitters = (f, win) => S.people.filter(p => !p.dead && p.floor === f && inWindow(p) && p.spot.win === win);
@@ -398,19 +411,21 @@ function controlRoom(top, bot) {
   // (fönstret börjar en bit in i hallen: till vänster om det sitter pannrummets dörr, boilerDoor)
   const bb = CONTROL === DOCK ? boilerBox() : null;
   const wx = Math.max(X(DOOR_X) + 76, bb ? bb.dx + bb.dw + 3 : 0), ww = Math.min(108, X(INNER_X1) - 14 - wx), wy = top + 18, wh = bot - 3 - wy;
-  if (ww < 50) return;
+  if (ww < 50) { controlAt = null; return; }
+  controlAt = { x0: wx * PX + X0, y0: (wy + CY) * PX, x1: (wx + ww) * PX + X0, y1: (wy + wh + CY) * PX };
   const power = S.power || (S.outage && S.outage.gen), alarmed = alarm(), blink = Math.floor(LOC.anim * 3) % 2 === 0;
   // ramen och rummet (mörkt, upplyst av skärmarna)
   box(wx - 2, wy - 2, ww + 4, wh + 3, PAL.steel);
   R(wx, wy, ww, wh, power ? '#1d2433' : '#0d1018');
   // skylten i fönstrets överkant: när chefen säger något rullar det som en textremsa
   const C0 = S.chief, say = C0 && C0.on && C0.say && S.t < C0.say.until ? C0.say : null;
-  R(wx, wy, ww, 7, say ? '#000000' : '#000080');
+  const inside = say ? null : stripText();
+  R(wx, wy, ww, 7, say || inside ? '#000000' : '#000080');
   g.save(); g.beginPath(); g.rect(wx + 1, wy, ww - 9, 7); g.clip();
-  if (say) {
-    const str = plain(say.text.toUpperCase()), tw = textW(str), room = ww - 10;
-    const off = tw <= room ? 0 : Math.floor(((S.t - say.t0) * 22) % (tw + 24)) - 12;
-    text(g, str, wx + 2 - Math.max(0, off), wy + 1, say.dec ? '#ffd23f' : '#7dff9a');
+  if (say || inside) {
+    const str = say ? plain(say.text.toUpperCase()) : /** @type {string} */ (inside), tw = textW(str), room = ww - 10;
+    const off = tw <= room ? 0 : Math.floor(((say ? S.t - say.t0 : LOC.anim % 5) * 22) % (tw + 24)) - 12;
+    text(g, str, wx + 2 - Math.max(0, off), wy + 1, say ? (say.dec ? '#ffd23f' : '#7dff9a') : '#7fd4ff');
   } else text(g, 'DRIFTCENTRAL', wx + 3, wy + 1, '#ffffff');
   g.restore();
   reserve(wx - 2, wy - 2, ww + 4, 9);

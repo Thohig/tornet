@@ -66,7 +66,7 @@ import { busFrom } from './tour.js';
 import { incUi } from './incui.js';
 import { sv } from './sv.js';
 import { LOC } from './local.js';
-import { insideHtml, repaintOnline, skipState, togetherHtml } from './online.js';
+import { chronHtml, insideHtml, repaintOnline, skipState, togetherHtml } from './online.js';
 import { outReason } from './dispatch.js';
 
 const side = $('side'), portrait = $('portrait');
@@ -343,7 +343,8 @@ function healthHtml() {
 }
 function houseHtml() {
   return (LOC.online ? `<div class="hs">${insideHtml()}</div>` : '')
-    + `<div class="hs">${sharedHtml()}</div><div class="hs">${windowHtml()}</div><div class="hs">${choicesHtml()}</div><div class="hs">${healthHtml()}</div>`;
+    + `<div class="hs">${sharedHtml()}</div><div class="hs">${windowHtml()}</div><div class="hs">${choicesHtml()}</div><div class="hs">${healthHtml()}</div>`
+    + (LOC.online && chronHtml() ? `<div class="hs">${chronHtml()}</div>` : '');
 }
 function dayHtml() {
   const d = dayNumbers();

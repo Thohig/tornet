@@ -18,6 +18,7 @@ import { foldInc, select } from './hud.js';
 import { toggleSound, unlockSound } from './sound.js';
 import { toggleMusic } from './music.js';
 import { toggleAuto } from './director.js';
+import { controlHit } from './pixhall.js';
 import { LOC } from './local.js';
 /** @typedef {import('./people.js').Person} Person */
 
@@ -267,6 +268,7 @@ cv.addEventListener('click', ev => {
   const { x, y } = toWorld(ev);
   const p = hitPerson(x, y);
   if (p) followPerson(p);
+  else if (controlHit(x, y)) doAction('view:house'); // (driftcentralens fönster: vyn Huset)
   else {
     const e = hitCar(x, y), door = e ? null : hitDoor(x, y), f = hitFloor(x, y);
     if (e) { if (VIEW.follow === e.id) unfollow(); else followCarOnly(e.id); }

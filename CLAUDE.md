@@ -91,7 +91,7 @@ Panelen och pixelgrafiken går inte att köra i Node – det gör `npm run playt
 
 | Fil | Ansvar |
 |---|---|
-| `index.mjs` | HTTP, WebSocket och spelarna: hälsan, Origin, gränser per IP-adress, högst 50 inne och kön, namnen, omröstningen om natten, frågan om man är kvar, krocken mellan två val, felrapporterna |
+| `index.mjs` | HTTP, WebSocket och spelarna: hälsan, Origin, gränser per IP-adress, högst 50 inne och kön, namnen, omröstningen om natten, frågan om man är kvar, krocken mellan två val, spärren för husets gemensamma inställningar (`SETTING_MS` i actcheck.js), krönikan till alla, felrapporterna |
 | `house.mjs` | huset: realtid (30 steg/s) oavsett om någon är inne, turerna var 100:e ms (`{ n, s, a, h }`), åtgärderna i turens första steg, ögonblicksbilden och loggen på disken (omstart = läs in och spela upp), vakten i drift med larmloggen, krönikan över dygnen (`away(since)` = det som hänt medan någon var borta), ett nytt hus efter `MAX_DAYS` dygn (`newHouse`) |
 | `ws.mjs` | WebSocket (RFC 6455) utan beroenden |
 
@@ -126,7 +126,7 @@ Vakten (`makeWatcher`, reglerna som alltid gäller) och `stuckWatch` (det som ka
 | `main.js` | huvudloopen: varje steg fångar sina fel i `guard` och visar dem i `#err` |
 | `online.js` | det gemensamma huset i gränssnittet: serverns adress (`serverUrl`, `?server=`), rutorna (ansluter, kö, stängt, uppdateras, är du kvar?), blocket Tornet tillsammans (en rad som öppnar vyn Huset), omröstningen om natten och rutan med det som hänt medan du var borta; `?seed=`/`?lokal` = det lokala huset |
 
-Driftcentralen (`CONTROL`, P1) och personalrummet (`BREAK`, P2) ritas i hallen på sina våningar (pixhall.js); personalen syns på sin plats efter `spot.win` (`inWindow`/`winPos` i render.js). På stationen ligger platserna ute på perrongen (`win: 'hall'`): kiosken, tidtabellen och bänken ritas i `stationHall` (pixhall.js), och den som sitter på bänken ritas av `seated` i pixfolk.js. Det simuleringen vet om folket och hissarna ska synas i bilden: last har en figur i `CARGO_ROWS` (pixpeople.js), ett läge som tar hissen ur vanlig trafik får en korgskylt i `carSigns` (pixcars.js), och utseenden som beror på läget (rånarnas luvor, `masked`) avgörs i `personSprite`.
+Driftcentralen (`CONTROL`, P1) och personalrummet (`BREAK`, P2) ritas i hallen på sina våningar (pixhall.js) – i det gemensamma huset visar driftcentralens textremsa vilka som är inne, och ett klick på fönstret öppnar vyn Huset (`controlHit`); personalen syns på sin plats efter `spot.win` (`inWindow`/`winPos` i render.js). På stationen ligger platserna ute på perrongen (`win: 'hall'`): kiosken, tidtabellen och bänken ritas i `stationHall` (pixhall.js), och den som sitter på bänken ritas av `seated` i pixfolk.js. Det simuleringen vet om folket och hissarna ska synas i bilden: last har en figur i `CARGO_ROWS` (pixpeople.js), ett läge som tar hissen ur vanlig trafik får en korgskylt i `carSigns` (pixcars.js), och utseenden som beror på läget (rånarnas luvor, `masked`) avgörs i `personSprite`.
 
 Det statiska (stadssiluetten, tegel, fasadfönster, schakt, rampen) ritas i lager via `layer()` i `pixcore.js` och ritas bara om när nyckeln ändras (natten i 32 steg, strömmen, bredden). Något som rör sig eller beror på personer får aldrig ritas i ett lager. Ritytan (`g`, `lo`, `X0`, `CY`) byts bara i pixcore.js (`layer`, `beginFrame`); de andra pix-modulerna läser den, och tillstånd för en bildruta nollställs via funktioner i modulen som äger det (`resetCallAt`, `countOcc` …).
 

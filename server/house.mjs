@@ -18,7 +18,8 @@
 //   är driftchefen på rast kallas hen in (en vanlig åtgärd i kön, så att alla klienter gör samma sak).
 // - **Krönikan** (kronika.json): en rad per dygn – betjänade, väntan, dygnets händelser per sort och spelarnas val –
 //   och summan över allt. De senaste KRONIKA_DAYS dygnen sparas; `away(since)` = det som hänt sedan dygnet since
-//   (rutan ”medan du var borta” när man kommer in).
+//   (rutan ”medan du var borta” när man kommer in); `chronicle()` = krönikan i vyn Huset, som skickas till alla när
+//   `chronSig()` ändras (ett dygn till, ett nytt hus eller ett larm).
 // - **Ett nytt hus** när det gamla har rullat MAX_DAYS dygn (≈ en månad i realtid): kl 06 efter det sista dygnet
 //   byggs ett nytt med ett nytt frö (newHouse), krönikan börjar om (summan och antalet hus följer med) och alla som
 //   är inne får det nya husets ögonblicksbild (turen har `fresh`). Ingen kod behöver klara hur långt som helst.
@@ -52,6 +53,8 @@ export class House {
   constructor(o) {
     this.o = { hashEvery: 300, snapEveryS: 300, log: s => console.log(s), now: () => new Date(), maxDays: MAX_DAYS, ...o };
     this.dir = o.dir;
+    /** vaktens larm sedan servern startade (krönikan skickas på nytt efter ett larm) */
+    this.alarmN = 0;
     mkdirSync(join(this.dir, 'larm'), { recursive: true });
     mkdirSync(join(this.dir, 'rapporter'), { recursive: true });
     mkdirSync(join(this.dir, 'arkiv'), { recursive: true });
@@ -143,6 +146,16 @@ export class House {
       choices: days.flatMap(d => d.choices.map(c => ({ ...c, day: d.day }))).slice(-8),
       alarms: this.alarms(50).filter(a => a.dag >= since).slice(-3).map(a => ({ dag: a.dag, text: a.text })) };
   }
+  /** Krönikan i vyn Huset (skickas när man kommer in och när den ändras, chronSig): dygnet och huset, summan,
+   * de senaste dygnen och vaktens senaste larm */
+  chronicle() {
+    const K = this.kronika;
+    return { day: S.day, max: this.o.maxDays, house: (K.total.houses || 0) + 1, total: { days: K.total.days, served: K.total.served, incidents: K.total.incidents },
+      last: K.days.slice(-4).reverse().map(d => ({ day: d.day, served: d.served, wait: d.wait, incidents: d.incidents, types: d.types })),
+      alarms: this.alarms(3).map(a => ({ dag: a.dag, text: a.text })), alarmN: this.alarmN };
+  }
+  /** ändras när krönikan har något nytt: ett dygn till, ett nytt hus eller ett larm */
+  chronSig() { const K = this.kronika; return `${K.total.days}|${K.total.houses || 0}|${this.alarmN}`; }
   newWatch() {
     this.w = makeWatcher();
     this.stuck = stuckWatch({ ...STUCK, ...this.o.stuck });
@@ -300,6 +313,7 @@ export class House {
     if (existsSync(log) && statSync(log).size > ALARM_LOG_MAX) renameSync(log, `${log}.1`);
     appendFileSync(log, `${JSON.stringify(line)}\n`);
     this.o.log(`⚠️ larm: dag ${S.day} kl ${clockStr()} – ${x.text}`);
+    this.alarmN++;
     if (S.chief && !S.chief.on) this.addAct('Servern', 'chief', [true]);
   }
   /** de senaste raderna i larmloggen @param {number} n */
