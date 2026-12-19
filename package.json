@@ -1,6 +1,7 @@
 {
   "name": "tornet",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Hissimulering i pixelgrafik – åtta hissar i en skyskrapa",
   "scripts": {

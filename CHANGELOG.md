@@ -1,5 +1,8 @@
 # Ändringar
 
+## 2026-12-19 – MIT-licens
+- Tornet är fri programvara under MIT-licensen (`LICENSE`, `license` i package.json). Typsnittet VT323 behåller sin egen licens (`fonts/OFL.txt`).
+
 ## 2026-12-19 – spärren, krönikan och driftcentralen i det gemensamma huset
 - **Spärren:** har någon ändrat en av husets gemensamma inställningar (driftchefen, styrlogiken, slumpen, felknappar, underhåll) får ingen annan ändra samma inställning förrän 30 s har gått. Den som försöker får svaret ”Anna ändrade det nyss – vänta 24 s.” Den som ändrade får rätta sitt eget val, och ett val som inte ändrar något stoppas aldrig. Servern håller räkningen (`settingKey`/`settingSame`/`SETTING_MS` i actcheck.js). Krocken mellan två val inom 3 s gäller som förut.
 - **Krönikan i vyn Huset:** dag n av 3 000, vilket hus i ordningen, summan sedan huset byggdes, de fyra senaste dygnen med resor, snittväntan och händelser, och vaktens senaste larm. Servern skickar den när man kommer in och till alla när ett dygn är slut, ett nytt hus byggs eller vakten larmar (`chronicle()`/`chronSig()` i house.mjs, meddelandet `chron`).
