@@ -1,5 +1,10 @@
 # Ändringar
 
+## 2026-12-19 – lättare att hitta
+- README:n är nu på engelska och börjar med länken till spelet, en skärmbild (`bilder/taket.png`) och en GIF av kvällsrusningen (`bilder/rusning.gif`). Koden, CLAUDE.md och ändringsloggen är kvar på svenska.
+- Sidan har en beskrivning och förhandsvisning när länken delas (`description`, `og:…` i index.html). Bilden är `ikon/tornet-social.png` (1280×640), tänkt även som repots förhandsbild på GitHub.
+- Repot på GitHub har engelsk beskrivning och ämnesord.
+
 ## 2026-12-19 – MIT-licens
 - Tornet är fri programvara under MIT-licensen (`LICENSE`, `license` i package.json). Typsnittet VT323 behåller sin egen licens (`fonts/OFL.txt`).
 

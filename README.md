@@ -1,103 +1,113 @@
 # Tornet
 
-En skyskrapa i 16-bitars pixelgrafik där åtta hissar, ett par hundra människor och en driftchef lever sitt eget liv – ett dockhus att titta på snarare än ett spel att vinna. Husets styrsystem heter **Hiss-O-Matic 3000**, och allt ritas i 90-talspaletten *Kontor 95*.
+**▶ Play now: <https://thohig.github.io/tornet/>**
 
-Huset sköter sig självt: driftchefen i kontrollrummet fattar alla beslut och berättar varför, och en regissör klipper kameran dit där något händer. Du kan när som helst ta över ett beslut, följa en person eller hiss, eller framkalla det mesta – en brand, ett strömavbrott, en storm eller en flyttdag.
+A skyscraper in 16-bit pixel art where eight elevators, a few hundred people and a duty manager live their own lives – a dollhouse to watch rather than a game to win. The building's control system is called **Hiss-O-Matic 3000**, and everything is drawn in the 90s palette *Kontor 95* ("Office 95").
 
-## Kom igång
+The building runs itself: the duty manager in the control room makes every decision and explains why, and a director cuts the camera to wherever something is happening. At any time you can take over a decision, follow a person or an elevator, or trigger almost anything – a fire, a power cut, a storm or a moving day.
 
-Spela direkt i webbläsaren på **<https://thohig.github.io/tornet/>** (GitHub Pages, byggs från `main`). Där behövs ingen server, men sidan cachas i 10 minuter, så en ny push kan dröja en stund innan den syns.
+![The roof terrace at dusk: the hoist beam lowers a safe while the evening rush fills the elevators](bilder/taket.png)
 
-För att köra koden lokalt: det finns ingen byggprocess. Webbläsaren laddar källkoden som ES-moduler direkt.
+Tornet ("The Tower") is Swedish, and so is its code. The game starts in Swedish, with English one click away.
+
+![The evening rush: the elevators, the escalator and the metro under the building](bilder/rusning.gif)
+
+## Getting started
+
+Play straight in the browser at **<https://thohig.github.io/tornet/>** (GitHub Pages, built from `main`). No server is needed there, but the page is cached for 10 minutes, so a new push can take a while to show.
+
+To run the code locally: there is no build step. The browser loads the source as ES modules directly.
 
 ```bash
 python3 serve.py
 ```
 
-Öppna sedan <http://localhost:8123>. Servern skickar inga cachehuvuden, så ändringar i koden syns direkt vid omladdning. Den lyssnar bara på den egna datorn och lämnar bara ut spelets filer. Spelet hämtar inget utifrån, och typsnittet ligger i `fonts/`. Ikonerna ligger i `ikon/`: flikens ikon, ikonen för hemskärmen på mobilen och `Tornet.icns`, samma bild i macOS-format.
+Then open <http://localhost:8123>. The server sends no cache headers, so changes in the code show on reload. It only listens on your own computer and only serves the game's files. The game fetches nothing from outside, and the font is in `fonts/`. The icons are in `ikon/`: the tab icon, the home-screen icon and `Tornet.icns`, the same image in macOS format.
 
-- `python3 serve.py --lan` släpper in andra på nätverket, till exempel en annan dator på samma wifi.
-- `python3 serve.py --auto-stop` stänger av servern själv en stund efter att spelet stängts.
+- `python3 serve.py --lan` lets others on the network in, for example another computer on the same wifi.
+- `python3 serve.py --auto-stop` shuts the server down by itself a while after the game has been closed.
 
-Det finns ingen startmeny – det finns ett enda Tornet, och det går hela tiden. Första gången visas uppstarten i DOS-svart och en kort välkomstruta, och sedan erbjuder receptionisten **Berit** en **rundvisning**. Den sker i dygnet som pågår: Berit ringer efter vikarien Kicki till disken och visar en gäst (du) runt i huset, och händer det något – en brand, ett hissfel, en storm – går ni dit och tittar. Berit pratar högt med webbläsarens svenska talsyntes när ljudet är på. Du kan be henne visa runt igen från hjälpen (?), entrén eller hennes ruta när du följer henne.
+There is no start menu – there is a single Tornet, and it is always running. The first time you see the boot sequence in DOS black and a short welcome box, and then the receptionist **Berit** offers a **guided tour**. It takes place in the day that is already going on: Berit calls the stand-in Kicki to the desk and shows a guest (you) around the building, and if something happens – a fire, an elevator fault, a storm – you go there and watch. Berit speaks aloud with the browser's speech synthesis when the sound is on. You can ask her for another tour from the help (?), the lobby or her box when you follow her.
 
-Allt som går att ställa in görs i kontrollpanelen medan huset går: styrlogik, slumpen (hur ofta incidenter kommer), driftchefen, felknappar och underhåll. Valen minns till nästa gång. Dygnet rullar alltid vidare kl 06.
+Everything that can be set is set in the control panel while the building runs: control logic, randomness (how often incidents come), the duty manager, wrong buttons and maintenance. Your choices are remembered until next time. The day always rolls over at 06:00.
 
-Spelet visas på **svenska** som standard; med flaggorna längst upp till höger i panelen (eller under Inställningar ⚙️) byter du till **engelska** (och tillbaka) mitt i ett dygn – allt i panelen och bilden, även det som redan hänt, byter språk direkt. Koden och simuleringen är skrivna på svenska; översättningen sker när texten visas (`src/lang.js`, `src/lang-en.js`). Texter med värden skrivs sv`…` (`src/sv.js`) och vet då sin mall, så att översättningen inte behöver gissa var värdena börjar och slutar. Panelens meningar med värden i fetstil eller nedräkningar skrivs sh`…` och översätts som hela meningar.
+The game is shown in **Swedish** by default; with the flags at the top right of the panel (or under The building 🏢) you switch to **English** (and back) in the middle of a day – everything in the panel and the picture, even what has already happened, changes language at once. The code and the simulation are written in Swedish; the translation happens when the text is shown (`src/lang.js`, `src/lang-en.js`). Texts with values are written sv`…` (`src/sv.js`) and then know their template, so the translation never has to guess where the values begin and end. The panel's sentences with values in bold or countdowns are written sh`…` and are translated as whole sentences.
 
-Adressparametrar:
+URL parameters:
 
-- `?seed=123` ger samma dygn varje gång (bra för felsökning och för att dela ett dygn). Med `&h=17.5` (klockslag) eller `&t=` (simuleringstid) spolas dygnet fram och spelet står pausat där; `&follow=H2` följer en hiss, en våning eller en person. Fallerar en regel i testerna skriver de ut en sådan länk.
-- `?lang=sv` eller `?lang=en` väljer språk.
-- `?prof=1` visar hur lång tid varje del av bildrutan tar att rita.
+- `?seed=123` gives the same day every time (good for debugging and for sharing a day). With `&h=17.5` (time of day) or `&t=` (simulation time) the day is fast-forwarded and the game is paused there; `&follow=H2` follows an elevator, a floor or a person. When a rule fails in the tests they print such a link.
+- `?lang=sv` or `?lang=en` picks the language.
+- `?prof=1` shows how long each part of the frame takes to draw.
 
-## Huset
+## The building
 
-- **19 våningar**, från tunnelbanestationen **TB** under garaget, via entrén **E** och sky lobbyn på **6**, upp till takterrassen **T** med helikopterplatta.
-- **Låg zon** L1–L2 (TB–5) och **hög zon** H1–H2 (6–T) är staplade i samma schakt.
-- **Expresshissarna** X1–X2 är dubbeldäckare mellan entrén och sky lobbyn. X1 går ända ner till tunnelbanan.
-- **Varuhissen V** tar städvagnar, paket, flyttlass och brandkåren.
-- **Panoramahissen P** åker i ett glasrör utanpå fasaden, hela vägen från perrongen upp till taket.
-- **Tunnelbanestationen** Tornplan T-bana ligger under huset: perrongen har kiosk, tidtabell och en bänk, och tåget kommer med folk i klump.
-- **Folket:** anställda, besökare, boende, nattpersonal och stamgäster med egna egenheter. Bland stamgästerna finns Gunnar som hatar att vänta, Doris som håller upp dörren och Majken, 87, som pratar med alla i hissen.
-- **Personalen:** driftchefer, bildproducenter, en receptionist (med vikarien Kicki när hon visar runt) och en fönsterputsare. De har skift, raster och poster.
-- **Händelser:** brand med brandkår och återsamlingsplats, strömavbrott med reservkraft, storm och blixtar, hissfel och linbrott, överhettade motorer, panoramahissen som fastnar på fasaden (räddningstjänsten firar ner folk eller tar dem med stegbilen), ambulans, flyttdag med hissbalke, VIP-helikopter, tunnelbanetåg som kommer i klump – och ibland **Kuppen på 5:an** (framkallar du den när lastkajen är upptagen kör skåpbilen runt kvarteret tills den är ledig): ett rånargäng från ”Fasad & Fönster AB” kapar hissarna för att tömma valvet i Guldbanken, gisslan samlas i Sky Café, den som blev över smyger i trapporna och polisens insatsledare bestämmer (ingen skjuter och ingen dör). Du kan också skicka en turistbuss: en guide leder en grupp på stadstur upp till takterrassen och Sky Café. Husets vaktmästare Bosse rycker ut när något går snett i vardagen: när fönsterputsarens gondol fastnar på fasaden, när en pudel från hundsalongen rymmer och åker hiss runt huset, och när ett vattenrör spricker och vattnet rinner ner genom våningarna och schakten tills han hunnit stänga huvudkranen i pannrummet. Ibland kraschar **Hiss-O-Matic 3000** själv: hissarna går i nödläge och stannar på varje våning medan supporten frågar om man har testat att starta om. Tåget kan fastna i tunneln så att perrongen fylls, någon kan få panik i en fullsatt hiss som tvärstannat, och på eftermiddagen kan ett företag ha firmafest med ballonger som fastnar i hissdörrarna och en tårta som måste åka varuhissen. Rulltrappan till expressens övre däck kan tvärstanna, och då får folk antingen gå i den eller ta nedre däcket medan vaktmästaren letar efter det som löste ut nödstoppet. Och en gång per dygn kan du fälla upp plastlocket och trycka på den röda knappen **Murphys lag**: då går allt som kan gå fel fel, det ena efter det andra – storm, blixt och strömavbrott, hissfel, linbrott, brand och till sist kuppen – och huset får klara sig så gott det går.
-- **Musik:** husmusik som följer dygnet (ragtime i rusningen, vals, lunchjazz, lounge, speldosa) med korta inslag när något händer, och en egen hissmusik inne i hissen du följer. Dörrarna och plingen hamnar i musikens takt, så hela huset spelar med. Musiken är avstängd tills du slår på den i panelen.
+- **19 floors**, from the metro station **TB** under the garage, via the lobby **E** and the sky lobby on **6**, up to the roof terrace **T** with a helipad.
+- **Low zone** L1–L2 (TB–5) and **high zone** H1–H2 (6–T) are stacked in the same shafts.
+- **The express elevators** X1–X2 are double-deckers between the lobby and the sky lobby. X1 goes all the way down to the metro.
+- **The freight elevator V** takes cleaning carts, parcels, removals and the fire brigade.
+- **The panorama elevator P** runs in a glass tube on the outside of the facade, all the way from the platform up to the roof.
+- **The metro station** Tornplan Metro lies under the building: the platform has a kiosk, a timetable and a bench, and the train brings people in a bunch.
+- **The people:** employees, visitors, residents, night staff and regulars with quirks of their own. Among the regulars are Gunnar who hates waiting, Doris who holds the door and Majken, 87, who talks to everyone in the elevator.
+- **The staff:** duty managers, vision mixers, a receptionist (with the stand-in Kicki when she gives a tour), a caretaker and a window cleaner. They have shifts, breaks and posts.
+- **Events:** fire with the fire brigade and an assembly point, power cuts with backup power, storms and lightning, elevator faults and snapped cables, overheated motors, the panorama elevator stuck on the facade (the rescue service lowers people on ropes or takes them with the ladder truck), an ambulance, a moving day with a hoist beam, a VIP helicopter, metro trains arriving in a bunch – and sometimes **the Heist on 5** (if you trigger it while the loading dock is busy, the van drives around the block until it is free): a gang of robbers from "Fasad & Fönster AB" hijacks the elevators to empty the vault in Guldbanken, the hostages are gathered in Sky Café, the one who was left over sneaks around in the stairs, and the police incident commander decides (nobody shoots and nobody dies). You can also send a tourist bus: a guide leads a group on a city tour up to the roof terrace and Sky Café. The caretaker Bosse turns out when everyday things go wrong: when the window cleaner's gondola gets stuck on the facade, when a poodle from the dog salon escapes and rides the elevators around the building, and when a water pipe bursts and the water runs down through the floors and the shafts until he has shut the main valve in the boiler room. Sometimes **Hiss-O-Matic 3000** itself crashes: the elevators go into emergency mode and stop on every floor while support asks whether you have tried restarting. The train can get stuck in the tunnel so the platform fills up, someone can panic in a packed elevator that stopped dead, and in the afternoon a company can throw an office party with balloons that get caught in the elevator doors and a cake that has to take the freight elevator. The escalator to the express's upper deck can stop dead, and then people either walk on it or take the lower deck while the caretaker looks for whatever tripped the emergency stop. And once a day you can flip up the plastic cover and press the red button **Murphy's law**: then everything that can go wrong does, one thing after another – storm, lightning and power cut, elevator faults, a snapped cable, fire and finally the heist – and the building has to cope as best it can.
+- **Music:** house music that follows the day (ragtime in the rush, waltz, lunch jazz, lounge, music box) with short stingers when something happens, and elevator music of its own inside the elevator you follow. The doors and the dings land on the beat, so the whole building plays along. The music is off until you turn it on in the panel.
 
-Styrlogiken kan bytas medan huset kör:
+The control logic can be changed while the building runs:
 
-| Styrlogik | Hur den väljer hiss |
+| Control logic | How it picks an elevator |
 |---|---|
-| **Smart** | Destinationsstyrning med kostnadsfunktion (hämtning, resa, stopp och last), omfördelning och lärande parkering |
-| **Rusning** | Som Smart, men känner av trafikmönstret och tågtidtabellen |
-| **Energisnål** | Väger in kWh mot väntetid |
-| **Närmast** | Den hiss som är närmast |
-| **Kaos** | En slumpad hiss |
-| **Knappar** | Gammaldags hallknappar ▲/▼ – styrningen vet inte vart folk ska |
+| **Smart** | Destination dispatch with a cost function (pickup, trip, stops and load), reassignment and learning parking |
+| **Rush** | Like Smart, but senses the traffic pattern and the train timetable |
+| **Eco** | Weighs kWh against waiting time |
+| **Nearest** | The elevator that is closest |
+| **Chaos** | A random elevator |
+| **Buttons** | Old-fashioned hall buttons ▲/▼ – the controller does not know where people are going |
 
-## Kontroller
+## Controls
 
 | | |
 |---|---|
-| Klick i bilden | Följ en person, hiss eller våning |
-| Mellanslag | Paus |
-| 1 / 2, − / + | Hastighet (¼× ½× 1× 2×) |
-| N | ⏩ Spola fram natten (kvällen och natten, stannar på morgonen eller när något händer) |
-| F | Koppla loss eller på kameran |
-| A | Regissören (automatisk kamera) – på från start, tar kameran igen när du släpper den; A stänger av den |
-| H | Biografläge |
-| T | Namnbrickor |
-| S | Byt styrlogik |
-| M | Ljud |
-| ↑ ↓ PgUp PgDn Home End | Scrolla |
-| Esc | Sluta följa eller stäng vyn |
+| Click in the picture | Follow a person, elevator or floor |
+| Space | Pause |
+| 1 / 2, − / + | Speed (¼× ½× 1× 2×) |
+| N | ⏩ Skip the night (the evening and the night, stops in the morning or when something happens) |
+| F | Detach or attach the camera |
+| A | The director (automatic camera) – on from the start, takes the camera back when you let go of it; A turns it off |
+| H | Cinema mode |
+| T | Name tags |
+| S | Change control logic |
+| M | Sound |
+| ↑ ↓ PgUp PgDn Home End | Scroll |
+| Esc | Stop following or close the view |
 
-Allt annat finns i kontrollpanelen till vänster. Varje ikon förklaras när du håller muspekaren över den. Går något fel i spelet fryser det inte: felet visas i en röd ruta nere till vänster (klicka för att stänga) – skicka gärna texten om du ser den.
+Everything else is in the control panel on the left. Every icon is explained when you hover over it. If something goes wrong in the game it does not freeze: the error is shown in a red box at the bottom left (click to close) – please send the text if you see it.
 
-**Tornet görs för en dator.** Det finns ingen mobilvy: i ett för litet fönster, som på en telefon, ber en ruta om ett större fönster. På en pekskärm drar du i bilden för att se resten av huset, och två fingrar zoomar.
+**Tornet is made for a computer.** There is no mobile view: in a window that is too small, as on a phone, a box asks for a bigger window. On a touch screen you drag the picture to see the rest of the building, and two fingers zoom.
 
-## Utveckling
+## Development
 
-Node behövs bara för tester och typkontroll.
+Node is only needed for tests and type checking.
 
 ```bash
-npm test            # hela testsviten i Node, parallellt (--jobs=N)
-npm run typecheck   # tsc på JSDoc-typerna
-npm run check       # typkontroll, långa kodrader och hela sviten
-npm run quick       # snabbläget: färre slumpade dygn, ungefär halva tiden
-npm run golden      # skriv om facit efter avsiktliga beteendeändringar
-npm run bench       # simuleringens fart
-npm run league      # styrlogikerna mot varandra: väntetid, kWh, trappa …
-npm run playtest    # provspelning i Chromium (= npm run check:ui): kaosdygn och fasta ögonblick, se nedan
-npm run lines       # kodrader som är för långa (texten räknas inte)
-npm run new-incident -- duva "Duvan i hallen" "Pigeon in the hall" 🐦   # skelettet till en ny incident
-npm run hooks       # git-kroken: npm run quick före varje commit
+npm test            # the whole test suite in Node, in parallel (--jobs=N)
+npm run typecheck   # tsc on the JSDoc types
+npm run check       # type check, long code lines and the whole suite
+npm run quick       # quick mode: fewer random days, about half the time
+npm run golden      # rewrite the reference after intentional behaviour changes
+npm run bench       # the speed of the simulation
+npm run league      # the control logics against each other: waiting time, kWh, stairs …
+npm run playtest    # playtest in Chromium (= npm run check:ui): chaos days and fixed moments, see below
+npm run lines       # code lines that are too long (the text does not count)
+npm run new-incident -- duva "Duvan i hallen" "Pigeon in the hall" 🐦   # the skeleton of a new incident
+npm run hooks       # the git hook: npm run quick before every commit
 ```
 
-Samma testsvit körs i webbläsaren på `/tests.html`. Panelen och pixelgrafiken testas inte i Node – det gör `npm run playtest` i en riktig webbläsare. Den spelar kaosdygn och letar efter fel, svenska som blivit kvar i det engelska gränssnittet och text som ritas över annan text i bilden. Den tar också skärmdumpar av fasta ögonblick på datorn (och en i ett för litet fönster) och jämför dem med förra facit: öppna `tools/playtest-out/ögon/index.html` för att se vad som ändrats, och kör `npm run playtest -- --del=ögon --godta` när ändringen är avsiktlig. Det behöver Playwright, som inte är ett beroende i projektet: `npm i --no-save playwright && npx playwright install chromium`. Kör det efter ändringar i gränssnittet eller texterna (`--seeds=21,5`, `--lang=en`, `--keep` sparar skärmdumpar i `tools/playtest-out/`). På GitHub kör `npm run check` vid push till `main` och vid pull request (inte när bara `.md`-filer ändrats). Kör `npm run quick` lokalt före varje commit och hela `npm run check` innan något hamnar på `main`. `npm run hooks` kopplar in en git-krok som gör det åt dig, och som kör provspelningen när gränssnittet ändrats (`git commit --no-verify` hoppar över).
+The same test suite runs in the browser at `/tests.html`. The panel and the pixel art are not tested in Node – `npm run playtest` does that in a real browser. It plays chaos days and looks for errors, Swedish left behind in the English interface and text drawn on top of other text in the picture. It also takes screenshots of fixed moments on a computer (and one in a window that is too small) and compares them with the previous reference: open `tools/playtest-out/ögon/index.html` to see what has changed, and run `npm run playtest -- --del=ögon --godta` when the change is intentional. It needs Playwright, which is not a dependency of the project: `npm i --no-save playwright && npx playwright install chromium`. Run it after changes to the interface or the texts (`--seeds=21,5`, `--lang=en`, `--keep` saves screenshots in `tools/playtest-out/`). On GitHub, `npm run check` runs on push to `main` and on pull requests (not when only `.md` files have changed). Run `npm run quick` locally before every commit and the whole `npm run check` before anything lands on `main`. `npm run hooks` installs a git hook that does it for you, and that runs the playtest when the interface has changed (`git commit --no-verify` skips it).
 
-**Upplägg.** Simuleringen i `src/` rör aldrig DOM eller canvas och kör headless i Node med fast tidssteg och seedad slump i namngivna strömmar. Samma frö ger alltid exakt samma dygn. Grafiken läser bara simuleringens tillstånd, och allt spelaren gör går via `act()`. Huset beskrivs som data i `BUILDING` i `config.js`, och resten räknas ut därifrån. Husets delsystem och incidenter står i två register: `src/systems.js` (simuleringen – hur de tickar, startar, förvarnar, vad driftchefen gör och vad folket och hissarna behöver veta) och `src/incui.js` (gränssnittet – knappen i *Framkalla*, incidentkortet och regissörens klipp). En ny incident är en egen modul och en post i vart och ett av registren. Mer om arkitekturen och reglerna finns i [CLAUDE.md](CLAUDE.md).
+**Design.** The simulation in `src/` never touches the DOM or canvas and runs headless in Node with a fixed time step and seeded randomness in named streams. The same seed always gives exactly the same day. The graphics only read the simulation's state, and everything the player does goes through `act()`. The building is described as data in `BUILDING` in `config.js`, and the rest is derived from there. The building's subsystems and incidents are listed in two registries: `src/systems.js` (the simulation – how they tick, start and warn, what the duty manager does and what the people and the elevators need to know) and `src/incui.js` (the interface – the button under *Trigger*, the incident card and the director's cuts). A new incident is a module of its own and an entry in each of the registries. More about the architecture and the rules is in [CLAUDE.md](CLAUDE.md) (in Swedish).
 
-All text i spelet och i koden är på svenska.
+All text in the game and in the code is written in Swedish, and so are the comments, the changelog and the other documents in the repository.
 
-Vad som har ändrats står i [CHANGELOG.md](CHANGELOG.md).
+What has changed is in [CHANGELOG.md](CHANGELOG.md).
+
+**License.** Tornet is free software under the [MIT license](LICENSE). The font VT323 in `fonts/` has its own license, the SIL Open Font License ([fonts/OFL.txt](fonts/OFL.txt)).
