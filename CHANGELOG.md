@@ -1,5 +1,8 @@
 # Ändringar
 
+## 2026-12-19 – engelska som standard utanför Sverige
+- Spelet startar på svenska i en webbläsare som är inställd på svenska (`navigator.language`) och annars på engelska. Den som själv har valt språk med flaggorna behåller sitt val, och `?lang=sv`/`?lang=en` går före allt (start.js).
+
 ## 2026-12-19 – lättare att hitta
 - README:n är nu på engelska och börjar med länken till spelet, en skärmbild (`bilder/taket.png`) och en GIF av kvällsrusningen (`bilder/rusning.gif`). Koden, CLAUDE.md och ändringsloggen är kvar på svenska.
 - Sidan har en beskrivning och förhandsvisning när länken delas (`description`, `og:…` i index.html). Bilden är `ikon/tornet-social.png` (1280×640), tänkt även som repots förhandsbild på GitHub.

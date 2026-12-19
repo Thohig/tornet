@@ -76,9 +76,11 @@ export function rememberPrefs() {
  * @param {import('./repro.js').Repro|null} repro
  */
 export function startGame(repro) {
-  // språket: svenska om inget annat är valt (?lang=en i adressen går före)
+  // språket: ?lang= i adressen går före spelarens sparade val; utan något av dem svenska i en webbläsare som är
+  // inställd på svenska (navigator.language), annars engelska
   const q = new URLSearchParams(location.search).get('lang'), saved = store.get(KEY.lang);
-  useLang(q === 'sv' || q === 'en' ? q : saved === 'en' ? 'en' : 'sv');
+  const own = /^sv([-_]|$)/i.test(navigator.language || '') ? 'sv' : 'en';
+  useLang(q === 'sv' || q === 'en' ? q : saved === 'sv' || saved === 'en' ? saved : own);
   // det gemensamma huset: huset kommer från servern (online.js); tills det är inläst står ett tomt hus bakom rutan
   if (isOnline(repro)) {
     newSim(1, { roll: 'mjuk' });

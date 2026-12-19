@@ -11,8 +11,9 @@
 // Saknas en mall visas svenskan. Matchningen bryr sig inte om emoji, stora/små bokstäver eller extra mellanslag.
 //
 // Översikt:
-// `lang.js` – språket: svenska som standard, engelska ett klick bort: flaggorna längst upp till höger i panelen
-// (`flagBtn` i panels.js) eller ⚙️ – sparas i `localStorage`, `?lang=sv`/`?lang=en` går före. Simuleringen skriver
+// `lang.js` – språket: svenska i en svensk webbläsare och annars engelska (start.js), det andra ett klick bort:
+// flaggorna längst upp till höger i panelen (`flagBtn` i panels.js) eller 🏢 – sparas i `localStorage`,
+// `?lang=sv`/`?lang=en` går före. Simuleringen skriver
 // svenska och vet aldrig vilket språk som visas; gränssnittet översätter allt i det ögonblick det visas – `trDom`
 // efter varje `innerHTML` i panelen, textskylten, verktygstipset och overlayen, `tr` i pixelgrafikens text
 // (`textW`/`textSprite` i pixart.js) och i rundvisningen och Berits röst. Därför byter även gamla loggrader språk

@@ -1,6 +1,6 @@
 # Tornet
 
-Simulering av skyskrapan Tornet med 8 hissar (styrsystemet heter Hiss-O-Matic 3000) i 16-bitars pixelgrafik och 90-talsstil (paletten "Kontor 95"). Fokus är en **rolig och detaljerad simulering att titta på**, inte spelmekanik. Dockhusprincipen: huset sköter sig självt – driftchefen (`chief.js`) tar alla beslut och berättar varför – och spelaren kan ta över ett beslut eller framkalla vad som helst. All text i koden (kommentarer, loggar, simuleringens texter) skrivs på **svenska**; spelet visar dem på **svenska** som standard och kan byta till engelska sömlöst (`lang.js`, se nedan). **Tala alltid svenska med användaren** – svar, sammanfattningar och frågor – även när en fråga eller ett kommando skrivs på engelska.
+Simulering av skyskrapan Tornet med 8 hissar (styrsystemet heter Hiss-O-Matic 3000) i 16-bitars pixelgrafik och 90-talsstil (paletten "Kontor 95"). Fokus är en **rolig och detaljerad simulering att titta på**, inte spelmekanik. Dockhusprincipen: huset sköter sig självt – driftchefen (`chief.js`) tar alla beslut och berättar varför – och spelaren kan ta över ett beslut eller framkalla vad som helst. All text i koden (kommentarer, loggar, simuleringens texter) skrivs på **svenska**; spelet visar dem på **svenska** i en webbläsare som är inställd på svenska och annars på **engelska** (`navigator.language`, start.js; spelarens eget val och `?lang=` går före) och byter språk sömlöst (`lang.js`, se nedan). **Tala alltid svenska med användaren** – svar, sammanfattningar och frågor – även när en fråga eller ett kommando skrivs på engelska.
 
 ## Köra
 
@@ -120,7 +120,7 @@ Vakten (`makeWatcher`, reglerna som alltid gäller) och `stuckWatch` (det som ka
 | `score.js` | husmusiken: dygnets stycken (noterna i `scoreData.js`) och korta inslag; testas i Node |
 | `start.js` | starten: ingen startmeny, `newSim` och mjukt dygnsskifte, uppstarten och välkomstrutan, spelarens val i `localStorage`, `?seed=` |
 | `intro.js` | rundvisningen i gränssnittet: guidens berättelse i panelen, kameran och rösten (Web Speech API) |
-| `lang.js` | språket: svenska som standard, engelska ett klick bort; gränssnittet översätter när det visas (`trDom`, `tr`) ur mallarna i `lang-en.js`; sh`…` = panelens html med värden i taggar |
+| `lang.js` | språket: svenska i en svensk webbläsare, annars engelska, det andra ett klick bort; gränssnittet översätter när det visas (`trDom`, `tr`) ur mallarna i `lang-en.js`; sh`…` = panelens html med värden i taggar |
 | `local.js` | fönstrets eget tillstånd `LOC` (startad, paus, fart, namnbrickor, den man följer `LOC.sel`, musen, filtren, kamerans mål, `LOC.anim`, stängda rutor) – utanför `S`, sparas aldrig |
 | `input.js` | klick, tangenter och alla knappar: `doAction` för `data-act`, `extraActions`, `act()` = spelarens åtgärd via kön, vänsterklick följer |
 | `main.js` | huvudloopen: varje steg fångar sina fel i `guard` och visar dem i `#err` |

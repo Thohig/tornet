@@ -8,7 +8,7 @@ The building runs itself: the duty manager in the control room makes every decis
 
 ![The roof terrace at dusk: the hoist beam lowers a safe while the evening rush fills the elevators](bilder/taket.png)
 
-Tornet ("The Tower") is Swedish, and so is its code. The game starts in Swedish, with English one click away.
+Tornet ("The Tower") is Swedish, and so is its code. The game starts in English unless your browser is set to Swedish, and the other language is one click away.
 
 ![The evening rush: the elevators, the escalator and the metro under the building](bilder/rusning.gif)
 
@@ -31,7 +31,7 @@ There is no start menu – there is a single Tornet, and it is always running. T
 
 Everything that can be set is set in the control panel while the building runs: control logic, randomness (how often incidents come), the duty manager, wrong buttons and maintenance. Your choices are remembered until next time. The day always rolls over at 06:00.
 
-The game is shown in **Swedish** by default; with the flags at the top right of the panel (or under The building 🏢) you switch to **English** (and back) in the middle of a day – everything in the panel and the picture, even what has already happened, changes language at once. The code and the simulation are written in Swedish; the translation happens when the text is shown (`src/lang.js`, `src/lang-en.js`). Texts with values are written sv`…` (`src/sv.js`) and then know their template, so the translation never has to guess where the values begin and end. The panel's sentences with values in bold or countdowns are written sh`…` and are translated as whole sentences.
+The game starts in **Swedish** if your browser is set to Swedish and in **English** otherwise; with the flags at the top right of the panel (or under The building 🏢) you switch language (and back) in the middle of a day, and your choice is remembered – everything in the panel and the picture, even what has already happened, changes language at once. The code and the simulation are written in Swedish; the translation happens when the text is shown (`src/lang.js`, `src/lang-en.js`). Texts with values are written sv`…` (`src/sv.js`) and then know their template, so the translation never has to guess where the values begin and end. The panel's sentences with values in bold or countdowns are written sh`…` and are translated as whole sentences.
 
 URL parameters:
 
