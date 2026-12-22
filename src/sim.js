@@ -281,6 +281,9 @@ export function rollDay() {
     if (p.kind === 'emp') { p.leaveAt = 0; p.lunched = true; }
     if (NIGHT_ROLES.includes(p.role)) p.shiftEnd = true;
   }
+  // (en plats vars innehavare har gått hem eller sitter någon annanstans är ledig igen: huset rullar i många dygn)
+  const by = new Map(S.people.map(p => [p.id, p]));
+  for (const [s, id] of S.occ) if (by.get(id)?.spot !== s) S.occ.delete(s);
   for (const s of systems()) if (s.roll) s.roll(); // (systems.js – delsystem utan roll fortsätter som de är)
   const W = S.warn;
   planIncidents(); S.warn = W; // (en förvarning som pågår bryter ut som planerat)

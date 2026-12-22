@@ -12,7 +12,7 @@ const { pick, rand, rng, shuffle } = stream('firmafest');
 import { S, hour, incidentOver, log } from './state.js';
 import { incidentStarted } from './incidents.js';
 import { CAR_H, FL, LOBBY, OFFICE_FLOORS, floorOpen, floorY, shaftCX } from './config.js';
-import { CARGO, makePerson, pev, pn, setTrip } from './people.js';
+import { CARGO, makePerson, pev, pn, releaseSpot, setTrip } from './people.js';
 import { fl } from './util.js';
 import { sv } from './sv.js';
 /** @typedef {import('./people.js').Person} Person */
@@ -37,9 +37,9 @@ const LEN = [150, 210];
 export const balloons = p => !!p.cargo && p.cargo.kind === 'ballonger';
 /** gästerna med ballonger tar bara varuhissen (people.js: elevatorAllows) @param {Person} p */
 export const balloonFreight = p => balloons(p) && !!S.party && S.party.mode === 'varu';
-/** de som kan bli bjudna: anställda som sitter på sina kontor (inte på festvåningen) */
+/** de som kan bli bjudna: anställda som sitter på sina kontor (inte på festvåningen, och inte den som har svimmat) */
 const invitable = f => S.people.filter(p => p.kind === 'emp' && !p.role && !p.crewId && !p.dead && !p.leaving && p.state === 'office'
-  && p.floor === p.home && p.home !== f && !p.party && !p.cast);
+  && p.floor === p.home && p.home !== f && !p.party && !p.cast && !p.collapsed);
 /** våningar där en fest kan hållas: kontor som har öppet en stund till och där någon är på jobbet */
 const hosts = h => OFFICE_FLOORS.filter(f => f !== LOBBY && floorOpen(f, h) && floorOpen(f, h + 1.5)
   && S.people.some(p => p.kind === 'emp' && p.home === f && p.floor === f && !p.dead));
@@ -58,6 +58,9 @@ export function startParty() {
     caked: false, stuck: 0, popped: 0, seen: {}, homeAt: 0 };
   for (const p of guests) {
     p.party = true; p.partyBag = p.cargo; p.cargo = { ...CARGO.ballonger };
+    // (platsen på kontoret blir ledig – annars är den upptagen för alltid)
+    p.x = p.spot ? p.spot.x : p.x;
+    releaseSpot(p);
     setTrip(p, f, sv`Firmafest hos ${FL[f].name} – med ballonger`);
     pev(p, sv`Bjuden på firmafest hos ${FL[f].name}! Tar med ballonger`);
   }

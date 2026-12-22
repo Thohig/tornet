@@ -9,6 +9,7 @@
 // (Simulering: läget ligger i S.crash; elevators.js och dispatch.js frågar crashRun/crashed. Egen slumpström.)
 import { stream } from './rng.js';
 const { rand, rng } = stream('krasch');
+import { CONTROL, floorY } from './config.js';
 import { S, incidentOver, log } from './state.js';
 import { incidentStarted } from './incidents.js';
 import { allowedPos, outReason, prio, rebuildPicks } from './dispatch.js';
@@ -66,7 +67,7 @@ export function startCrash() {
     line: 0, nextLine: S.t + SUPPORT[0].dt, stops: 0 };
   dropAll();
   log('🖥️ Hiss-O-Matic 3000 har kraschat! Hissarna går i nödläge och stannar på varje våning', 'alert');
-  S.fx.push({ x: 380, y: 0, text: 'FATAL ERROR', color: '#3f7cff', life: 2 });
+  S.fx.push({ x: 380, y: floorY(CONTROL) - 60, text: 'FATAL ERROR', color: '#3f7cff', life: 2 });
   incidentStarted(null);
   return true;
 }
@@ -105,7 +106,7 @@ export function crashTick(_dt) {
     for (const e of S.elevators) e.restartAt = 0;
     dropAll();
     log('🖥️ BLÅ SKÄRM! Omstarten misslyckades – hissarna går i nödläge igen', 'alert');
-    S.fx.push({ x: 380, y: 0, text: 'BLÅ SKÄRM', color: '#3f7cff', life: 2 });
+    S.fx.push({ x: 380, y: floorY(CONTROL) - 60, text: 'BLÅ SKÄRM', color: '#3f7cff', life: 2 });
     return;
   }
   if (C.ph === 'nod' && S.t >= C.until) finish(C);

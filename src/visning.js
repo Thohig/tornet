@@ -26,7 +26,7 @@ import { S, dayEvent, hour, log, notice } from './state.js';
 import { blankPerson, pev, releaseSpot, setTrip, spawnStaff } from './people.js';
 import { inFireZone } from './dispatch.js';
 import { speak } from './cast.js';
-import { CREW_BY, alarm, atPost, crewPerson, spawnCrew } from './crew.js';
+import { CREW_BY, alarm, atPost, crewPerson, deskRelief, spawnCrew } from './crew.js';
 import { chiefNote, chiefOnDuty } from './chief.js';
 import { nextTrainMin } from './train.js';
 import { techOf } from './service.js';
@@ -88,10 +88,10 @@ export function closedStop(f, h = hour()) {
 /** våningen som är upplåst åt rundvisningen just nu (gallret ritas inte där), annars -1 */
 export const unlockedFloor = () => (S.visning && S.visning.unlock && S.visning.unlock.ph === 'open' ? S.visning.unlock.f : -1);
 const placeName = f => (f === ROOF ? 'takterrassen' : f === STATION ? 'spärrarna till perrongen' : f === CAFE ? 'Sky Café' : FL[f].name);
-/** den som har nycklarna och kan komma (inte guiden själv om det finns någon annan) */
+/** den som har nycklarna och kan komma (inte guiden själv om det finns någon annan, och inte vaktmästaren mitt i ett uppdrag) */
 function keyHolder(v) {
   for (const role of ['vaktmästare', 'väktare']) {
-    const p = S.people.find(q => q.role === role && !q.crewId && q.id !== v.host && free(q) && (q.keys === undefined || q.keys === null));
+    const p = S.people.find(q => q.role === role && !q.crewId && q.id !== v.host && free(q) && !q.duty && (q.keys === undefined || q.keys === null));
     if (p) return p;
   }
   return null;
@@ -153,7 +153,8 @@ const DETOURS = 3;
  *   lineK: string, focus: string[], spot: string[], log: string[], ended: string, kickiSaid: boolean, paused: boolean }} Visning
  */
 /** En händelse som guiden lägger om rutten för: oj = vad hon utbrister, hold = stanna tills den är över (brand,
- *  strömavbrott – då går ändå inga hissar) @typedef {{ k: string, f: number, title: string, oj: string, there: () => string, over: () => boolean, missed: string, hold: boolean, at: boolean, t: number }} Detour */
+ *  strömavbrott – då går ändå inga hissar). Bara data (huset sparas): vad hon berättar där och om det är över slås upp ur
+ *  nyckeln k (EVENTS) @typedef {{ k: string, f: number, title: string, oj: string, missed: string, hold: boolean, at: boolean, t: number }} Detour */
 
 /**
  * Rutten. f = våningen (eller -1 = finns inte i huset), text = vad guiden säger där (läser av huset just nu),
@@ -234,46 +235,70 @@ function slutText() {
 }
 
 // ---------- Händelserna som guiden lägger om rutten för ----------
+/** sitter det folk i den trasiga hissen? @param {Elevator} e */
+const stuckIn = e => e.mode === 'snapped' || (e.mode === 'broken' && e.fault && (e.fault.trapped || e.fault.cable));
+/** Vad guiden berättar på plats (there) och om händelsen är över (over), per slag – första ledet i nyckeln (Detour.k); id =
+ *  det andra ledet (hissen). Läses ur huset just nu: S.visning.detour innehåller bara data, annars går huset inte att spara.
+ * @type {Record<string, { there: (id: number) => string, over: (id: number) => boolean }>} */
+const EVENTS = {
+  fire: { over: () => !S.fire,
+    there: () => sv`Här ute är vi säkra. Larmet ${S.fire.mode === 'recall' ? 'återkallade alla hissar – de står i entrén med dörrarna öppna, så alla tar trappan' : S.fire.mode === 'zone' ? 'gjorde brandzon: hissarna går bara under branden' : 'gick, men hissarna kör som vanligt'}. Varuhissen blir brandhiss när brandkåren kommer, och ${kickiName()} visar ut folk genom entrén. Ingen går in dit det brinner.` },
+  storm: { over: () => !S.storm,
+    there: () => sv`Nu ska du se på ${chiefOnDuty().name}. I storm svajar tornet, och linorna slår i schakten. ${S.storm.mode === 'sway' ? 'Hissarna går i svajläge – långsamt, och de högsta stannar.' : 'Än så länge kör hissarna som vanligt – men det är chefen som bestämmer om de ska gå i svajläge.'}` },
+  power: { over: () => !S.outage,
+    there: () => sv`Oj – strömmen gick! Hissarna står still, och den som sitter i en korg får vänta. Reservkraften startar, och sedan kör hissarna ner till närmaste våning en i taget. ${S.outage.gen ? 'Där – reservkraften är igång!' : 'Det tar en liten stund.'}` },
+  car: { over: id => S.elevators[id].mode !== 'broken' && S.elevators[id].mode !== 'snapped',
+    there: id => {
+      const e = S.elevators[id], tech = techOf(e);
+      return e.mode === 'snapped' ? sv`Det här händer nästan aldrig: linorna i ${e.name} gick av! Fångapparaten tog tag, och nu kryper de instängda ut genom takluckan.`
+        : sv`${e.name} har krånglat${stuckIn(e) ? ' – och det sitter folk i den' : ''}. ${tech ? sv`Där är ${tech.name}, hissteknikern – hen lagar den.` : 'Hisstekniker är på väg.'} Det står i panelen vad som är fel och när den går igen.`;
+    } },
+  move: { over: () => !S.move || S.move.state !== 'on',
+    there: () => 'Flyttdag! Bärarna kör varuhissen i oberoende drift – den tar inga andra så länge. Stora möbler kan få åka hissbalken från taket.' },
+};
+/** är händelsen över? (en i registret, systems.js: borta eller klar) @param {Detour} d */
+function detourOver(d) {
+  const [kind, id] = d.k.split(':');
+  if (EVENTS[kind]) return EVENTS[kind].over(Number(id));
+  const r = detours(d.f).find(x => x.k === d.k);
+  return !r || r.over();
+}
+/** det guiden berättar när gruppen är framme vid händelsen @param {Detour} d */
+function detourText(d) {
+  const [kind, id] = d.k.split(':');
+  if (EVENTS[kind]) return EVENTS[kind].there(Number(id));
+  const r = detours(d.f).find(x => x.k === d.k);
+  return r ? r.there() : d.missed;
+}
 /** brand, storm, strömavbrott, hissfel … som pågår och som guiden kan visa just nu (första som passar). urgent = bara
  *  det som inte kan vänta (brand, strömavbrott, kuppen): guiden pratar klart vid stoppet först. @returns {Detour|null} */
 function happening(v, here, urgent) {
-  const mk = (k, f, title, oj, txt, over, missed, hold = false) => ({ k, f, title, oj, there: txt, over, missed, hold, at: false, t: S.t });
+  const mk = (k, f, title, oj, missed, hold = false) => ({ k, f, title, oj, missed, hold, at: false, t: S.t });
   /** @type {Detour[]} */
   const list = [];
   if (S.fire) {
-    const F = S.fire;
-    list.push(mk(`fire:${F.t0}`, LOBBY, 'Brandlarm', 'Brandlarm! Lugnt – vi går ner till entrén, som alla andra',
-      () => sv`Här ute är vi säkra. Larmet ${F.mode === 'recall' ? 'återkallade alla hissar – de står i entrén med dörrarna öppna, så alla tar trappan' : F.mode === 'zone' ? 'gjorde brandzon: hissarna går bara under branden' : 'gick, men hissarna kör som vanligt'}. Varuhissen blir brandhiss när brandkåren kommer, och ${kickiName()} visar ut folk genom entrén. Ingen går in dit det brinner.`,
-      () => !S.fire, 'Brandlarmet hann tystna innan vi kom ut – skönt!', true));
+    list.push(mk(`fire:${S.fire.t0}`, LOBBY, 'Brandlarm', 'Brandlarm! Lugnt – vi går ner till entrén, som alla andra',
+      'Brandlarmet hann tystna innan vi kom ut – skönt!', true));
   }
   const heist = S.heist;
-  if (heist && heist.ph !== 'done') list.push(mk(`heist:${heist.t0}`, -2, 'Kuppen', '', () => '', () => !heist || heist.ph === 'done', ''));
+  if (heist && heist.ph !== 'done') list.push(mk(`heist:${heist.t0}`, -2, 'Kuppen', '', ''));
   if (S.storm) {
     list.push(mk(`storm:${S.storm.t0}`, CONTROL, 'Stormen', 'Hör du hur det viner? Det blir storm – kom, vi går till driftcentralen',
-      () => sv`Nu ska du se på ${chiefOnDuty().name}. I storm svajar tornet, och linorna slår i schakten. ${S.storm.mode === 'sway' ? 'Hissarna går i svajläge – långsamt, och de högsta stannar.' : 'Än så länge kör hissarna som vanligt – men det är chefen som bestämmer om de ska gå i svajläge.'}`,
-      () => !S.storm, 'Stormen bedarrade innan vi kom fram.'));
+      'Stormen bedarrade innan vi kom fram.'));
   }
   if (S.outage) {
-    list.push(mk(`power:${S.outage.t0}`, here, 'Strömavbrott', 'Oj, mörkt! Strömmen gick',
-      () => sv`Oj – strömmen gick! Hissarna står still, och den som sitter i en korg får vänta. Reservkraften startar, och sedan kör hissarna ner till närmaste våning en i taget. ${S.outage.gen ? 'Där – reservkraften är igång!' : 'Det tar en liten stund.'}`,
-      () => !S.outage, '', true));
+    list.push(mk(`power:${S.outage.t0}`, here, 'Strömavbrott', 'Oj, mörkt! Strömmen gick', '', true));
   }
   for (const e of S.elevators) {
-    const stuck = e.mode === 'snapped' || (e.mode === 'broken' && e.fault && (e.fault.trapped || e.fault.cable));
     if ((e.mode !== 'broken' && e.mode !== 'snapped') || (e.fault && e.fault.pano)) continue; // (panoramahissen på fasaden: se nedan)
     const f = e.mode === 'snapped' && e.snap ? e.snap.exitF : nearStop(e);
-    const tech = techOf(e);
-    list.push(mk(`car:${e.id}:${e.fault ? e.fault.t0 : e.snap ? e.snap.t0 : 0}`, f, sv`${e.name} står still`, sv`Oj – ${e.name} har stannat${stuck ? ' med folk i' : ''}! Kom, vi går och tittar`,
-      () => e.mode === 'snapped' ? sv`Det här händer nästan aldrig: linorna i ${e.name} gick av! Fångapparaten tog tag, och nu kryper de instängda ut genom takluckan.`
-        : sv`${e.name} har krånglat${stuck ? ' – och det sitter folk i den' : ''}. ${tech ? sv`Där är ${tech.name}, hissteknikern – hen lagar den.` : 'Hisstekniker är på väg.'} Det står i panelen vad som är fel och när den går igen.`,
-      () => e.mode !== 'broken' && e.mode !== 'snapped', sv`${e.name} hann bli lagad innan vi kom dit – snabbt jobbat!`));
+    list.push(mk(`car:${e.id}:${e.fault ? e.fault.t0 : e.snap ? e.snap.t0 : 0}`, f, sv`${e.name} står still`, sv`Oj – ${e.name} har stannat${stuckIn(e) ? ' med folk i' : ''}! Kom, vi går och tittar`,
+      sv`${e.name} hann bli lagad innan vi kom dit – snabbt jobbat!`));
   }
   // (incidenterna i registret: panoramahissen på fasaden … – systems.js)
-  for (const d of detours(here)) list.push(mk(d.k, d.f, d.title, d.oj, d.there, d.over, d.missed, !!d.hold));
+  for (const d of detours(here)) list.push(mk(d.k, d.f, d.title, d.oj, d.missed, !!d.hold));
   if (S.move && S.move.state === 'on' && DOCK >= 0) {
-    list.push(mk(`move:${S.move.at}`, DOCK, 'Flyttdag', 'Flyttbilen är här! Kom, vi tittar till lastkajen',
-      () => 'Flyttdag! Bärarna kör varuhissen i oberoende drift – den tar inga andra så länge. Stora möbler kan få åka hissbalken från taket.',
-      () => !S.move || S.move.state !== 'on', ''));
+    list.push(mk(`move:${S.move.at}`, DOCK, 'Flyttdag', 'Flyttbilen är här! Kom, vi tittar till lastkajen', ''));
   }
   // (flytten är ingen incident: en gång per rundvisning, och bara om inget annat har hänt)
   const minor = k => k.startsWith('move:');
@@ -371,7 +396,7 @@ function arrived(v) {
   v.ph = 'at';
   if (d) {
     d.at = true;
-    const txt = d.there();
+    const txt = detourText(d);
     line(v, txt, `at:${d.k}`);
     v.stay = Math.max(talkS(txt), DETOUR_MIN);
     v.log.push(d.title);
@@ -452,6 +477,11 @@ export function visningTick(dt) {
     // guiden går inte från disken förrän Kicki står i entrén
     if (!b || !g) { finish(v, 'avbruten'); return; }
     if (S.fire || alarmHeist()) return;
+    // (vikarien hann gå hem medan de väntade ut larmet: nästa receptionist är i huset – annars rings hon in igen)
+    if (v.sub && !k) {
+      if (deskRelief(CREW_BY.kicki, h)) v.sub = false;
+      else { const n = spawnCrew('kicki'); if (n) v.kicki = n.id; return; }
+    }
     if (v.sub && (!k || k.floor !== LOBBY || k.state !== 'office')) return;
     b.touring = true; g.touring = true; b.onBreak = false;
     if (v.sub && k) speak(k, 'Hej! Kicki från Kontorsservice – jag tar disken!');
@@ -489,7 +519,7 @@ export function visningTick(dt) {
       return;
     }
   }
-  if (d && !d.at && d.over()) {
+  if (d && !d.at && detourOver(d)) {
     // händelsen hann ta slut innan vi kom fram
     v.detour = null;
     toStop(v, d.missed || 'Det hann ta slut innan vi kom fram. Nå, var var vi?');
@@ -530,9 +560,10 @@ export function visningTick(dt) {
   if (d) {
     // vid händelsen: stå kvar tills guiden har sagt sitt – vid brand och strömavbrott tills det är över
     v.stay -= dt;
-    if (d.over() || (v.stay <= 0 && !d.hold) || v.stay <= -DETOUR_MAX * 4) {
+    const over = detourOver(d);
+    if (over || (v.stay <= 0 && !d.hold) || v.stay <= -DETOUR_MAX * 4) {
       v.detour = null;
-      toStop(v, d.over() ? 'Där – nu är det över. Nå, var var vi?' : 'Det här tar en stund, så vi går vidare. Nå, var var vi?');
+      toStop(v, over ? 'Där – nu är det över. Nå, var var vi?' : 'Det här tar en stund, så vi går vidare. Nå, var var vi?');
     }
     return;
   }

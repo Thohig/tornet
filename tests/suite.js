@@ -49,6 +49,7 @@ import { onPlatform, tunnelPossible } from '../src/tunnel.js';
 import { panicPossible } from '../src/panic.js';
 import { balloons, partyPossible } from '../src/party.js';
 import { BOILER_STAND, DOCK, TERRACE_F } from '../src/config.js';
+import { BOILER_STAND, DOCK, SPOTS, floorY } from '../src/config.js';
 import { reproQuery, fastForward } from '../src/repro.js';
 import { NOTABLE, makeWatcher, nowFp } from './watch.js';
 /** @typedef {import('../src/elevators.js').Elevator} Elevator */
@@ -4054,4 +4055,199 @@ test('Stormen: blixten får inte skulden för strömmen när den redan var borta
   assert(!story(true).includes('Blixten slog ut'), 'blixten fick skulden fast strömmen redan var borta');
   assert(story(false).includes('Blixten slog ut'), 'blixten slog ut strömmen men det står inte i sammanfattningen');
   return 'sammanfattningen stämmer';
+
+/** platser i S.occ vars innehavare har lämnat huset eller sitter någon annanstans */
+const ghostSpots = () => { const by = new Map(S.people.map(p => [p.id, p])); return [...S.occ].filter(([s, id]) => by.get(id)?.spot !== s).length; };
+
+test('Firmafesten: gästerna lämnar sina platser, och dygnsskiftet städar bort platser utan innehavare', () => {
+  sim(9, { roll: 'mjuk', incLevel: 'av' });
+  runUntil(14);
+  assert(!ghostSpots(), `${ghostSpots()} platser var upptagna av ingen redan före festen`);
+  assert(act('trigger', 'party') === true, 'festen gick inte att framkalla');
+  assert(!ghostSpots(), `${ghostSpots()} gäster gick till festen med sin plats kvar bokad`);
+  let g = 0;
+  while (S.party && ++g < 900 / DT) step(DT);
+  assert(!S.party && !ghostSpots(), `${ghostSpots()} platser upptagna av ingen efter festen`);
+  // ett hus som redan har läckt platser (före rättningen): de blir lediga kl 06, och alla andra sitter kvar
+  while (S.day === 1 && hour() < 29.99) step(DT);
+  const free = SPOTS[OFFICE_FLOORS[1]].filter(s => s.staff && !S.occ.has(s)).slice(0, 2);
+  assert(free.length === 2, 'inga lediga platser att låsa');
+  for (const s of free) S.occ.set(s, 1e6);
+  while (S.day === 1) step(DT);
+  assert(free.every(s => S.occ.get(s) !== 1e6) && !ghostSpots(), 'platserna var fortfarande upptagna av ingen efter dygnsskiftet');
+  for (const p of S.people) if (p.state === 'office' && p.spot && !p.spot.temp && p.spot.k !== 'door') assert(S.occ.has(p.spot), `${p.name} tappade sin plats`);
+  return `${free.length} låsta platser lediga igen`;
+});
+
+test('Den som har svimmat ligger kvar: varken festen eller kuppen flyttar patienten, och ambulansen hämtar hen', () => {
+  const out = [];
+  /** @type {[string, number][]} */
+  const cases = [['heist', 12], ['party', 13]];
+  for (const [what, seed] of cases) {
+    sim(seed, { incLevel: 'av' });
+    runUntil(14);
+    assert(startMedical(), `${what}: ingen svimmade`);
+    const pat = S.people.find(p => p.collapsed);
+    assert(act('trigger', what) === true, `${what}: gick inte att framkalla`);
+    let g = 0;
+    while (S.medic && !S.medic.taken && !pat.dead && pat.collapsed && ++g < 400 / DT) {
+      step(DT);
+      assert(!pat.party && !pat.hostage, `${what}: ${pat.name} har svimmat men gick med på ${what === 'party' ? 'festen' : 'kuppen som gisslan'}`);
+    }
+    assert(S.medic && S.medic.taken, `${what}: ambulansen hittade ingen patient`);
+    out.push(what);
+  }
+  return out.join(', ');
+});
+
+test('Kuppen: den som kommer när polisen har spärrat av vänds i dörren i stället för att bli gisslan', () => {
+  sim(5, { incLevel: 'av' });
+  runUntil(9);
+  assert(act('trigger', 'heist') === true, 'kuppen gick inte att framkalla');
+  let g = 0;
+  while (!(S.heist && S.heist.police) && ++g < 900 / DT) step(DT);
+  assert(S.heist && S.heist.police, 'polisen kom aldrig');
+  const from = S.nextId;
+  const seen = new Set(), taken = new Set(), turned = new Set();
+  while (S.heist && S.heist.ph !== 'done' && ++g < 1800 / DT) {
+    step(DT);
+    for (const p of S.people) {
+      if (p.id < from || p.role || (p.kind !== 'emp' && p.kind !== 'vis')) continue;
+      seen.add(p.id);
+      if (p.hostage) taken.add(p.id);
+      if (/Polisen har spärrat av/.test(p.why || '')) turned.add(p.id);
+    }
+  }
+  assert(turned.size >= 5, `bara ${turned.size} av ${seen.size} vändes i dörren`);
+  assert(!taken.size, `${taken.size} av ${seen.size} som kom efter polisen blev gisslan`);
+  return `${turned.size} av ${seen.size} vändes i dörren`;
+});
+
+test('Brand under kuppen: rånarna väntar vid skåpbilen och går tillbaka – alla fem finns kvar när de grips', () => {
+  sim(5, { incLevel: 'av' });
+  runUntil(14);
+  assert(act('trigger', 'heist') === true, 'kuppen gick inte att framkalla');
+  let g = 0;
+  while (!(S.heist && S.heist.police) && ++g < 900 / DT) step(DT);
+  assert(act('trigger', 'fire', idx('5')) !== false && S.fire, 'branden gick inte att framkalla');
+  const gang = () => S.people.filter(p => p.robber && !p.dead);
+  let out = false, back = false, zone = 0;
+  while (S.heist && S.heist.ph !== 'done' && ++g < 1800 / DT) {
+    step(DT);
+    if (S.heist.ph === 'done') break;
+    assert(gang().length === 5, `bara ${gang().length} rånare kvar i huset medan kuppen pågår`);
+    const dock = gang().filter(p => p.floor === DOCK && p.state === 'office').length;
+    if (S.fire && dock >= 4) out = true;
+    // (den som skickas in i brandzonen från ett rum utanför den)
+    if (S.fire && gang().some(p => p.state === 'toQueue' && !inFireZone(p.floor) && inFireZone(p.goal))) zone++;
+    if (!S.fire && out && gang().some(p => p.floor === idx('5') && p.state === 'office')) back = true;
+  }
+  assert(out, 'gänget utrymdes aldrig till lastkajen');
+  assert(!zone, 'en rånare skickades tillbaka in i brandzonen');
+  assert(gang().length === 5 || !S.heist.caught, 'alla fem är gripna – men alla fem fanns inte kvar');
+  return `${S.heist.caught ? 'gripna' : 'undan'}, ${back ? 'tillbaka vid valvet efter branden' : 'hann inte tillbaka'}`;
+});
+
+test('Kuppen på kvällen: gisslan går till Sky Café fast det har stängt, och stannar där', () => {
+  sim(5, { incLevel: 'av' });
+  runUntil(20);
+  assert(!floorOpen(CAFE, hour()), 'Sky Café har öppet');
+  assert(act('trigger', 'heist') === true, 'kuppen gick inte att framkalla');
+  let g = 0, most = 0;
+  while (S.heist && S.heist.ph !== 'done' && ++g < 1800 / DT) {
+    step(DT);
+    for (const p of S.people) if (p.hostage) assert(!/har hunnit stänga/.test(p.why || ''), `${p.name} är gisslan men vände: ${p.why}`);
+    most = Math.max(most, S.people.filter(p => p.hostage && p.floor === CAFE && p.state === 'office').length);
+  }
+  const n = S.heist ? S.heist.hostages : 0;
+  assert(n > 3 && most >= n * 0.7, `bara ${most} av ${n} i gisslan kom till Sky Café`);
+  return `${most} av ${n} samlade i Sky Café`;
+});
+
+test('Rundvisningen: brandlarm medan vikarien är på väg vid skiftbytet – rundvisningen fastnar inte', () => {
+  sim(11, { roll: 'mjuk', incLevel: 'av' });
+  runUntil(18.85);
+  assert(act('visning', 'now') === true, 'rundvisningen gick inte att beställa');
+  let g = 0;
+  while (S.visning && S.visning.ph !== 'swap' && ++g < 60 / DT) step(DT);
+  assert(S.visning && S.visning.ph === 'swap', 'rundvisningen väntade aldrig på vikarien');
+  assert(act('trigger', 'fire', 10) !== false && S.fire, 'branden gick inte att framkalla');
+  let gone = false;
+  while (S.fire && ++g < 900 / DT) { step(DT); if (!crewPerson('kicki')) gone = true; }
+  assert(gone, 'Kicki gick aldrig hem under larmet (testet når inte läget)');
+  while (S.visning && S.visning.ph === 'swap' && ++g < 1500 / DT) step(DT);
+  assert(S.visning && S.visning.ph !== 'swap', 'rundvisningen väntar fortfarande på en vikarie som har gått hem');
+  return 'Kicki gick hem under larmet';
+});
+
+test('Rundvisningen och uppdragen: vaktmästaren har aldrig både nycklarna och ett uppdrag', () => {
+  const out = [];
+  for (const seed of [1, 2]) for (const first of ['visning', 'rulltrappa']) {
+    sim(seed, { roll: 'mjuk', incLevel: 'av', chief: true });
+    runUntil(22);
+    if (first === 'rulltrappa') assert(act('trigger', 'rulltrappa') !== false, 'rulltrappan gick inte att stoppa');
+    assert(act('visning', 'now') === true, 'rundvisningen gick inte att beställa');
+    let keys = 0, duty = 0, hit = first === 'rulltrappa';
+    for (let g = 0; S.visning && g < 500 / DT; g++) {
+      step(DT);
+      // (rulltrappan stannar medan någon låser upp)
+      if (!hit && S.visning && S.visning.unlock) { hit = true; act('trigger', 'rulltrappa'); }
+      for (const p of S.people) {
+        const k = p.keys !== undefined && p.keys !== null;
+        if (k) keys++;
+        if (p.duty) duty++;
+        assert(!k || !p.duty, `frö ${seed}: ${p.name} ska låsa upp ${k && fl(p.keys)} mitt i sitt uppdrag (${p.duty && p.duty.kind})`);
+      }
+    }
+    assert(keys && duty, `frö ${seed}: ingen låste upp eller lagade något`);
+    out.push(`${seed} ${first}`);
+  }
+  return out.join(', ');
+});
+
+test('Rundvisningen: huset går att spara mitt under en omväg och fortsätter exakt likadant', () => {
+  const out = [];
+  for (const what of some(['fire', 'storm', 'power', 'fault', 'cable', 'pano', 'move'], 5)) {
+    sim(14, { roll: 'mjuk', incLevel: 'av', chief: true });
+    runUntil(9);
+    act('visning', 'now');
+    let g = 0;
+    while (S.visning && !(S.visning.ph === 'at' && S.visning.si === 1) && ++g < 400 / DT) step(DT);
+    assert(act('trigger', what) !== false, `${what}: gick inte att framkalla`);
+    while (S.visning && !S.visning.detour && ++g < 900 / DT) step(DT);
+    assert(S.visning && S.visning.detour, `${what}: guiden lade aldrig om rutten`);
+    const kind = S.visning.detour.k.split(':')[0];
+    // på väg dit och framme: spara, fortsätt, läs in och fortsätt igen
+    for (const at of [false, true]) {
+      while (S.visning && S.visning.detour && S.visning.detour.at !== at && ++g < 900 / DT) step(DT);
+      if (!S.visning || !S.visning.detour) break; // (det var över innan de kom fram)
+      const snap = JSON.stringify(saveState()), h0 = stateHash();
+      const on = () => { for (let i = 0; i < 40 / DT; i++) step(DT); return stateHash(); };
+      const h1 = on();
+      loadState(JSON.parse(snap));
+      assert(stateHash() === h0, `${what}: kontrollsumman ändrades av sparningen`);
+      assert(on() === h1, `${what}: huset fortsatte annorlunda efter inläsningen`);
+      loadState(JSON.parse(snap));
+      out.push(`${kind}${at ? ' framme' : ''}`);
+    }
+  }
+  return out.join(', ');
+});
+
+test('Ljudorden i bilden (VOFF!, PLASK!, FATAL ERROR) ritas på våningen där det händer', () => {
+  const at = [];
+  /** @type {[string, RegExp, () => number][]} */
+  const cases = [['dog', /VOFF/, () => S.people.find(p => p.dog).floor], ['leak', /PLASK/, () => S.leak.src], ['crash', /FATAL/, () => CONTROL]];
+  for (const [what, re, floor] of cases) {
+    sim(3, { incLevel: 'av' });
+    runUntil(11);
+    S.fx = [];
+    assert(act('trigger', what) !== false, `${what}: gick inte att framkalla`);
+    const fx = S.fx.find(x => re.test(x.text));
+    assert(fx, `${what}: inget ljudord`);
+    const d = floorY(floor()) - fx.y;
+    assert(d > 0 && d < 100, `${what}: ${fx.text} ritas på y ${fx.y}, ${d} över golvet`);
+    at.push(fx.text);
+  }
+  return at.join(' ');
 });

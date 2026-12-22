@@ -21,7 +21,7 @@ import { stream } from './rng.js';
 import { sv } from './sv.js';
 const { pick, rng } = stream('vattenläcka');
 import { fl } from './util.js';
-import { BOILER_STAND, CAFE, DOCK, FL, HOME_FLOORS, LOBBY, OFFICE_FLOORS, floorWith } from './config.js';
+import { BOILER_STAND, CAFE, DOCK, FL, HOME_FLOORS, LOBBY, OFFICE_FLOORS, floorWith, floorY } from './config.js';
 import { S, incidentOver, log } from './state.js';
 import { pev, pn } from './people.js';
 import { inFireZone, rebuildPicks } from './dispatch.js';
@@ -75,7 +75,7 @@ export function startLeak(f = null) {
   S.leak.jan = jan.id;
   for (const p of S.people) if (p.floor === src && p.state === 'office' && !p.role) pev(p, S.leak.green ? 'Det forsar GRÖNT vatten ur taket!' : 'Ett rör har spruckit – det forsar ur taket!');
   log(sv`🚿 Ett vattenrör har spruckit på ${fl(src)}${S.leak.green ? ' (och den gröna vätskan i labbet följer med)' : ''} – vattnet rinner nedåt`, 'alert');
-  S.fx.push({ x: 380, y: 0, text: 'PLASK!', color: '#3f7cff', life: 1.6 });
+  S.fx.push({ x: 380, y: floorY(src) - 60, text: 'PLASK!', color: '#3f7cff', life: 1.6 });
   incidentStarted(src);
   noteCars();
   return true;
@@ -146,7 +146,7 @@ export function leakTick(dt) {
       L.slips++; S.stats.stumbles++;
       p.mood = Math.max(p.mood || 0, 1);
       pev(p, 'Halkar på det blöta golvet – OJ!');
-      S.fx.push({ x: p.x, y: 0, text: 'OJ!', color: '#ffe14d', life: 1.1 });
+      S.fx.push({ x: p.x, y: floorY(p.floor) - 70, text: 'OJ!', color: '#ffe14d', life: 1.1 });
     }
   }
 }
