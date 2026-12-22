@@ -12,7 +12,7 @@
 import { BUILDING, FL, LABELS, STRAT_NAMES } from './config.js';
 import { S, log } from './state.js';
 import { newSim } from './sim.js';
-import { fastForward, isMoment } from './repro.js';
+import { SETTING_VALUES, fastForward, isMoment } from './repro.js';
 import { INC_LEVELS } from './incidents.js';
 import { fl } from './util.js';
 import { showIntro, showOverlay, hideOverlay } from './hud.js';
@@ -39,8 +39,8 @@ function prefs() {
     strategy: Object.hasOwn(STRAT_NAMES, o.strategy ?? '') ? o.strategy : 'smart',
     incLevel: INC_LEVELS.includes(o.incLevel) ? o.incLevel : 'normal',
     chief: o.chief ?? true,
-    mistakes: ['av', 'lite', 'mycket'].includes(o.mistakes) ? o.mistakes : undefined,
-    maint: ['natt', 'fel'].includes(o.maint) ? o.maint : undefined,
+    mistakes: SETTING_VALUES.mistakes.includes(o.mistakes) ? o.mistakes : undefined,
+    maint: SETTING_VALUES.maint.includes(o.maint) ? o.maint : undefined,
     dir: o.dir ?? true,
   };
 }

@@ -43,7 +43,7 @@ const BUS_FROM = BX1 + 520, BUS_V = 90;
 export const BUS_NAME = 'Stadsturen';
 
 /** klockslaget efter s verkliga sekunder från h (klockans takt byts under dygnet) */
-function hAfter(h, s) { for (let i = 0; i < s; i++) h += timeScale(h) / 3600; return h; }
+export function hAfter(h, s) { for (let i = 0; i < s; i++) h += timeScale(h) / 3600; return h; }
 /** dagens rutt: takterrassen och Sky Café om de har öppet hela besöket, sist tillbaka till bussen i entrén */
 function plan(h) {
   const stops = [];
@@ -267,3 +267,11 @@ export function tourNext(p) {
   return [p.exitFloor, p.guide ? 'Turen är slut – går hem' : sv`Har tappat bort ${BUS_NAME} – går ut på egen hand`];
 }
 export function tourReset() { S.tour = null; }
+/** Mjukt dygnsskifte: en tur som pågår fortsätter. Dess klockslag gäller dygnet turen kom – de flyttas ett dygn
+ *  bakåt, annars är bussen aldrig sen (den tutar inte och väntar på eftersläntrare i ett helt dygn) */
+export function tourRoll() {
+  const T = S.tour;
+  if (!T) return;
+  T.departH -= 24; T.arriveH -= 24;
+  if (T.backH) T.backH -= 24;
+}

@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Content-Security-Policy (som meta: GitHub Pages sätter inga rubriker): bara sidans egna skript, inga inline-skript.
+     style-src: panelens html har style-attribut ('unsafe-inline'), men style-element och stilmallar bara härifrån
+     (style-src-elem). connect-src: /ping, modulerna (fetch) och det gemensamma husets WebSocket (adressen nedan). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; style-src-elem 'self'; font-src 'self'; img-src 'self'; connect-src 'self' ws: wss:; base-uri 'none'; form-action 'none'">
 <!-- serverns adress: tom här, .github/workflows/pages.yml skriver in wss://<namn>/tornet (src/online.js) -->
 <meta name="tornet-server" content="">
 <title>Tornet</title>

@@ -25,8 +25,10 @@ const makeInit = () => ({
   sched: /** @type {SchedEv[]} */ ([]), wakeAt: 0, // wakeAt: tidigast när en sovande hiss får väckas igen (nattläget)
   nextId: 1, reoptT: 0, summaryShown: false, stats: /** @type {Stats|null} */ (null), logDirty: true,
   // nytt dygn: 'mjuk' = huset rullar vidare kl 06 (rollDay i sim.js), 'ny' = dygnet börjar om från början (resetDay);
-  // yesterday = gårdagens statistik efter ett mjukt dygnsskifte
-  roll: 'ny', yesterday: /** @type {{ day: number, stats: Stats }|null} */ (null),
+  // yesterday = gårdagens statistik efter ett mjukt dygnsskifte (och det sammanfattningen visar mer: styrlogiken,
+  // vädret, slitaget, chefens beslut och dagen innan – saknas i en äldre bild)
+  roll: 'ny', yesterday: /** @type {{ day: number, stats: Stats, strategy?: string, temp?: number, worst?: { name: string, pct: number },
+    chief?: { time: string, by: string, who: string, text: string, why: string, outcome: string|null }[], prev?: { day: number, stats: Stats }|null }|null} */ (null),
   // incidenter
   // slumpen: hur ofta incidenterna kommer av sig själva (av/lugn/normal/kaos, se INC_LEVELS i incidents.js)
   incLevel: 'normal', power: true, fire: /** @type {import('./incidents.js').Fire|null} */ (null), outage: /** @type {import('./incidents.js').Outage|null} */ (null),

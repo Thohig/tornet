@@ -15,6 +15,9 @@ import { CAR_H, FL, LOBBY, OFFICE_FLOORS, floorOpen, floorY, shaftCX } from './c
 import { CARGO, makePerson, pev, pn, releaseSpot, setTrip } from './people.js';
 import { fl } from './util.js';
 import { sv } from './sv.js';
+
+/** så länge efter festens slut får gästerna på sig att gå hem med ballongerna innan festen städas bort (s) */
+export const PARTY_HOME_S = 240;
 /** @typedef {import('./people.js').Person} Person */
 /** @typedef {import('./elevators.js').Elevator} Elevator */
 
@@ -146,7 +149,7 @@ export function partyTick(_dt) {
   }
   if (P.ph === 'home') {
     const left = P.guests.some(id => S.people.some(q => q.id === id && !q.dead && balloons(q)));
-    if (!left || S.t - P.homeAt > 240) finish(P);
+    if (!left || S.t - P.homeAt > PARTY_HOME_S) finish(P);
   }
 }
 /** @param {Party} P */

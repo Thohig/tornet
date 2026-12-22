@@ -274,7 +274,13 @@ const NIGHT_ROLES = ['väktare', 'nattdj', 'nattekniker'];
  * dygnets frö som i resetDay, så samma frö ger fortfarande samma förlopp.
  */
 export function rollDay() {
-  S.yesterday = { day: S.day, stats: S.stats };
+  // gårdagen som huset minns den (summary.js: den som går in i det gemensamma huset efter skiftet var inte med när
+  // dygnet tog slut): siffrorna, styrlogiken, vädret, slitaget, chefens beslut och dagen innan för jämförelsen
+  const Y = S.yesterday, worst = S.elevators.reduce((a, e) => (e.wear > a.wear ? e : a));
+  S.yesterday = { day: S.day, stats: S.stats, strategy: S.strategy, temp: S.weather.temp,
+    worst: { name: worst.name, pct: Math.round(worst.wear * 100) },
+    chief: S.chief.log.filter(d => !d.info).map(d => ({ time: d.time, by: d.by, who: d.who || '', text: d.text, why: d.why, outcome: d.outcome })),
+    prev: Y && Y.day === S.day - 1 ? { day: Y.day, stats: Y.stats } : null };
   S.day++;
   setSeed(daySeed());
   learnBlend(); S.learnToday = emptyLearn();

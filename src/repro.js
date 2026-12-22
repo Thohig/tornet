@@ -12,6 +12,7 @@ import { S, hour } from './state.js';
 import { DT, step } from './sim.js';
 import { TEMPOS } from './config.js';
 import { INC_LEVELS } from './incidents.js';
+import { MISTAKE_LEVELS } from './buttons.js';
 
 /**
  * Hur simuleringen startades (newSim sparar det i S.origin).
@@ -24,6 +25,11 @@ import { INC_LEVELS } from './incidents.js';
 // adressens namn på inställningarna (kortare än fälten i Origin)
 const KEYS = /** @type {const} */ ([['strategy', 'strategy'], ['inc', 'incLevel'], ['chief', 'chief'], ['chiefStrat', 'chiefStrat'],
   ['mistakes', 'mistakes'], ['maint', 'maint'], ['roll', 'roll'], ['tempo', 'tempo']]);
+
+/** inställningarna med en fast uppsättning värden (newSim tar emot vad som helst – ett okänt värde ur en länk eller
+ * ur spelarens sparade val får aldrig komma dit) */
+export const SETTING_VALUES = /** @type {Record<string, string[]>} */ ({
+  mistakes: Object.keys(MISTAKE_LEVELS), maint: ['natt', 'fel'], roll: ['mjuk', 'ny'] });
 
 /**
  * Adressens fråga för ögonblicket just nu (eller tiden t i simuleringen origin): fröet, newSim-inställningarna,
@@ -59,6 +65,7 @@ export function parseRepro(search) {
     if (f === 'chief' || f === 'chiefStrat') opts[f] = v === '1' || v === 'true';
     else if (f === 'tempo' && !Object.hasOwn(TEMPOS, v)) continue; // (inte `in`: 'constructor' finns i alla objekt)
     else if (f === 'incLevel' && !INC_LEVELS.includes(v)) continue;
+    else if (Object.hasOwn(SETTING_VALUES, f) && !SETTING_VALUES[f].includes(v)) continue;
     else opts[f] = v;
   }
   const num = /** @param {string} k */ k => { const n = parseFloat(q.get(k) ?? ''); return Number.isFinite(n) ? n : null; };

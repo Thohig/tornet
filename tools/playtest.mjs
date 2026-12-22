@@ -4,7 +4,8 @@
 // skriptet startar serve.py på en egen port och öppnar spelet i Chromium (Playwright). Två delar:
 //
 //   kaos – trycker på Murphys lag och spolar fram ett dygn i taget medan kameran följer personer och hissar.
-//          Letar efter fel i sidan (pageerror, console.error – även felrutan #err från main.js), svenska som
+//          Letar efter fel i sidan (pageerror, console.error – även felrutan #err från main.js, och brott mot
+//          sidans Content-Security-Policy i index.html, som blir fel i konsolen), svenska som
 //          blivit kvar i det engelska gränssnittet (panelen, textskylten, verktygstipsen) och text i bilden som
 //          ritas över annan text (TEXTLOG i pixart.js).
 //   ögon – skärmdumpar av fasta ögonblick (?seed=…&h=…&follow=…, repro.js) på datorn (och ett för litet

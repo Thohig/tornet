@@ -33,7 +33,8 @@ import { setLeakMode } from './leak.js';
 import { setCrashMode } from './crash.js';
 import { onPlatform, setTunnelMode } from './tunnel.js';
 import { setPanicMode } from './panic.js';
-import { setPartyMode } from './party.js';
+import { PARTY_HOME_S, setPartyMode } from './party.js';
+import { hAfter } from './tour.js';
 import { onEscalator, setRulltrappaMode } from './rulltrappa.js';
 import { actingPlayer, changeStrategy } from './actions.js';
 import { STRAT_NAMES } from './config.js';
@@ -424,15 +425,17 @@ export function panicChiefTick() {
 }
 
 // --- Firmafesten: går varuhissen i vanlig trafik tar gästerna med ballonger den (breda dörrar, inget fastnar);
-//     är den upptagen (flytten, ambulansen, en tekniker) åker de vilken hiss som helst ---
+//     är den upptagen (flytten, ambulansen, en tekniker) åker de vilken hiss som helst – också när en bokad flytt
+//     börjar innan festen är slut och gästerna har hunnit hem (PARTY_HOME_S; S.move.at är ett klockslag, festens slut P.endAt står i sekunder) ---
 export function partyChiefTick() {
   const P = S.party, C = S.chief;
   if (!P || P.ph !== 'on' || !free('party') || S.t - P.t0 < 2 || C.dec.party) return;
-  const V = S.elevators.find(e => e.freight);
-  if (V && V.mode === 'normal' && !V.indep && !V.medicHold && !(S.move && S.move.state === 'on') && setPartyMode('varu', 'chief'))
+  const V = S.elevators.find(e => e.freight), M = S.move;
+  const soon = !!M && M.state === 'planned' && hAfter(hour(), Math.max(0, P.endAt - S.t) + PARTY_HOME_S) >= M.at;
+  if (V && V.mode === 'normal' && !V.indep && !V.medicHold && !(M && M.state === 'on') && !soon && setPartyMode('varu', 'chief'))
     decide('party', 'Ballongerna tar varuhissen', 'de fastnar i de vanliga hissdörrarna – varuhissen har breda dörrar', { inc: 'party', floor: P.f, say: 'Ballongerna i varuhissen, tack!' });
   else if (setPartyMode('alla', 'chief'))
-    decide('party', 'Gästerna åker vilken hiss som helst', V ? sv`${V.name} är upptagen` : 'det finns ingen varuhiss', { inc: 'party', floor: P.f, say: 'Akta dörrarna med ballongerna!' });
+    decide('party', 'Gästerna åker vilken hiss som helst', !V ? 'det finns ingen varuhiss' : soon ? sv`flyttbilen kommer innan festen är slut, och flyttgubbarna behöver ${V.name}` : sv`${V.name} är upptagen`, { inc: 'party', floor: P.f, say: 'Akta dörrarna med ballongerna!' });
 }
 
 // --- Rulltrappan stannar: i rusningen behövs båda expressens däck – folk får gå i den stillastående rulltrappan;

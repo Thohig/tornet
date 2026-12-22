@@ -124,16 +124,21 @@ export function saveDay() {
 }
 /**
  * Gårdagen: den senast sparade – eller, när fönstret inte själv var med vid dygnsskiftet (det gemensamma huset: den
- * som går in efteråt får serverns bild), husets egen `S.yesterday`. Då finns siffrorna och händelserna, men inte
- * chefens beslut, styrlogiken, vädret och slitaget (`worst: null`) – de står inte i bilden.
+ * som går in efteråt får serverns bild), husets egen `S.yesterday` (rollDay i sim.js). En äldre bild har bara
+ * siffrorna och händelserna: då visas inte chefens beslut, styrlogiken, vädret och slitaget (`worst: null`).
  */
 export const lastDay = () => {
   const D = days[days.length - 1] || null, y = S.yesterday;
   if (!y || !y.stats || (D && D.day === y.day)) return D;
-  return { day: y.day, st: y.stats, strategy: '', temp: 0, cold: false, worst: null, chief: [] };
+  return { day: y.day, st: y.stats, strategy: y.strategy ?? '', temp: y.temp ?? 0, cold: false, worst: y.worst ?? null, chief: y.chief ?? [] };
 };
-/** dagen innan gårdagen, för jämförelsen (bara om fönstret var med då) */
-const dayBefore = () => { const D = lastDay(); return (D && days.find(d => d.day === D.day - 1)) || null; };
+/** dagen innan gårdagen, för jämförelsen: fönstrets egen bild, annars den huset minns (`S.yesterday.prev`) */
+const dayBefore = () => {
+  const D = lastDay(), y = S.yesterday;
+  if (!D) return null;
+  const own = days.find(d => d.day === D.day - 1);
+  return own || (y && y.day === D.day && y.prev && y.prev.stats ? { day: y.prev.day, st: y.prev.stats } : null);
+};
 
 // ---------- Sammanfattningen ----------
 /** dygnets rubrikmening */

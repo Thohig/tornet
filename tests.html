@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- samma policy som index.html, men stilen står här i sidan ('unsafe-inline') och inget ansluter utåt -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Hisstester</title>
 <style>
   :root{--ink:#1b1033;--ok:#16a34a;--bad:#dc2626;--muted:#6b6890}

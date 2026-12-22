@@ -3217,6 +3217,7 @@ export default {
   "Gästerna åker vilken hiss som helst": "The guests take any elevator",
   "de fastnar i de vanliga hissdörrarna – varuhissen har breda dörrar": "they get caught in the regular elevator doors – the freight elevator has wide doors",
   "{0} är upptagen": "{0} is busy",
+  "flyttbilen kommer innan festen är slut, och flyttgubbarna behöver {0}": "the moving van arrives before the party is over, and the movers need {0}",
   "det finns ingen varuhiss": "there's no freight elevator",
   "Ballongerna i varuhissen, tack!": "Balloons in the freight elevator, please!",
   "Akta dörrarna med ballongerna!": "Mind the doors with those balloons!",

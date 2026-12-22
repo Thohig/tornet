@@ -1,5 +1,12 @@
 # Ändringar
 
+## 2026-12-22 – efter buggjakten: det som blev kvar, och en CSP
+- **Säkerheten:** sidan har en Content-Security-Policy (`index.html`, `tests.html`): bara sidans egna skript, inga inline-skript, och provspelningen räknar brott mot den som fel. `mistakes`, `maint` och `roll` ur en länk släpps bara igenom med giltiga värden (`SETTING_VALUES` i repro.js).
+- **Stadsturen:** turen står i vaktens lista över det som kan fastna över dygnen, och avgångstiden flyttas vid det mjuka dygnsskiftet (`tourRoll`).
+- **Firmafesten:** driftchefen låter varuhissen vara också när en bokad flytt börjar innan festen är slut och gästerna har hunnit hem (`PARTY_HOME_S`).
+- **Gårdagens sammanfattning:** `S.yesterday` bär styrlogiken, temperaturen, den mest slitna hissen, chefens beslut och siffrorna från dagen innan, så sammanfattningen är hel också för den som inte var med vid dygnsskiftet.
+- **Dokumentationen:** `?server=` gäller bara när sidan körs lokalt (CLAUDE.md, UTREDNING-multiplayer.md).
+
 ## 2026-12-22 – en buggjakt till: 28 fynd
 Koden granskades en gång till i sex delar, varje fynd prövades av en oberoende granskare och rättades sedan. Facit är nytt (ankomsterna, tågets klump och omfördelningen flyttar dygnen), och `SAVE_VERSION` är 2.
 - **Säkerheten:**

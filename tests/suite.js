@@ -9,7 +9,7 @@ import {
   toggleOff, endFire, canRescue,
 } from '../src/incidents.js';
 import { liftsAvailable, pn, spawnVisitor } from '../src/people.js';
-import { TOUR_N } from '../src/tour.js';
+import { TOUR_N, hAfter } from '../src/tour.js';
 import { allowed, allowedPos, posOf, safeFloor, isFull, inFireZone, prio, keyed } from '../src/dispatch.js';
 import { RATED_KG, VMAX, DEFAULT_TEMPO, dayLength } from '../src/config.js';
 import { legDest } from '../src/people.js';
@@ -2907,6 +2907,32 @@ test('Mjukt dygnsskifte: huset rullar vidare kl 06 – fel, brand och folk följ
   assert(S.day === 3 && w.passes === 0, 'dag 3 rullade inte vidare');
   return `brand och ${e.name} fortsatte in i dag 2 · nattskiftet avlöst · ${res.length} boende · dag 3 nådd`;
 });
+test('Mjukt dygnsskifte: huset minns gårdagen – beslut, styrlogik, slitage och dagen innan – åt den som inte var med', () => {
+  sim(33, { roll: 'mjuk', tempo: 'kort', chief: true, incLevel: 'kaos' });
+  runTo(2, 6.005);
+  const n1 = S.yesterday.chief.length, served1 = S.yesterday.stats.served;
+  assert(S.yesterday.prev === null, 'dag 1 har ingen dag innan');
+  runTo(3, 6.005);
+  const y = S.yesterday, h0 = stateHash();
+  assert(y.day === 2 && y.prev && y.prev.day === 1 && y.prev.stats.served === served1, 'dagen innan följde inte med');
+  assert(!('prev' in y.prev) && !('chief' in y.prev), 'dagen innan bär mer än siffrorna – huset skulle växa dygn för dygn');
+  assert(y.strategy === 'smart' || y.strategy === 'peak', `styrlogiken: ${y.strategy}`);
+  assert(y.worst && y.worst.pct >= 0 && S.elevators.some(e => e.name === y.worst.name), 'den mest slitna hissen saknas');
+  assert(n1 + y.chief.length > 0 && y.chief.every(d => d.time && d.text && !('t' in d)), 'chefens beslut följde inte med ett kaosdygn');
+  // den som går in efteråt (fönstret sparade inget själv för dag 2): sammanfattningen byggs ur husets bild
+  const html = summaryHtml();
+  assert(html.includes('class="smeta"') && html.includes(y.worst.name), 'raden med styrlogik, väder och slitage saknas');
+  assert(html.includes('mot dag 1'), 'jämförelsen med dagen innan saknas');
+  assert(!y.chief.length || html.includes('Beslut:'), 'chefens beslut saknas i sammanfattningen');
+  // en äldre bild har bara siffrorna: sammanfattningen visas ändå, utan det som saknas
+  try {
+    S.yesterday = { day: y.day, stats: y.stats };
+    const old = summaryHtml();
+    assert(old.includes('Nyckeltal') && !old.includes('class="smeta"') && !old.includes('Beslut:'), 'en äldre bild av gårdagen gick inte att visa');
+  } finally { S.yesterday = y; }
+  assert(stateHash() === h0, 'sammanfattningen ändrade huset');
+  return `dag 2: ${y.chief.length} beslut, ${y.worst.name} ${y.worst.pct} %, mot dag ${y.prev.day}`;
+});
 test('Börjar om (resetDay): ett hissfel som inte hann lagas följer med till nästa dygn – folket gör det inte', () => {
   sim(32);
   runDay();
@@ -4059,6 +4085,27 @@ test('Knappar: fel knapp i korgen är aldrig den som redan lyser (dubbeldäckarn
 });
 /** stega tills villkoret gäller, högst s sekunder. Returnerar om det hände. @param {() => any} ok @param {number} s */
 function stepUntil(ok, s) { for (let g = 0; g < s / DT; g++) { if (ok()) return true; step(DT); } return !!ok(); }
+test('Stadsturen: en tur som pågår över kl 06 får sin avgångstid flyttad till det nya dygnet', () => {
+  sim(84, { roll: 'mjuk', incLevel: 'av', tempo: 'kort' }); runUntil(10);
+  assert(act('bus') > 0 && stepUntil(() => !!S.tour && S.tour.ph === 'at', 400), 'gruppen kom aldrig fram till första stoppet');
+  // (gruppen blir kvar över natten: bussen ska gå tre minuter efter dygnsskiftet)
+  const T = S.tour;
+  T.stay = 1e9; T.hurried = true; T.departH = 30.05;
+  let g = 0;
+  while (S.day === 1) { step(DT); if (++g > 30 * 900) throw new Fail('dygnet tog aldrig slut'); }
+  assert(S.tour === T && T.ph === 'at', `turen skulle stå kvar vid stoppet över dygnsskiftet (${S.tour && S.tour.ph})`);
+  assert(Math.abs(T.departH - 6.05) < 1e-9 && T.arriveH < 0, `avgången står kvar i gårdagens klocka: ${T.departH} (kom ${T.arriveH})`);
+  // när klockan har gått förbi avgången är bussen sen: den tutar, och den går fast alla inte har hunnit ut
+  let honk = false;
+  T.stay = 0;
+  for (g = 0; S.tour && S.tour.ph !== 'out'; g++) {
+    step(DT); honk ||= S.fx.some(f => f.text === 'TUUT!');
+    if (g > 30 * 600) throw new Fail(`bussen gick aldrig (${S.tour.ph}, kl ${hour().toFixed(2)}, avgång ${T.departH})`);
+  }
+  assert(honk, 'bussen tutade inte fast avgångstiden hade passerat');
+  assert(hour() < 12, `bussen gick först kl ${hour().toFixed(2)}`);
+  return `avgången 30,05 blev ${T.departH.toFixed(2)} · bussen tutade och gick kl ${hour().toFixed(2)}`;
+});
 test('Stadsturen: den som svimmar ligger kvar till ambulansen och följer inte med gruppen', () => {
   let n = 0;
   for (let seed = 116; seed < 130 && !n; seed++) {
@@ -4310,6 +4357,24 @@ test('Firmafesten: en flytt som är klar eller inte har börjat hindrar inte bal
     assert((S.party.mode === 'varu') === (want === 'varu'), `flytten är ${state}, men chefen valde ${S.party.mode} (${S.chief.dec.party.why})`);
   }
   return `flytten inte börjad: ${got.planned}, klar: ${got.done}, igång: ${got.on}`;
+});
+test('Firmafesten: en bokad flytt som börjar innan festen är slut får behålla varuhissen', () => {
+  const got = {};
+  // (flyttbilen kommer om 100 s, mitt under festen på 150–210 s, om 300 s, medan gästerna går hem, eller om 1 000 s, långt efter)
+  for (const s of [100, 300, 1000]) {
+    sim(9, { chief: true, incLevel: 'av', tempo: 'kort' }); runUntil(13.2);
+    assert(!S.move && partyPossible(), 'dygnet har redan en flytt eller går inte att festa i');
+    forceMove();
+    S.move.at = hAfter(hour(), s);
+    assert(act('trigger', 'party') === true, `flytten om ${s} s: festen gick inte att framkalla`);
+    assert(stepUntil(() => !!S.chief.dec.party, 30), `flytten om ${s} s: chefen bestämde inget`);
+    assert(S.move.state === 'planned', `flytten om ${s} s hade redan börjat`);
+    const why = S.chief.dec.party.why, want = s < 400 ? 'alla' : 'varu';
+    assert(S.party.mode === want, `flytten börjar om ${s} s, men chefen valde ${S.party.mode} (${why})`);
+    if (want === 'alla') assert(why.includes('flyttbilen'), `skälet säger inget om flytten: ${why}`);
+    got[s] = S.party.mode;
+  }
+  return `flytten om 100 s: ${got[100]} · om 300 s: ${got[300]} · om 1 000 s: ${got[1000]}`;
 });
 test('Firmafesten: gästerna lämnar sina platser, och dygnsskiftet städar bort platser utan innehavare', () => {
   sim(9, { roll: 'mjuk', incLevel: 'av' });
@@ -4570,6 +4635,13 @@ test('Ögonblicket i adressen: bara tider och klockslag som går att spola till'
   for (const h of [5.9, 30.1, -1, 1e9, 'NaN']) assert(r(`?seed=7&h=${h}`).h === null, `h=${h} finns inte i dygnet men släpptes igenom`);
   const o = r('?seed=7&tempo=constructor&inc=__proto__&chief=1&strategy=eco').opts;
   assert(!('tempo' in o) && !('incLevel' in o) && o.chief === true && o.strategy === 'eco', `okända värden släpptes igenom: ${JSON.stringify(o)}`);
+  // felknapparna, underhållet och dygnsskiftet: bara de värden simuleringen känner till når newSim
+  const ok = r('?seed=7&mistakes=mycket&maint=fel&roll=ny').opts;
+  assert(ok.mistakes === 'mycket' && ok.maint === 'fel' && ok.roll === 'ny', `giltiga värden föll bort: ${JSON.stringify(ok)}`);
+  for (const v of ['constructor', '__proto__', 'toString', '', 'MYCKET', '1e9']) {
+    const bad = r(`?seed=7&mistakes=${v}&maint=${v}&roll=${v}`).opts;
+    assert(!('mistakes' in bad) && !('maint' in bad) && !('roll' in bad), `”${v}” släpptes igenom: ${JSON.stringify(bad)}`);
+  }
   return `t ≤ ${MAX_T}, h 6–30`;
 });
 test('Ögonblicket i adressen: ett klockslag som inte hanns med stannar vid det mjuka dygnsskiftet', () => {

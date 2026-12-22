@@ -22,7 +22,7 @@ To run the code locally: there is no build step. The browser loads the source as
 python3 serve.py
 ```
 
-Then open <http://localhost:8123>. The server sends no cache headers, so changes in the code show on reload. It only listens on your own computer and only serves the game's files. The game fetches nothing from outside, and the font is in `fonts/`. The icons are in `ikon/`: the tab icon, the home-screen icon and `Tornet.icns`, the same image in macOS format.
+Then open <http://localhost:8123>. The server sends no cache headers, so changes in the code show on reload. It only listens on your own computer and only serves the game's files. The game fetches nothing from outside, and the font is in `fonts/`; a Content-Security-Policy in `index.html` only lets the page run its own scripts. The icons are in `ikon/`: the tab icon, the home-screen icon and `Tornet.icns`, the same image in macOS format.
 
 - `python3 serve.py --lan` lets others on the network in, for example another computer on the same wifi.
 - `python3 serve.py --auto-stop` shuts the server down by itself a while after the game has been closed.

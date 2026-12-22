@@ -288,8 +288,9 @@ håller `npm run check` grönt och kan committas för sig.
   ändringarna.
 
 **Byggt** (18 december 2026, `src/online.js`):
-- Sidan ansluter direkt. Adressen kommer från `?server=`, annars `<meta name="tornet-server">` (som fas 7 skriver
-  in), annars `ws://<datorn>:8803/tornet` när sidan körs lokalt. **Utan adress visar sidan ”Tornet är stängt”**,
+- Sidan ansluter direkt. Adressen kommer från `?server=` (gäller bara när sidan själv körs lokalt eller adressen
+  pekar på den egna datorn, `allowedServer` i `src/netsafe.js` – en länk till den utlagda sidan kan inte peka ut
+  någon annans server), annars `<meta name="tornet-server">` (som fas 7 skriver in), annars `ws://<datorn>:8803/tornet` när sidan körs lokalt. **Utan adress visar sidan ”Tornet är stängt”**,
   så GitHub Pages ska inte få fas 6 före fas 7. `?seed=`, `?lokal`, provspelningen och testerna kör det lokala
   huset som förr (med paus, fart och frö).
 - Rutorna (i stil med rutan för ett för litet fönster): ansluter, kön (”du är nummer N”), stängt (försöker igen
@@ -509,6 +510,9 @@ ingen egen:
   serverloggar.
 - Huset stängs aldrig. Det som skyddar ägaren är gränserna per IP-adress, taket på 50 spelare och trafikvakten
   (över 15 TB i månaden stoppas spelet som skickar mest).
+- Sidan har en Content-Security-Policy (`<meta>` i `index.html`): bara sidans egna skript, inga inline-skript, och
+  anslutningar bara till sidan själv och över WebSocket (`connect-src 'self' ws: wss:` – serverns adress skrivs in
+  först vid bygget). Det servern skickar görs dessutom ofarligt i `src/netsafe.js` innan det hamnar i panelen.
 - Testerna kan utökas med en simulerad multiplayer: två `newSim` med samma frö och samma kommandoström, som
   kontrollerar att kontrollsummorna är lika i varje tur. Det är billigt i Node och fångar desync innan någon
   spelare märker den.

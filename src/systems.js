@@ -24,7 +24,7 @@ import { floorOpen, floorWith, LOBBY, OFFICE_FLOORS } from './config.js';
 import { lifeReset, lifeRoll, lifeTick } from './life.js';
 import { trainReset, trainTick } from './train.js';
 import { medicNext, moverNext, startMedical, visitsReset, visitsRoll, visitsTick } from './visits.js';
-import { tourReset, tourTick } from './tour.js';
+import { tourReset, tourRoll, tourTick } from './tour.js';
 import { visningReset, visningTick } from './visning.js';
 import { BANK, HEIST_WARN, heistOn, heistPossible, heistReset, heistSpot, heistTick, hostageNext, orderHeist, robberNext, startHeist } from './heist.js';
 import { hoistReset, hoistTick } from './hoist.js';
@@ -87,7 +87,7 @@ export function systems() {
     { key: 'train', tick: dt => trainTick(dt, arrivalRate), reset: trainReset, roll: () => { if (!S.train) trainReset(); } },
     { key: 'visits', tick: visitsTick, reset: visitsReset, roll: visitsRoll, roles: { 'flyttgubbe': moverNext, 'ambulans': medicNext } },
     { key: 'medical', trigger: () => startMedical() }, // (ingen incident – bara en händelse som rutan berättar om)
-    { key: 'tour', tick: tourTick, reset: tourReset },
+    { key: 'tour', tick: tourTick, reset: tourReset, roll: tourRoll },
     { key: 'visning', tick: visningTick, reset: visningReset },
     // --- incidenterna i incidents.js och service.js ---
     { key: 'fire', on: () => !!S.fire, trigger: t => startFire(FIRE_FLOORS.includes(t) ? t : undefined),

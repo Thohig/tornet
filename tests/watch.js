@@ -201,7 +201,7 @@ export function makeWatcher() {
 // ---------- Det som kan fastna över dygnen ----------
 // Incidenterna vars tillstånd ligger på S (en flytt som bara är planerad räknas inte).
 export const INCIDENTS = ['fire', 'outage', 'storm', 'move', 'pano', 'heist', 'gondola', 'dog', 'leak', 'crash', 'tunnel',
-  'panic', 'party', 'rulltrappa', 'chaos', 'medic'];
+  'panic', 'party', 'rulltrappa', 'chaos', 'medic', 'tour'];
 /** gränserna: car och inc i dygn med husets tempo (1 000 korta dygn gav som mest 0,97 för en hiss och 3,4 för en
  * flytt), wait i sekunder (testerna tillåter 300 s med fungerande hissar) */
 export const STUCK = { car: 2, inc: 5, wait: 600 };
