@@ -155,6 +155,16 @@ function leaveBehind(T, live) {
   log(sv`🚩 ${BUS_NAME} går vidare utan ${left.length} som inte kom fram till ${place(f)}`, 'person', null, T.guide);
   return live.filter(p => p.tour);
 }
+/** någon i gruppen har svimmat: hen ligger kvar tills ambulansen kommer, och guiden varken väntar på eller flyttar hen */
+function leaveFainted(T, live) {
+  for (const p of live) {
+    if (!p.collapsed) continue;
+    p.tour = false; T.lost.push(p.name);
+    pev(p, sv`Svimmade mitt under turen – ${BUS_NAME} går vidare utan hen`);
+    log(sv`🚩 ${BUS_NAME} går vidare utan ${p.name}, som har svimmat – ambulansen tar hand om hen`, 'person', null, p.id);
+  }
+  return live.filter(p => p.tour);
+}
 /** bussen tutar: de som är på väg ut springer sista biten */
 function honk(T, live) {
   S.fx.push({ x: BUS_STOP_X + 20, y: GROUND_Y - 44, text: 'TUUT!', color: '#ffd23f', life: 1.4, size: 18 });
@@ -191,7 +201,7 @@ export function tourTick(dt) {
   if (T.ph === 'out') { T.x -= BUS_V * dt; if (T.x < BX1 - BUS_LEN - 20) S.tour = null; return; }
   // (kuppen: gruppen är gisslan i Sky Café som alla andra – turen står still tills det är över, heist.js)
   if (S.heist && S.heist.ph !== 'done') return;
-  let live = crew(T);
+  let live = leaveFainted(T, crew(T));
   // de som hunnit gå ut ur huset på väg till bussen är ombord
   if (T.ph === 'back') T.aboard = T.n0 - T.lost.length - live.length;
   const h = hour(), late = h >= T.departH;

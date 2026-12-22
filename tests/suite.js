@@ -48,7 +48,7 @@ import { crashRun } from '../src/crash.js';
 import { onPlatform, tunnelPossible } from '../src/tunnel.js';
 import { panicPossible } from '../src/panic.js';
 import { balloons, partyPossible } from '../src/party.js';
-import { BOILER_STAND, DOCK } from '../src/config.js';
+import { BOILER_STAND, DOCK, TERRACE_F } from '../src/config.js';
 import { reproQuery, fastForward } from '../src/repro.js';
 import { NOTABLE, makeWatcher, nowFp } from './watch.js';
 /** @typedef {import('../src/elevators.js').Elevator} Elevator */
@@ -3874,4 +3874,184 @@ test('Knappar: fel knapp i korgen är aldrig den som redan lyser (dubbeldäckarn
   } finally { hooks.pev = old; }
   assert(n > 0, 'ingen kom åt fel knapp');
   return `${n} fel knappar`;
+/** stega tills villkoret gäller, högst s sekunder. Returnerar om det hände. @param {() => any} ok @param {number} s */
+function stepUntil(ok, s) { for (let g = 0; g < s / DT; g++) { if (ok()) return true; step(DT); } return !!ok(); }
+test('Stadsturen: den som svimmar ligger kvar till ambulansen och följer inte med gruppen', () => {
+  let n = 0;
+  for (let seed = 116; seed < 130 && !n; seed++) {
+    sim(seed, { incLevel: 'av' }); runUntil(10);
+    if (!(act('bus') > 0) || !stepUntil(() => !S.tour || S.tour.ph === 'at', 400) || !S.tour) continue;
+    if (!act('trigger', 'medical')) continue;
+    const A = S.medic, pat = S.people.find(p => p.id === A.pid), T = S.tour;
+    if (!T.members.includes(pat.id)) continue;
+    const f = pat.floor;
+    stepUntil(() => {
+      assert(pat.dead || !pat.collapsed || (pat.floor === f && pat.state === 'office'), `frö ${seed}: ${pat.name} gick i väg avsvimmad (${pat.state} på ${fl(pat.floor)})`);
+      return A.state === 'done';
+    }, 400);
+    assert(A.taken, `frö ${seed}: ambulansen åkte tom (${A.state})`);
+    assert(stepUntil(() => !S.tour, 900), `frö ${seed}: turen tog aldrig slut`);
+    assert(T.lost.includes(pat.name) && T.aboard + T.missed.length + T.lost.length === TOUR_N + 1, `frö ${seed}: ${T.aboard} ombord, ${T.missed.length} missade, ${T.lost.length} kvar i huset`);
+    n++;
+  }
+  assert(n > 0, 'ingen turist svimmade');
+  return 'den avsvimmade turisten hämtades av ambulansen, gruppen gick vidare';
+});
+test('Brandkåren: är varuhissen avstängd eller blöt springer brandmännen direkt och hinner släcka', () => {
+  const out = [];
+  for (const how of ['off', 'leak']) {
+    sim(31, { incLevel: 'av' }); runUntil(14);
+    const V = S.elevators.find(e => e.freight);
+    if (how === 'off') act('carOff', V.id);
+    else {
+      assert(act('trigger', 'leak'), 'ingen läcka');
+      act('leak', 'stop');
+      assert(stepUntil(() => V.wetLock, 120), 'varuhissen blev aldrig blöt');
+    }
+    act('trigger', 'fire', idx('11'));
+    const F = S.fire;
+    assert(F && stepUntil(() => S.brigade, 120), `${how}: brandkåren kom aldrig`);
+    assert(V.off || V.wetLock, `${how}: varuhissen hann bli ledig`);
+    assert(!V.ffCar && S.brigade.car === null, `${how}: ${V.name} blev brandhiss fast den inte tar någon`);
+    assert(stepUntil(() => F.outAt !== null, 120) && S.t < F.attackBy, `${how}: brandmännen nådde aldrig branden`);
+    out.push(`${how} ${Math.round(S.t - F.t0)} s`);
+  }
+  return out.join(', ');
+});
+test('Driftchefen berättar planen för varje flytt, inte bara husets första', () => {
+  sim(3, { chief: true, incLevel: 'av' }); runUntil(10);
+  const plans = () => S.chief.log.filter(d => d.text.startsWith('Flytten: vägen planeras')).length;
+  for (const nr of ['första', 'andra']) {
+    // (gårdagens flytt är klar, som efter ett mjukt dygnsskifte)
+    if (S.move) S.move.state = 'done';
+    step(DT);
+    S.move = null; S.chief.log.length = 0;
+    assert(act('trigger', 'move'), `${nr} flytten gick inte att beställa`);
+    assert(stepUntil(() => S.move && S.move.state === 'on', 400), `${nr} flytten började aldrig`);
+    step(DT); step(DT);
+    assert(plans() === 1, `${nr} flytten: planen berättades ${plans()} gånger`);
+  }
+  return 'planen berättades för båda flyttarna';
+});
+test('Överhettade motorer: utfallet skrivs bara på den egna hissens beslut', () => {
+  sim(41, { chief: true, incLevel: 'av' }); runUntil(11);
+  act('trigger', 'heat', 0);
+  assert(stepUntil(() => S.elevators[0].hot, 60), 'den första motorn blev aldrig het');
+  for (let i = 0; i < 6 / DT; i++) step(DT);
+  act('trigger', 'heat', 2);
+  assert(stepUntil(() => S.elevators[0].hot && S.elevators[2].hot, 30), 'motorerna var aldrig heta samtidigt');
+  assert(stepUntil(() => !S.elevators[0].hot, 120), 'den första motorn svalnade aldrig');
+  step(DT);
+  const dec = car => S.chief.log.find(d => d.inc === 'heat' && d.car === car);
+  assert(S.elevators[2].hot && dec(0).outcome && dec(2) && !dec(2).outcome, `fel utfall (${dec(0)?.outcome} / ${dec(2)?.outcome})`);
+  assert(stepUntil(() => !S.elevators[2].hot, 120), 'den andra motorn svalnade aldrig');
+  step(DT);
+  assert(dec(2).outcome, 'den andra hissens beslut fick inget utfall');
+  return `${S.elevators[0].name}: ${dec(0).outcome} ${S.elevators[2].name}: ${dec(2).outcome}`;
+});
+test('Vajerlarmet i stormen följer inte med till nästa fel när korgen tvärstannar', () => {
+  sim(5, { incLevel: 'av' }); runUntil(10);
+  const storm = e => { e.breakNext = true; e.stormFault = true; };
+  const pano = panoStuckWith(storm);
+  assert(!pano.stormFault, `${pano.name} har kvar vajerlarmet efter att den fastnat på fasaden`);
+  const e = S.elevators.find(x => x.mode === 'normal' && !x.facade && x.passengers.length);
+  storm(e); trapBreak(e);
+  assert(e.mode === 'broken' && !e.stormFault, `${e.name} har kvar vajerlarmet efter tvärstoppet`);
+  const v = S.elevators.find(x => x.mode === 'normal' && !x.facade);
+  storm(v); breakDown(v, 'bromsen kärvar');
+  assert(!v.stormFault, `${v.name} har kvar vajerlarmet efter felet`);
+  return `${pano.name}, ${e.name} och ${v.name}: nästa fel skylls inte på stormen`;
+});
+/** panoramahissen fastnar på fasaden; mark körs på hissen steget innan @param {(e: Elevator) => void} mark */
+function panoStuckWith(mark) {
+  const e = S.elevators[PANO.id];
+  act('trigger', 'pano');
+  // (larmet får inte ta hissen ur trafik vid ett vanligt stopp först: det sätts medan korgen är på väg)
+  assert(stepUntil(() => {
+    if (S.pano) return true;
+    if (e.state === 'moving' && e.passengers.length) mark(e); else { e.breakNext = false; e.stormFault = false; }
+    return false;
+  }, 900), 'panoramahissen fastnade aldrig');
+  return e;
+}
+/** fönsterputsarens gondol fastnar vid en lastlucka, minst 440 ner (en bit under takets vinsch), utan driftchef */
+function gondolaAtHatch(seed) {
+  sim(seed, { incLevel: 'av' }); runUntil(9.5);
+  assert(stepUntil(() => { if (S.cleaner && S.cleaner.y > 440) act('trigger', 'gondola'); return S.gondola; }, 3000), 'gondolen fastnade aldrig');
+  assert(S.gondola.hatchF >= 0, 'gondolen fastnade inte vid en lastlucka');
+  return S.gondola;
+}
+test('Fönsterputsaren: har gondolen vevats bort från lastluckan kliver Hasse in genom nästa, inte genom den gamla', () => {
+  const G = gondolaAtHatch(50), y0 = S.cleaner.y, f0 = G.hatchF;
+  assert(act('gondola', 'crank'), 'vevandet gick inte att välja');
+  assert(stepUntil(() => G.hatchF !== f0 || G.ph === 'done', 200) && G.ph === 'stuck', `luckan på ${fl(f0)} räknas som nära hela vägen upp`);
+  const up = Math.round(y0 - S.cleaner.y);
+  // den hänger vid nästa lucka i stället: Hasse kliver in där
+  assert(G.hatchF === idx('14') && act('gondola', 'hatch'), `nästa lucka gick inte att välja (${G.hatchF})`);
+  assert(stepUntil(() => G.ph === 'done', 300), 'Hasse kom aldrig ner');
+  assert(crewPerson('hasse').floor === idx('14'), `Hasse klev in på ${fl(crewPerson('hasse').floor)}`);
+  return `luckan på ${fl(f0)} släpptes efter ${up} enheter, Hasse klev in på 14`;
+});
+test('Fönsterputsaren: firandet med repet görs klart innan metoden kan bytas', () => {
+  const G = gondolaAtHatch(50);
+  assert(act('gondola', 'rope'), 'repet gick inte att välja');
+  assert(stepUntil(() => G.rigged, 200), 'repet riggades aldrig');
+  for (let i = 0; i < 1 / DT; i++) step(DT);
+  assert(G.ropeY !== null, 'firandet började aldrig');
+  assert(act('gondola', 'crank') === false && act('gondola', 'hatch') === false && G.how === 'rope', 'metoden byttes med Hasse i repet');
+  assert(stepUntil(() => G.ph === 'done', 200) && crewPerson('hasse').floor === TERRACE_F, 'Hasse kom aldrig ner till takterrassen');
+  return 'Hasse firades ner hela vägen';
+});
+test('Panoramahissen fast på fasaden: ingen firas ner utan räddare på taket när det börjar brinna', () => {
+  let n = 0;
+  for (let seed = 70; seed < 90 && !n; seed++) {
+    sim(seed, { incLevel: 'av' }); runUntil(12);
+    panoStuck(null);
+    const P = S.pano;
+    if (P.n < 3) continue;
+    act('panoRescue', 'rope');
+    if (!stepUntil(() => P.out >= 1 || P.ph === 'done', 300) || P.ph === 'done') continue;
+    act('trigger', 'fire', idx('11'));
+    let last = P.rider?.id;
+    const done = stepUntil(() => {
+      if (P.rider && P.rider.id !== last) {
+        last = P.rider.id;
+        assert(S.people.some(p => p.rescue && !p.dead && p.state === 'office' && p.floor === floorWith('roof')), `frö ${seed}: någon firades ner utan räddare på taket`);
+      }
+      return P.ph === 'done';
+    }, 600);
+    assert(done && P.out === P.n, `frö ${seed}: räddningen blev aldrig klar efter branden (${P.ph}, ${P.out}/${P.n})`);
+    n++;
+  }
+  assert(n > 0, 'läget uppstod aldrig');
+  return 'räddarna väntades in efter branden, och alla kom ner';
+});
+test('Sista tåget: står det inne vid stängningsdags tar det med sig folket först', () => {
+  // (utan störning är inget tåg inne just då: tidtabellen förskjuts så att ett kommer strax före)
+  sim(301, { incLevel: 'av' }); runUntil(LAST_H - 0.12);
+  assert(stepUntil(() => !S.train, 60) && hour() < LAST_H, 'perrongen blev aldrig tom');
+  S.trainNext = S.t;
+  assert(stepUntil(() => S.train && S.train.state === 'stop', 60), 'tåget kom aldrig');
+  let inside = 0;
+  assert(stepUntil(() => {
+    if (S.train && S.train.state !== 'out' && hour() >= LAST_H) { inside++; assert(!S.trainDone, 'sista tåget "har gått" medan det står inne'); }
+    return S.trainDone;
+  }, 120), 'sista tåget gick aldrig');
+  assert(inside > 0, 'tåget var inte inne vid stängningsdags');
+  return `tåget stod inne ${(inside * DT).toFixed(1)} s efter stängningsdags`;
+});
+test('Stormen: blixten får inte skulden för strömmen när den redan var borta', () => {
+  const story = first => {
+    sim(4, { incLevel: 'av' }); runUntil(10);
+    act('trigger', 'storm'); S.storm.strikeAt = null;
+    if (first) act('trigger', 'power');
+    assert(act('trigger', 'lightning'), 'blixten gick inte att framkalla');
+    assert(stepUntil(() => S.storm.struck !== null, 5), 'blixten slog aldrig ner');
+    assert(!S.power, 'strömmen är på');
+    assert(stepUntil(() => !S.storm, 120), 'stormen tog aldrig slut');
+    return S.stats.events.find(e => e.type === 'storm').text;
+  };
+  assert(!story(true).includes('Blixten slog ut'), 'blixten fick skulden fast strömmen redan var borta');
+  assert(story(false).includes('Blixten slog ut'), 'blixten slog ut strömmen men det står inte i sammanfattningen');
+  return 'sammanfattningen stämmer';
 });

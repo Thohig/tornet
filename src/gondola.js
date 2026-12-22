@@ -89,8 +89,10 @@ export function setGondolaHow(how, by) {
   if (!G || G.ph !== 'stuck' || !HOW_TEXT[how]) return false;
   if (how === 'hatch' && G.hatchF < 0) return false;
   if (G.how === how) return true;
+  // (firandet har börjat: Hasse hänger i repet och kommer ner först)
+  if (G.ropeY !== null) return false;
   const was = G.how;
-  G.how = how; G.by = by; G.t = 0; G.noted = '';
+  G.how = how; G.by = by; G.t = 0; G.noted = ''; G.rigged = false;
   if (!G.how0) G.how0 = how;
   const jan = S.people.find(p => p.id === G.jan && !p.dead) || null;
   if (how === 'rope') {
@@ -129,6 +131,7 @@ export function gondolaTick(dt) {
   if (G.how === 'crank') {
     // för hand: upp en bit i taget (strömmen behövs inte)
     C.y = Math.max(PARK_Y, C.y - CRANK_V * dt);
+    G.hatchF = hatchNear(C.y); // (gondolen lämnar luckan den hängde vid, och kan komma till nästa)
     if (C.y <= PARK_Y + 1e-6) { C.y = PARK_Y; finish(G, h, 'crank'); }
     return;
   }

@@ -76,7 +76,7 @@ export function autoHow(e) { return !ropeWindy() || !ladderReach(e) ? 'rope' : '
  */
 /** Korgen tvärstannar på fasaden: de instängda väntar på räddningstjänsten. @param {Elevator} e */
 export function panoStick(e) {
-  e.panoNext = false; e.breakNext = false; e.trapNext = false;
+  e.panoNext = false; e.breakNext = false; e.trapNext = false; e.stormFault = false;
   bounceBoarders(e);
   setMode(e, 'broken'); e.hold = false; e.parkTarget = null; e.target = null; e.targetKind = null; e.v = 0; e.dir = 0; e.state = 'idle';
   e.floor = Math.round(e.pos); e.carCalls.clear();
@@ -152,6 +152,8 @@ export function panoTick() {
   const p = nextOut(e);
   // (alla är ute: klart, även om det blåser – det finns ingen kvar att fira ner)
   if (!p) { finish(P, e); return; }
+  // räddarna fick gå (brand): ingen firas ner utan dem – när de är tillbaka riggas det om
+  if (!crewAt(P.setup === 'rope' ? ROOF : LOBBY)) { P.ph = 'stuck'; P.setup = ''; return; }
   if (P.setup === 'rope' && ropeWindy()) {
     if (P.noted !== 'wind') { P.noted = 'wind'; log(`🌬️ För blåsigt för repet – räddarna väntar ut vinden på taket`, 'alert', e.color); }
     return;
