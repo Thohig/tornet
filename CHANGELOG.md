@@ -1,5 +1,12 @@
 # Ändringar
 
+## 2026-12-23 – Fönstret: titta på Tornet i telefonen
+- **Fönstret** (`body.mob`, `screenMode()` i view.js) ersätter rutan som bad om ett större fönster: bilden fyller skärmen, och under den finns en textrad (vad regissören visar, driftchefens beslut, den du följer eller radion) och knapparna paus, 🎬 och ljudet, och ⏩ på natten (`renderMob` i panels.js). Raden har fast höjd, så bilden ändrar aldrig storlek. På tvären är knapparna en kolumn till höger. Styra gör man på datorn. I det gemensamma huset finns ingen paus.
+- **Kameran:** en hiss som följs läggs till höger i bilden i stället för i mitten (`keepCar`), så att hallen och de som väntar syns. Gäller alla fönster som är smalare än bilden.
+- 🎬 tar regissören tillbaka direkt när du följer någon eller har dragit i bilden. Skärmen hålls tänd medan spelet går, i webbläsare som kan det. Hjälpen (?) är kort på telefonen och har språkbytet.
+- **Rättat:** ett språkbyte i det lokala huset (`?seed=`, `?lokal`) visade rutan ”Ansluter till huset …” över spelet (`repaintOnline`).
+- Provspelningen fotograferar telefonen stående och på tvären.
+
 ## 2026-12-22 – efter utläggningen: prövat på riktigt, och fyra småsaker
 Utläggningen av de två omgångarna ovan är bekräftad: huset på servern gick vidare på dag 412 genom båda bytena (migreringen till `SAVE_VERSION` 2 höll mot det riktiga huset), och sidans CSP är prövad i WebKit (Safaris motor) och Chromium utan brott – typsnittet, panelens stilattribut, ljudet och WebSocket-anslutningen. Firefox är inte prövad. Provspelningens bilder har nytt facit (dygnen har flyttats av buggjakterna), och `npm run year` gick igenom 1 000 dygn.
 - **Säkerheten:** den utlagda sidans CSP tillåter bara WebSocket mot husets server och den egna datorn – `pages.yml` snävar in `connect-src` vid bygget (i repot står `ws: wss:` kvar, för huset på `ws://<datorn>:8803`).

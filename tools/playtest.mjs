@@ -8,8 +8,8 @@
 //          sidans Content-Security-Policy i index.html, som blir fel i konsolen), svenska som
 //          blivit kvar i det engelska gränssnittet (panelen, textskylten, verktygstipsen) och text i bilden som
 //          ritas över annan text (TEXTLOG i pixart.js).
-//   ögon – skärmdumpar av fasta ögonblick (?seed=…&h=…&follow=…, repro.js) på datorn (och ett för litet
-//          fönster, som bara visar rutan om ett större fönster), med samma kontroller av felen och texten. Varje bild jämförs pixel för pixel med facit i
+//   ögon – skärmdumpar av fasta ögonblick (?seed=…&h=…&follow=…, repro.js) på datorn och telefonen (stående och på
+//          tvären), med samma kontroller av felen och texten. Varje bild jämförs pixel för pixel med facit i
 //          tools/playtest-out/ögon/bas/; skillnaderna ritas i …/diff/ och samlas i …/ögon/index.html, så att
 //          en ändring i grafiken syns utan att man spelar själv. Första gången (eller med --godta) blir bilderna
 //          facit. En skillnad är ingen felkod – den kan vara avsiktlig – men den står i utskriften.
@@ -53,22 +53,22 @@ const PLACES = /Guldbanken|Glada Tanden|Rymdkakan|Kvarnström|Modemkungen|Vovve|
 const SWEDISH = /[åäö]|\b(och|är|på|nu|med|till|inte|för|som|har|kommer|går|om|ja|nej|av|ett|det|den|vid|hos|ingen|alla|sig|hon|han|hen|var|blir|ska|stopp|våning|hiss)\b/;
 const swedish = line => SWEDISH.test(line.replace(PLACES, '').replace(NAMEISH, ''));
 
-// Skärmarna: datorn och ett för litet fönster (en telefon: body.narrow, `tooNarrow()` i view.js). Det lilla fönstret
-// visar bara rutan om ett större fönster (Tornet har ingen mobilvy), så ett ögonblick räcker där.
+// Skärmarna: datorn, en stående telefon och samma telefon på tvären (Fönstret: body.mob, `screenMode()` i view.js).
 const VIEWS = {
   dator: { viewport: { width: 1366, height: 860 } },
-  litet: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  mobil: { viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true },
+  tvären: { viewport: { width: 750, height: 342 }, isMobile: true, hasTouch: true },
 };
 // Ögonblicken: fasta klockslag i två dygn (rusningen, lunchen, natten) och de två första incidenterna i ett
 // kaosdygn (inc=kaos). Klockslaget för incidenterna läses ur dygnets tidtabell (S.incPlan) – samma frö ger samma.
 const MOMENTS = [
-  { name: 'frö21-rusning', q: 'seed=21&h=8.3&follow=X1', views: ['dator', 'litet'] },
+  { name: 'frö21-rusning', q: 'seed=21&h=8.3&follow=X1', views: ['dator', 'mobil', 'tvären'] },
   { name: 'frö21-lunch', q: 'seed=21&h=12.4&follow=6', views: ['dator'] },
   { name: 'frö21-kväll', q: 'seed=21&h=17.6&follow=E', views: ['dator'] },
   { name: 'frö21-taket', q: 'seed=21&h=19.5&follow=T', views: ['dator'] },
   { name: 'frö5-natt', q: 'seed=5&h=23.2', views: ['dator'] },
   { name: 'frö5-perrong', q: 'seed=5&h=7.9&follow=TB', views: ['dator'] },
-  { name: 'frö7-incident1', seed: 7, inc: 0, views: ['dator'] },
+  { name: 'frö7-incident1', seed: 7, inc: 0, views: ['dator', 'mobil'] },
   { name: 'frö7-incident2', seed: 7, inc: 1, views: ['dator'] },
   { name: 'frö33-incident1', seed: 33, inc: 0, views: ['dator'] },
   // vyn Huset i panelen (act = en knapp i panelen som trycks före bilden)
@@ -117,7 +117,7 @@ const TEXTS_JS = async () => {
   const L = await import('/src/lang.js');
   // verktygstipsen översätts när de visas (trDom per textnod) – samma sak här, tagg för tagg
   const hints = [...document.querySelectorAll('[data-hint]')].flatMap(e => e.getAttribute('data-hint').split(/<[^>]+>/).map(t => L.tr(t)));
-  return [...document.querySelectorAll('#side, #lower, #err, #narrow')].map(e => e.innerText).concat(hints);
+  return [...document.querySelectorAll('#side, #lower, #err')].map(e => e.innerText).concat(hints);
 };
 
 const server = spawn('python3', ['serve.py', String(PORT)], { cwd: new URL('..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'ignore'] });

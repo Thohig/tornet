@@ -1,7 +1,7 @@
 // Canvas, skalning och kamera.
 import { vrand } from './rng.js';
 import { clamp, mix } from './util.js';
-import { FLOOR_H, H, LAND_X0, W, floorY, shaftCX } from './config.js';
+import { FLOOR_H, H, LAND_X0, SHAFT_W, W, floorY, shaftX } from './config.js';
 import { S } from './state.js';
 import { personHead } from './render.js';
 import { PX } from './pixart.js';
@@ -36,15 +36,20 @@ const LOWER_PX = { std: 62, cinema: 118 };
 // Är spelytan smalare scrollar bilden i sidled. Skalan avrundas så att en pixel i pixelgrafiken (PX = 2
 // världsenheter) blir ett helt antal skärmpixlar.
 const MIN_SCALE = 0.7;
-// Tornet görs för en dator. Ett fönster som är smalare eller lägre än så här (en telefon, eller ett fönster
-// som har krympts) får en ruta som ber om ett större fönster (`body.narrow`, `narrowHtml` i panels.js).
-const NARROW_W = 700, NARROW_H = 420;
-/** är fönstret för litet för Tornet? */
-export const tooNarrow = () => window.innerWidth < NARROW_W || window.innerHeight < NARROW_H;
+// Fönstret (`body.mob`): på en telefon – eller i ett lika litet fönster – ryms inte kontrollpanelen. Där tittar man:
+// bilden fyller skärmen och panelen är en textrad och några knappar (`renderMob` i panels.js) – nertill, eller som en
+// smal kolumn till höger när skärmen ligger ner (`body.land`).
+const MOB_W = 700, MOB_H = 420, MOB_TOUCH_H = 500; // (en stor telefon på tvären är lite högre än MOB_H)
+/** telefonläget just nu: mob = Fönstret i stället för kontrollpanelen, land = skärmen ligger ner */
+export function screenMode() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const mob = w < MOB_W || h < MOB_H || (h < MOB_TOUCH_H && matchMedia('(pointer: coarse)').matches);
+  return { mob, land: mob && w > h };
+}
 export function resize() {
   // huset fyller hela bredden och kameran visar en del i taget (scrolla eller låt kameran följa)
-  const B = document.body.classList;
-  B.toggle('narrow', tooNarrow());
+  const { mob, land } = screenMode(), B = document.body.classList;
+  B.toggle('mob', mob); B.toggle('land', land);
   const cinema = B.contains('cinema');
   const r = stage.getBoundingClientRect();
   const innerW = r.width - 4, innerH = r.height - 4; // (ramen runt spelytan)
@@ -52,7 +57,8 @@ export function resize() {
   const dpr = window.devicePixelRatio || 1;
   const fit = innerW / VW;
   const s = fit >= MIN_SCALE ? fit : Math.max(fit, Math.round(MIN_SCALE * 2 * dpr) / (2 * dpr));
-  const padB = (cinema ? LOWER_PX.cinema : LOWER_PX.std) / s;
+  // (på en stående telefon står textskyltens innehåll i raden under bilden)
+  const padB = mob && !land && !cinema ? 0 : (cinema ? LOWER_PX.cinema : LOWER_PX.std) / s;
   const cssW = VW * s, cssH = Math.max(1, Math.min((H + padB) * s, innerH));
   // samma storlek som förut (Safari skickar resize när adressfältet fälls in): rita inte om canvasen
   if (cv.width === Math.round(cssW * dpr) && cv.height === Math.round(cssH * dpr) && VIEW.dpr === dpr && VIEW.panW === innerW && VIEW.padB === padB) return;
@@ -91,6 +97,14 @@ export function keepX(wx) {
   const cx = (wx - VIEW.x0) * VIEW.scale, l = VIEW.panX + VIEW.panW * 0.2, r = VIEW.panX + VIEW.panW * 0.8;
   if (cx < l || cx > r) VIEW.panTo = clamp(cx - VIEW.panW * 0.5, 0, panMax());
 }
+/** håll en hiss i bild i sidled, längst till höger i det som syns: då syns så mycket som möjligt av hallen och de som
+ * väntar där – mitt i bild vore en stående telefon full av stängda schaktdörrar */
+export function keepCar(id) {
+  if (panMax() <= 0) return;
+  const x = clamp((shaftX(id) + SHAFT_W + CAR_MARGIN - VIEW.x0) * VIEW.scale - VIEW.panW, 0, panMax());
+  if (Math.abs(x - VIEW.panX) >= 1) VIEW.panTo = x;
+}
+const CAR_MARGIN = 20;
 export function lookAt(worldY, hold = 4) {
   // centrera kameran på en punkt; pausa följ-läget en stund så att den inte drar iväg direkt
   LOC.camTarget = clamp(worldY - seeH() / 2, 0, camMax());
@@ -127,7 +141,7 @@ export function updateCamera(dt) {
     // följ en hiss: håll korgen mitt i bild
     const y = floorY(S.elevators[VIEW.follow].pos) - FLOOR_H / 2;
     LOC.camTarget = clamp(y - seeH() * 0.5, 0, camMax());
-    keepX(shaftCX(VIEW.follow));
+    keepCar(VIEW.follow);
   } else if (VIEW.camSel && p && LOC.anim > (LOC.followHold || 0)) {
     const h = personHead(p);
     if (h) {

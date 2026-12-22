@@ -536,7 +536,8 @@ ingen egen:
 
 1. **Vad är multiplayer?** Styra tillsammans.
 2. **Hur länge lever huset?** Dygnet runt, även när ingen är inne.
-3. **Mobilen?** Nej, bara dator. Mobilvyn är avvecklad (fas 0).
+3. **Mobilen?** Man tittar men styr inte: sedan 23 december 2026 har telefonen Fönstret (bilden, en textrad och tre
+   knappar). Den gamla mobilvyn avvecklades i fas 0. En telefon tar en av de 50 platserna.
 4. **Fart och paus?** Realtid, men de som är inne kan rösta om att spola fram natten (mer än hälften ja).
 5. **Ett hus eller flera?** Ett enda hus för alla.
 6. **Vem styr vad?** Alla får styra allt. Väljer två olika på samma kort inom 3 s gäller det första valet.

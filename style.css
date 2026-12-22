@@ -282,9 +282,34 @@ body{background:var(--desk);font-family:var(--ui);font-size:12px;color:var(--ink
 
 .le.k-alert{color:var(--vga-r)}
 
-/* ---------- För litet fönster (body.narrow, view.js): en ruta över allt – Tornet görs för en dator (panels.js) ---------- */
+/* rutorna som täcker hela sidan (online.js: ansluter, kö, stängt …) */
 .overlay.narrow{z-index:30;background:var(--desk)}
 .card.narrow-card{max-width:360px}
+
+/* ---------- Fönstret (body.mob, view.js): telefonen visar bilden, en textrad och några knappar (renderMob i
+   panels.js). Raden har fast höjd, så att bilden aldrig ändrar storlek. På tvären (body.land) är knapparna en kolumn
+   till höger och textskylten i bilden är kvar. ---------- */
+body.mob #app{flex-direction:column;height:100vh;height:100dvh}
+body.mob #stage{flex:1 1 0;min-height:0}
+body.mob #side{order:1;width:auto;margin:0;padding:2px 0 0;gap:2px;overflow:hidden}
+body.mob:not(.land):not(.cinema) #lower{display:none}
+.m-tick{display:flex;gap:3px;align-items:stretch;height:52px;padding:3px}
+.m-txt{flex:1;min-width:0;background:var(--dos);color:#fff;box-shadow:var(--sunken);padding:3px 8px}
+.m-tick.alert .m-txt{background:#4a0000}
+.m-t1,.m-t2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-t1{font-family:'VT323',monospace;font-size:21px;line-height:23px;height:23px}
+.m-t2{font-size:12px;line-height:16px;color:var(--note)}
+.m-t2 b{color:var(--vga-y)}
+.m-tick .btn.ico{flex:none;width:44px;font-size:18px;font-weight:700}
+.m-bar{display:flex;gap:3px;padding:3px}
+.m-bar .btn.ico{flex:1 1 0;min-height:46px;font-size:20px}
+body.mob.land #app{flex-direction:row}
+body.mob.land #side{width:58px;padding:0 0 0 2px}
+body.mob.land .m-tick{height:auto}
+body.mob.land .m-txt{display:none}
+body.mob.land .m-tick .btn.ico{width:100%;min-height:44px}
+body.mob.land .m-bar{flex:1;flex-direction:column}
+.intro-lang{margin:10px 0 0}
 
 /* ---------- Driftchefen: chefens rad på incidentkorten ---------- */
 .le.k-chief{color:var(--vga-y)}

@@ -82,7 +82,7 @@ The control logic can be changed while the building runs:
 
 Everything else is in the control panel on the left. Every icon is explained when you hover over it. If something goes wrong in the game it does not freeze: the error is shown in a red box at the bottom left (click to close) – please send the text if you see it.
 
-**Tornet is made for a computer.** There is no mobile view: in a window that is too small, as on a phone, a box asks for a bigger window. On a touch screen you drag the picture to see the rest of the building, and two fingers zoom.
+**On a phone you watch.** The picture fills the screen, with a line that says what the director is showing and three buttons: pause, the director and sound. Tap a person, an elevator or a floor to follow it, and drag the picture to see the rest of the building. Running the building – incidents, control logic, the duty manager's decisions – takes the control panel, which needs a computer.
 
 ## Development
 

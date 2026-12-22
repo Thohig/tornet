@@ -247,7 +247,7 @@ export let awayDone = () => {};
 /** @param {() => void} f */
 export function onAwayDone(f) { awayDone = f; }
 /** rutan ritas om när språket byts */
-export function repaintOnline() { boxKey = ''; paintBox(); }
+export function repaintOnline() { if (boxKey) { boxKey = ''; paintBox(); } } // (tom = det lokala huset: ingen ruta har visats)
 
 // ---------- Panelblocket: Tornet tillsammans ----------
 /** blocket i kontrollpanelen (panels.js) */

@@ -37,7 +37,7 @@ npm run server-test # servern på riktigt: 50 inne och kön, hela klienter med s
 npm run league      # styrlogikerna mot varandra: väntetid (p50/p95/p99), kWh, trappa, ETA-fel; --save=x / --cmp=x; --flytt --flyttval=auto|varu|balk; --utanchef
 ```
 
-Panelen och pixelgrafiken går inte att köra i Node – det gör `npm run playtest` (tools/playtest.mjs) i en riktig webbläsare; kör det efter ändringar i gränssnittet eller texterna. Delen `ögon` tar skärmdumpar av fasta ögonblick (`MOMENTS`) på datorn (och rutan i ett för litet fönster) och jämför dem pixel för pixel med facit i `tools/playtest-out/ögon/bas/` (bara lokalt; jämför i `…/ögon/index.html`, `--godta` gör de nya till facit). Text som ritas över annan text hittas via `TEXTLOG` i pixart.js; det som får täcka står i `FRONT` och kända krockar som inte är åtgärdade i `KNOWN` (playtest.mjs, tom just nu). Samma testsvit körs i webbläsaren på `/tests.html` (`/tests.html?quick` = snabbläget). På GitHub kör `.github/workflows/check.yml` `npm run check` vid push till `main` och vid pull request (inte när bara `.md`-filer ändrats) – Actions-minuterna räcker inte till mer, så CI är ingen ersättning för att köra testerna själv.
+Panelen och pixelgrafiken går inte att köra i Node – det gör `npm run playtest` (tools/playtest.mjs) i en riktig webbläsare; kör det efter ändringar i gränssnittet eller texterna. Delen `ögon` tar skärmdumpar av fasta ögonblick (`MOMENTS`) på datorn och telefonen (stående och på tvären) och jämför dem pixel för pixel med facit i `tools/playtest-out/ögon/bas/` (bara lokalt; jämför i `…/ögon/index.html`, `--godta` gör de nya till facit). Text som ritas över annan text hittas via `TEXTLOG` i pixart.js; det som får täcka står i `FRONT` och kända krockar som inte är åtgärdade i `KNOWN` (playtest.mjs, tom just nu). Samma testsvit körs i webbläsaren på `/tests.html` (`/tests.html?quick` = snabbläget). På GitHub kör `.github/workflows/check.yml` `npm run check` vid push till `main` och vid pull request (inte när bara `.md`-filer ändrats) – Actions-minuterna räcker inte till mer, så CI är ingen ersättning för att köra testerna själv.
 
 ## Arkitektur
 
@@ -108,12 +108,12 @@ Vakten (`makeWatcher`, reglerna som alltid gäller) och `stuckWatch` (det som ka
 | `pixart.js` | rutnätsfigurer med automatisk kontur, bitmapstypsnittet 3×5, färghjälp; `TEXTLOG` = textrutorna i bilden för provspelningen |
 | `pixpeople.js` | människor ur `p.look`: sido-/framvy, gångsteg, humör, bagage |
 | `pixpal.js` | paletten `PAL` |
-| `view.js` | canvas, kamera, `VIEW.follow`; `detachCam`, manuell scrollning kopplar loss; `tooNarrow()` |
+| `view.js` | canvas, kamera, `VIEW.follow`; `detachCam`, manuell scrollning kopplar loss; `screenMode()` (telefonen: `body.mob`, `body.land`), `keepCar` (hissen till höger i bild så att hallen syns) |
 | `incui.js` | incidenterna i gränssnittet (`incUi()`): knappen i Framkalla, kortet, förvarningens klipp, det sevärda och ljudet |
 | `director.js` | regissören: den automatiska kameran (`VIEW.auto`) som poängsätter det sevärda och klipper dit; `slowmo` |
 | `summary.js` | dygnets siffror (`STATS`), `saveDay()` och sammanfattningen `summaryHtml()` |
 | `hud.js` | html för panelens innehåll: hissen och personen man följer, incidentkorten med kortens byggstenar (`line`, `acts`, `hint`, `choice`), välkomstrutan |
-| `panels.js` | kontrollpanelen `#side` (blocken i `ORDER`, `layout`), vyn 🏢 Huset med alla inställningar (husets gemensamma med vem som ändrade dem, `S.setBy`, och ditt fönsters), textskylten `#lower`, verktygstipset och rutan för ett för litet fönster |
+| `panels.js` | kontrollpanelen `#side` (blocken i `ORDER`, `layout`), vyn 🏢 Huset med alla inställningar (husets gemensamma med vem som ändrade dem, `S.setBy`, och ditt fönsters), textskylten `#lower`, verktygstipset och telefonens Fönstret (`renderMob`) |
 | `describe.js` | texter om personer för HUD och spårlapp |
 | `sound.js` | ljudeffekterna (Web Audio) i musikens takt; incidenternas ljud står i registret (`sound` i incui.js) |
 | `music.js` | hissmusiken: kassetten i hissen man följer, avstängd tills spelaren slår på den |
@@ -137,7 +137,7 @@ Allt följer paletten **Kontor 95**: byggnadsfärger i `PAL` (`pixpal.js`), hiss
 
 Det finns ingen topplist, statusrad, låda eller högerklicksmeny: hela gränssnittet utom bilden är **kontrollpanelen** `#side` till vänster (fast bredd; aldrig flytande över bilden – den får inte täcka hallarna). Enda undantaget är den halvgenomskinliga textskylten `#lower` längst ner i bilden, som kameran räknar med (`VIEW.padB`, `seeH()`). Knapparna är ikoner (`ikon()` i hud.js) med namn och förklaring i verktygstipset; val mellan lägen och incidentkortens huvudknappar behåller texten. Panelen består av block (`ORDER`) som får läget `full`, `row` eller `link` efter situationen (`layout`). Incidentrutan har **incidenter** som spelaren kan åtgärda (rutan blinkar) och **informationsrutor** som bara berättar och kan stängas (`notice()` i state.js).
 
-**Bara dator.** Tornet görs för webben på en dator; det finns ingen mobilvy. Ett fönster som är för smalt eller lågt (`tooNarrow()` i view.js: en telefon eller ett krympt fönster) får `body.narrow` och en ruta över hela sidan som ber om ett större fönster (`narrowHtml` i panels.js). Pekskärmens drag och nyp finns kvar för en dator eller surfplatta med pekskärm.
+**Fönstret: på telefonen tittar man, styr gör man på datorn.** Ett smalt eller lågt fönster (`screenMode()` i view.js) får `body.mob` i stället för kontrollpanelen: bilden, en textrad (vad regissören visar, driftchefens beslut) och knapparna paus, 🎬, ljudet och ⏩ på natten (`renderMob` i panels.js) – aldrig över bilden. På tvären (`body.land`) är knapparna en kolumn till höger och `#lower` ligger kvar i bilden. Inga incidentkort, ingen framkallning och inget erbjudande om rundvisning där. I det gemensamma huset finns ingen paus.
 
 ## Regler som inte får brytas
 

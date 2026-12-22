@@ -21,7 +21,7 @@ import { getLang, setLang, tr } from './lang.js';
 import { extraActions, followCarOnly, followFloor, followPerson } from './input.js';
 import { repaintAll } from './panels.js';
 import { startAuto } from './director.js';
-import { VIEW } from './view.js';
+import { VIEW, screenMode } from './view.js';
 import { sv } from './sv.js';
 import { LOC } from './local.js';
 import { awayHtml, isOnline, onAwayDone, startOnline } from './online.js';
@@ -115,8 +115,9 @@ function go() {
   if (moment) { LOC.paused = true; VIEW.autoWant = false; followMoment(moment.follow); return; } // (ingen logg, ingen regissör: ögonblicket som det var)
   if (prefs().dir) startAuto();
   log('Dag 1 börjar – dörrarna öppnas!', 'sys');
-  // första gången: Berit erbjuder en rundvisning (i panelen – hon börjar när hon har kommit till disken)
-  if (!store.get(KEY.offer)) { store.set(KEY.offer, 1); offerVisning(); }
+  // första gången: Berit erbjuder en rundvisning (i panelen – hon börjar när hon har kommit till disken; inte på
+  // telefonen, som inte har någon panel)
+  if (!screenMode().mob && !store.get(KEY.offer)) { store.set(KEY.offer, 1); offerVisning(); }
 }
 
 /** huset från servern är inläst första gången: det som hänt sedan sist, regissören och Berits rundvisning */
@@ -125,7 +126,7 @@ function goOnline() {
   if (prefs().dir) startAuto();
   const away = awayHtml();
   if (away) { showOverlay(away); onAwayDone(hideOverlay); }
-  if (!store.get(KEY.offer)) { store.set(KEY.offer, 1); offerVisning(); }
+  if (!screenMode().mob && !store.get(KEY.offer)) { store.set(KEY.offer, 1); offerVisning(); }
 }
 
 /** kameran på det som adressen pekar ut: en hiss (namn), en person (namn eller id) eller en våning (etikett) @param {string|null} what */

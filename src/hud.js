@@ -28,7 +28,7 @@ import { CREW_BY } from './crew.js';
 import { guideName } from './visning.js';
 import { trainDoors } from './train.js';
 import { doAction, extraActions } from './input.js';
-import { sh, tr, trDom } from './lang.js';
+import { getLang, sh, tr, trDom } from './lang.js';
 import { allStatsHtml, avgWait, grade, lastDay, safetyGrade } from './summary.js';
 import { LOC } from './local.js';
 /** @typedef {import('./elevators.js').Elevator} Elevator */
@@ -515,13 +515,24 @@ export function hideOverlay() { $('overlay').classList.remove('show'); }
 // tangenterna. Resten ligger under "Mer om huset". Samma ruta är hjälpen (?) under spelet – då pausas
 // tiden medan den är öppen. Enter, mellanslag och Esc stänger den.
 let introKeys = /** @type {((ev: KeyboardEvent) => void)|null} */ (null);
+/** välkomstrutan och hjälpen på telefonen @param {boolean} help */
+const mobIntro = help => `<div class="card intro"><h1>TORNET${help ? ' · HJÄLP' : ''}</h1>
+    <p>Ett fönster mot <b>Tornet</b>: ${FL.length} våningar, åtta hissar och en massa folk med bråttom. <b>Huset sköter sig självt.</b> Luta dig tillbaka och titta.</p>
+    <ul class="intro-short">
+      <li>🎬 <b>Regissören</b> klipper bilden till det som händer. Raden under bilden säger vad du ser.</li>
+      <li><b>Tryck</b> på en person, en hiss eller en våning för att följa den. <b>Dra</b> i bilden för att se resten av huset.</li>
+      <li>💻 På en <b>dator</b> kan du också styra huset: framkalla incidenter, välja styrlogik och fatta driftchefens beslut.</li>
+    </ul>
+    <button class="btn" id="go">${help ? 'TILLBAKA' : 'KÖR!'}</button>
+    ${help ? `<p class="intro-lang"><button class="btn" id="lang-go" lang="${getLang() === 'sv' ? 'en' : 'sv'}">🌐 ${getLang() === 'sv' ? 'English' : 'Svenska'}</button></p>` : ''}</div>`;
 /** mode: 'start' = första gången, innan huset börjar (KÖR! → then), 'help' = under spelet (pausar) */
 export function showIntro(mode = LOC.started ? 'help' : 'start', then = /** @type {(() => void)|null} */ (null)) {
   const help = mode !== 'start', wasPaused = LOC.paused;
   // pekskärm (surfplatta, dator med pekskärm): inga tangenter och ingen mus att hålla över
   const touch = matchMedia('(pointer: coarse)').matches;
   if (mode === 'help') LOC.paused = true;
-  showOverlay(`<div class="card intro"><h1>TORNET${help ? ' · HJÄLP' : ''}</h1>
+  // (telefonen, body.mob: bara det som finns där – ingen panel, inga tangenter)
+  showOverlay(document.body.classList.contains('mob') ? mobIntro(help) : `<div class="card intro"><h1>TORNET${help ? ' · HJÄLP' : ''}</h1>
     <p>Välkommen till <b>Tornet</b> – åtta hissar styrda av <b>Hiss-O-Matic 3000</b>, ${FL.length} våningar och en massa folk med bråttom. <b>Huset sköter sig självt:</b> driftchefen tar besluten och berättar varför, och regissören 🎬 klipper bilden till det som händer. Luta dig tillbaka och titta.</p>
     ${touch ? '<p class="intro-warn">💻 Tornet gör sig bäst på en dator med mus – med pekskärm blir bilden liten och allt får inte plats.</p>' : ''}
     ${help ? `<div class="intro-tour"><button class="btn" id="tour-go"${S.visning ? ' disabled' : ''}>🛎️ BE ${guideName().toUpperCase()} VISA RUNT</button><span>Ny i huset? ${esc(guideName())} visar dig runt och berättar vad du ser.</span></div>` : ''}
@@ -556,6 +567,8 @@ export function showIntro(mode = LOC.started ? 'help' : 'start', then = /** @typ
     LOC.started = true; log('Dag 1 börjar – dörrarna öppnas!', 'sys');
   };
   $('go').onclick = go;
+  // (telefonen har inga flaggor i panelen: språket byts här, och rutan stängs så att allt ritas på det nya)
+  if ($('lang-go')) $('lang-go').onclick = () => { go(); doAction(`lang:${getLang() === 'sv' ? 'en' : 'sv'}`); };
   // (rundvisningen: guiden visar runt i huset som det är just nu, visning.js)
   if ($('tour-go')) $('tour-go').onclick = () => { go(); doAction('visning:now'); };
   /** @type {HTMLElement} */ ($('go')).focus();

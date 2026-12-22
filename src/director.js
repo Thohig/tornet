@@ -10,14 +10,14 @@
 // teknikerns telefonsamtal, köer, fönsterputsaren och hissbalken (`cleanerAt`/`S.hoist` i hoist.js) – och klipper
 // dit; allt manuellt med kameran pausar den; `slowmo(dt)` saktar in uppspelningen i dramatiska ögonblick – fritt
 // fall, blixten, branden bryter ut – och ändrar aldrig simuleringen
-import { BREAK, BX1, CONTROL, CREW, DOCK, FLOOR_H, GROUND_Y, LOBBY, ROOF, STATION, TOP, TOWER_X1, floorY, shaftCX } from './config.js';
+import { BREAK, BX1, CONTROL, CREW, DOCK, FLOOR_H, GROUND_Y, LOBBY, ROOF, STATION, TOP, TOWER_X1, floorY } from './config.js';
 import { incUi } from './incui.js';
 import { alarm, chiefOnDuty } from './chief.js';
 import { CREW_BY, atPost, crewPerson, postFloor } from './crew.js';
 import { S, hour } from './state.js';
 import { cap, fl } from './util.js';
 import { vpick, vrand } from './rng.js';
-import { VIEW, camMax, camTarget, detachCam, keepX, seeH } from './view.js';
+import { VIEW, camMax, camTarget, detachCam, keepCar, keepX, seeH } from './view.js';
 import { personHead } from './render.js';
 import { cleanerAt } from './hoist.js';
 import { dockTruckX } from './pixbuilding.js';
@@ -259,7 +259,6 @@ function shotX(s) {
   if (s.kind === 'street') return BX1 + 80; // (gatan till höger om huset: hållplatsen)
   // putsarens gondol och hissbalken hänger utanför tornets fasad (pixroof.js ritar dem vid TOWER_X1[TOP])
   if (s.kind === 'cleaner' || s.kind === 'hoist') return TOWER_X1[TOP] + 30;
-  if (s.kind === 'car') return S.elevators[s.id] ? shaftCX(s.id) : null;
   if (s.kind !== 'person') return null;
   const p = S.people.find(q => q.id === s.id);
   const h = p && !p.dead ? personHead(p) : null;
@@ -350,7 +349,7 @@ export function updateDirector() {
   const top = VIEW.camY + seeH() * 0.3, bot = VIEW.camY + seeH() * 0.7;
   if (s.kind === 'car' || sy < top || sy > bot || LOC.anim - s.t0 < 0.1)
     LOC.camTarget = Math.max(0, Math.min(camMax(), sy - seeH() * 0.5));
-  keepX(shotX(s));
+  if (s.kind === 'car' && s.x == null) keepCar(s.id); else keepX(shotX(s));
 }
 
 // ---------- Bevakningen: personen vid skärmarna i kontrollrummet som klipper bilden ----------
