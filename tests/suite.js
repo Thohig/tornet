@@ -48,11 +48,10 @@ import { crashRun } from '../src/crash.js';
 import { onPlatform, tunnelPossible } from '../src/tunnel.js';
 import { panicPossible } from '../src/panic.js';
 import { balloons, partyPossible } from '../src/party.js';
-import { BOILER_STAND, DOCK, TERRACE_F } from '../src/config.js';
-import { BOILER_STAND, DOCK, SPOTS, floorY } from '../src/config.js';
+import { BOILER_STAND, DOCK, TERRACE_F, SPOTS, floorY } from '../src/config.js';
 import { reproQuery, fastForward } from '../src/repro.js';
 import { stateInfo } from '../src/describe.js';
-import { saveDay, summaryHtml } from '../src/summary.js';
+import { STATS, saveDay, summaryHtml } from '../src/summary.js';
 import { LOC } from '../src/local.js';
 import { NOTABLE, makeWatcher, nowFp } from './watch.js';
 /** @typedef {import('../src/elevators.js').Elevator} Elevator */
@@ -3878,6 +3877,7 @@ test('Knappar: fel knapp i korgen är aldrig den som redan lyser (dubbeldäckarn
   } finally { hooks.pev = old; }
   assert(n > 0, 'ingen kom åt fel knapp');
   return `${n} fel knappar`;
+});
 /** stega tills villkoret gäller, högst s sekunder. Returnerar om det hände. @param {() => any} ok @param {number} s */
 function stepUntil(ok, s) { for (let g = 0; g < s / DT; g++) { if (ok()) return true; step(DT); } return !!ok(); }
 test('Stadsturen: den som svimmar ligger kvar till ambulansen och följer inte med gruppen', () => {
@@ -4058,6 +4058,7 @@ test('Stormen: blixten får inte skulden för strömmen när den redan var borta
   assert(!story(true).includes('Blixten slog ut'), 'blixten fick skulden fast strömmen redan var borta');
   assert(story(false).includes('Blixten slog ut'), 'blixten slog ut strömmen men det står inte i sammanfattningen');
   return 'sammanfattningen stämmer';
+});
 
 /** platser i S.occ vars innehavare har lämnat huset eller sitter någon annanstans */
 const ghostSpots = () => { const by = new Map(S.people.map(p => [p.id, p])); return [...S.occ].filter(([s, id]) => by.get(id)?.spot !== s).length; };
@@ -4253,6 +4254,7 @@ test('Ljudorden i bilden (VOFF!, PLASK!, FATAL ERROR) ritas på våningen där d
     at.push(fx.text);
   }
   return at.join(' ');
+});
 test('På/av-knapparna: två som vill samma sak samtidigt tar inte ut varandra, och gamla loggrader växlar som förr', () => {
   sim(8); runUntil(9.5);
   const e = S.elevators[2];
@@ -4272,6 +4274,7 @@ test('På/av-knapparna: två som vill samma sak samtidigt tar inte ut varandra, 
   for (const [k, args] of [['autoRescue', []], ['autoRescue', [true]], ['carOff', [2]], ['carOff', [2, false]]]) assert(!checkAct(k, args), `${k}(${JSON.stringify(args)}) stoppades`);
   assert(checkAct('carOff', [2, 1]) && checkAct('autoRescue', ['ja']), 'ett läge som inte är sant/falskt släpptes igenom');
   assert(choiceKey('carOff', [2, true]) && choiceKey('carOff', [2, true]) !== choiceKey('carOff', [3, true]), 'hissen ur drift är inget val per hiss');
+});
 test('Panelens texter: instängda efter ett linbrott, och andras val i det gemensamma huset är inte dina', () => {
   sim(3, { incLevel: 'av' });
   runUntil(8.5);
@@ -4297,4 +4300,14 @@ test('Panelens texter: instängda efter ett linbrott, och andras val i det gemen
     assert(tr(sv`inne ${'5'}`) === 'in 5' && tr(sv`sover ${'12'}`) === 'asleep 12', 'registret är inte översatt');
   } finally { LOC.me = me; C.log = log0; setLang('sv'); }
   return `${label} · 1 av dig, 2 av andra`;
+});
+test('Språket: stamgästernas rader i sammanfattningen är helt på engelska', () => {
+  const was = getLang();
+  try {
+    setLang('en');
+    const bad = STATS.filter(s => s.fun).flatMap(s => [1, 5].map(n => tr(s.fun(n))))
+      .filter(t => /[åäö]|\b(kopp|koppar|gång|gånger|pratade|drack)\b/i.test(t));
+    assert(!bad.length, `svenska kvar: ${bad.join(' · ')}`);
+  } finally { setLang(was); }
+  return 'en och flera av varje';
 });

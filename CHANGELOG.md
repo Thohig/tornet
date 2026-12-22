@@ -1,5 +1,74 @@
 # Ändringar
 
+## 2026-12-22 – en buggjakt genom hela koden
+Hela koden granskades del för del, och varje fynd prövades innan det rättades. Simuleringen och servern har fått tester för rättningarna. Facit är nytt: framför allt de fyra första punkterna under Folket och hissarna flyttar dygnen.
+- **Servern och det gemensamma huset:**
+  - Servern faller inte längre när en nekad WebSocket-anslutning kopplas ner innan svaret har gått fram.
+  - Efter en utläggning anger sidan versionen på den kod den faktiskt kör, hämtar den nya koden förbi webbläsarens cache och laddar om först när webbplatsen har den; tre felaktiga kontrollsummor i rad ger också en omladdning.
+  - Ett nätavbrott medan sidan räknar ut sin version lämnar den inte längre på ”Ansluter till huset” – den försöker igen.
+  - Rutan ”ÄR DU KVAR?” visas inte längre direkt när man går in igen efter att ha varit borta.
+  - Två spelare som samtidigt slår på auto-räddningen eller tar samma hiss ur drift tar inte längre ut varandra, och två motstridiga val om en hiss räknas som ett val där det första gäller.
+  - Omröstningen om natten räknar ner sekunderna i panelen.
+  - En åtgärd körs på servern precis som den skickas till klienterna (−0 blir 0), så att en egenbyggd klient inte kan få alla att glida isär.
+  - Tomma delramar sparas inte på servern, och ett meddelande i över tusen delar stänger anslutningen.
+  - Ett nytt hus visar bara sina egna larm i krönikan och i ”Medan du var borta”.
+  - En halvskriven rad i larmloggen hoppas över i stället för att stänga ute alla spelare.
+  - Texterna som flyter upp i bilden samlas inte längre på hög på servern.
+  - Gränsen per adress gäller en hel /64 också när IPv6-adressen är förkortad.
+  - Går huset inte att spara fäller det inte servern: felet loggas, den förra ögonblicksbilden och loggen gäller vidare och ett nytt försök görs efter en halv minut.
+- **Folket och hissarna:**
+  - Den som måste kliva av en trasig hiss fortsätter samma resa: receptionisten och flyttgubbarna går inte längre hem bara för att målet råkar vara deras utgång.
+  - När en hiss tas ur drift (avstängd, överhettad, vind, vatten) tar den som väntar på den eller är på väg till kön en annan väg när tålamodet är slut, i stället för att gå i trappan genom hela huset – ett avbrott på några sekunder skickar inte iväg någon som nyss ställt sig i kön.
+  - Personalen åker runt varuhissen när den går i oberoende drift på flyttdagen, i stället för att vänta på den och sedan gå.
+  - Städaren och vaktmästaren som ställt undan lasten planerar om resan och byter mellan de vanliga hissarna, i stället för att gå i trappan.
+  - Den som kommer med bil räknas inte längre som åkande i rulltrappan, varken i statistiken, dagboken eller valet av däck på expressen.
+  - Den som fått resan avkortad av brandzonen och sedan måste ut ur en trasig hiss skickas inte ner i trappan vid nästa vanliga hissbyte.
+  - Med styrlogiken Knappar räknas fel knapp i korgen i korgens lägen: i dubbeldäckarna trycker ingen längre 'fel' på samma stopp som målet, och en knapp som redan lyser räknas inte.
+- **Incidenterna: turen, branden, stormen och räddningarna:**
+  - En turist på Stadsturen som svimmar ligger kvar tills ambulansen kommer, och guiden går vidare med resten av gruppen (tidigare reste sig patienten och åkte med, så att ambulansen åkte tom).
+  - En varuhiss som är avstängd, blöt av vattenläckan, kapad eller på väg till service blir inte längre brandhiss – brandmännen springer direkt upp och hinner släcka.
+  - Driftchefen berättar planen för varje flytt, inte bara för husets första.
+  - När två motorer är överhettade samtidigt skrivs utfallet bara in på beslutet om den hiss som har svalnat.
+  - Ett vajerlarm från stormen följer inte längre med till hissens nästa fel när korgen fastnar på fasaden, tvärstannar eller går sönder av något annat.
+  - När fönsterputsarens gondol har vevats bort från en lastlucka kliver Hasse in genom luckan den hänger vid nu, inte genom den gamla.
+  - Har räddningstjänsten börjat fira ner Hasse görs det klart innan metoden kan bytas, och de andra knapparna på kortet är avstängda så länge.
+  - Ingen firas ner från panoramahissen när räddarna har fått lämna taket vid brand – repet riggas om när de är tillbaka.
+  - Står det ett tåg inne vid stängningsdags tar det med sig folket innan sista tåget räknas som gått.
+  - Stormens sammanfattning säger inte längre att blixten slog ut strömmen när den redan var borta.
+- **Incidenterna: festen, kuppen och rundvisningen:**
+  - Firmafesten: gästerna lämnar sin plats på kontoret när de går till festen, och varje dygnsskifte gör platser utan innehavare lediga igen – kontoren fylls inte längre av spökplatser.
+  - Den som har svimmat ligger kvar tills ambulansen kommer: varken firmafesten eller kuppen tar med sig patienten.
+  - Kuppen: den som kommer till huset när polisen har spärrat av vänds i dörren i stället för att bli gisslan.
+  - Rundvisningen fastnar inte längre om vikarien Kicki hinner gå hem under ett brandlarm: den börjar när nästa receptionist är i huset, annars rings Kicki in igen.
+  - Vaktmästaren får inte både ett uppdrag och nycklarna till rundvisningen: någon annan låser upp eller tar uppdraget.
+  - Brand under kuppen: rånarna väntar vid skåpbilen tills det är släckt och går sedan tillbaka, i stället för att gå hem och ändå räknas som gripna.
+  - Kuppen på kvällen: gisslan går till Sky Café och stannar där även när det har stängt.
+  - Huset går att spara mitt i rundvisningens omvägar: S.visning.detour innehåller bara data, så servern kraschar inte längre på ögonblicksbilden.
+  - Ljudorden VOFF!, PLASK!, OJ!, FATAL ERROR och BLÅ SKÄRM ritas på våningen där det händer i stället för ovanför taket.
+- **Gränssnittet, bilden och ljudet:**
+  - + och − ändrar farten åt rätt håll även på ett svenskt tangentbord (tecknet räknas, inte tangentens plats).
+  - Webbläsarens kortkommandon (Ctrl/Cmd+S, zoom, sök …) påverkar inte längre spelet, och en nedhållen tangent slår inte om något flera gånger.
+  - I det gemensamma huset flyttas bara kameran för den som beställde rundvisningen.
+  - Länken till ett block, som Framkalla, stänger den öppna vyn och fäller ut blocket i samma klick även när man följer något.
+  - Bilden scrollar inte längre av sig själv när musknappen har släppts utanför bilden.
+  - Övre korgen på dubbeldäckarna X1 och X2 går att klicka på.
+  - Sammanfattningen skiljer dina beslut från de andra spelarnas i det gemensamma huset och visar vem som valde.
+  - + och − medan natten spolas fram stegar från farten man hade innan.
+  - Den som firas ner från panoramahissen har text på raderna LÄGE och LOGIK.
+  - Folk i en hiss med linbrott, eller som fastnat mellan två våningar, står som instängda i panelen.
+  - Hisspanelen säger när hissen är stoppad av vattenläckan, kapad av rånarna eller står still under en omstart, i stället för VILAR.
+  - Registret och stamgästernas rad i sammanfattningen är helt på engelska i den engelska versionen.
+  - En öppen vy (loggen, registret, Huset) stängs inte längre vid varje replik i rundvisningen.
+  - En länk med ?seed= och inställningar skriver inte över spelarens sparade val.
+  - Spelets tangenter gör inget bakom den öppna hjälprutan.
+  - Snön är lika tät i hela bilden även när kameran flyttar sig upp eller ner.
+  - Linorna och motvikten syns i schaktet även när korgen är utanför bilden.
+  - Larmet ringer inte längre för gamla incidenter när ljudet slås på.
+  - Hissar som stoppats av vattenläckan är grå och har skylten STOPPAD – VATTEN.
+  - Ramen runt hissen man väntar på markerar rätt däck på dubbeldäckarna.
+  - Den man följer markeras i rulltrappan i stället för vid korridoren.
+  - Under utrymningen efter ett linbrott pekar markören på rätt person, även på den som klättrar på stegen.
+
 ## 2026-12-19 – engelska som standard utanför Sverige
 - Spelet startar på svenska i en webbläsare som är inställd på svenska (`navigator.language`) och annars på engelska. Den som själv har valt språk med flaggorna behåller sitt val, och `?lang=sv`/`?lang=en` går före allt (start.js).
 

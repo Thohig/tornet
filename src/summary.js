@@ -82,7 +82,7 @@ export const STATS = [
   { k: 'stumbles', label: 'Snubblade 🦶', g: 'inc', w: 1, better: -1 },
   { k: 'doorFights', label: 'Dörren tog emot ❄️', g: 'inc', w: 1 },
   { k: 'gripes', label: '★ Gunnar gnällde', g: 'folk', w: 1, fun: n => sv`Gunnar gnällde ${n} ${n === 1 ? 'gång' : 'gånger'}` },
-  { k: 'cups', label: '★ Kurts kaffekoppar ☕', g: 'folk', w: 1, fun: n => sv`Kurt drack ${n} ${n === 1 ? 'kopp' : 'koppar'} kaffe` },
+  { k: 'cups', label: '★ Kurts kaffekoppar ☕', g: 'folk', w: 1, fun: n => n === 1 ? sv`Kurt drack ${n} kopp kaffe` : sv`Kurt drack ${n} koppar kaffe` },
   { k: 'chats', label: '★ Majken pratade 💬', g: 'folk', w: 1, fun: n => sv`Majken pratade ${n} ${n === 1 ? 'gång' : 'gånger'} i hissen` },
   { k: 'holds', label: 'Höll upp dörren', g: 'folk', w: 1, fun: n => sv`${n} höll upp dörren åt någon` },
   { k: 'closePresses', label: 'Tryckte på STÄNG', g: 'folk', w: 1, fun: n => sv`${n} tryckte otåligt på STÄNG` },

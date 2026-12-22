@@ -184,7 +184,7 @@ function depart(T, live) {
   const late = Math.round((hour() - T.departH) * 60), on = T.aboard;
   const when = late > 2 ? sv`${late} min sent` : 'i tid';
   const miss = T.missed.length ? sv` – ${T.missed.length} missade bussen` : '';
-  const lost = T.lost.length ? sv`, ${T.lost.length} tappades bort på vägen` : '';
+  const lost = T.lost.length ? sv`, ${T.lost.length} följde inte med hela vägen` : '';
   log(sv`🚌 ${BUS_NAME} går ${when} med ${on} av ${T.n0} ombord${miss}`, 'sys');
   dayEvent('bus', `🚌 ${BUS_NAME}`, sv`${T.n0 - 1} turister och guiden såg ${route(T)}. Bussen gick ${when} med ${on} av ${T.n0} ombord${miss}${lost}.`);
 }
