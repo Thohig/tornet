@@ -51,7 +51,8 @@ export function trainReset() {
 export function trainTick(dt, rate) {
   if (STATION < 0) return;
   const h = hour();
-  if (!S.trainDone && h >= LAST_H) lastTrainGone();
+  // (står ett tåg inne eller är på väg in är det det som är det sista: först när det har kört är det slut)
+  if (!S.trainDone && h >= LAST_H && (!S.train || S.train.state === 'out')) lastTrainGone();
   const T = S.train;
   if (!T) {
     if (!trainsRunning(h) || h < FIRST_H) return;

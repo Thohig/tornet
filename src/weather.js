@@ -47,7 +47,8 @@ export function windMul(e) {
   if (!S.storm || S.storm.mode !== 'sway' || windAt() < 0.45) return 1;
   return 1 - 0.45 * exposure(e);
 }
-/** Stormen (S.storm): förlopp, svajläge (mode), fel den orsakat och blixten (strikeAt, struck = när den slog ner)
+/** Stormen (S.storm): förlopp, svajläge (mode), fel den orsakat och blixten (strikeAt = när den ska slå ner,
+ * null = aldrig, eller att den slog ner när strömmen redan var borta; struck = när den slog ner)
  * @typedef {{ t0: number, len: number, peak: number, mode: string, faults: number, strikeAt: number|null, struck: number|null }} Storm */
 export function startStorm() {
   if (S.storm) return false;
@@ -111,13 +112,13 @@ export function stormTick(dt) {
       log('⚡ Blixten slår ner i ställverket – strömmen går!', 'alert');
       startOutage();
       if (S.outage) S.outage.cause = 'blixt';
-    }
+    } else St.strikeAt = null; // (strömmen var redan borta: blixten slog ner men orsakade inget avbrott)
   }
   if (S.t - St.t0 >= St.len) {
     log(sv`✅ Stormen har bedarrat${St.faults ? sv` · ${St.faults} vajerlarm` : ''}`, 'alert');
     incidentOver('storm', '✅ Stormen har bedarrat',
       sv`Stormen varade ${Math.round(St.len)} s. ${St.faults ? sv`Linorna slog i schaktet och gav ${St.faults} vajerlarm.` : 'Inga vajerlarm.'}`
-      + (St.mode === 'sway' ? ' Svajläget höll de höga hissarna lugna.' : '') + (St.struck ? ' Blixten slog ut strömmen mitt i ovädret.' : ''));
+      + (St.mode === 'sway' ? ' Svajläget höll de höga hissarna lugna.' : '') + (St.struck && St.strikeAt !== null ? ' Blixten slog ut strömmen mitt i ovädret.' : ''));
     for (const e of S.elevators) e.windLock = false;
     S.storm = null;
   }

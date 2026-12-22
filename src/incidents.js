@@ -25,7 +25,7 @@ import { S, hooks, hour, incidentOver, log } from './state.js';
 import { trappedTalk } from './cast.js';
 import { arriveOnFloor, evacFloor, makePerson, pev, pn, setTrip, toStairs } from './people.js';
 import { fireReturn } from './life.js';
-import { allowedDest, allowedFor, allowedPos, inFireZone, posOf, rebuildPicks, safeFloor } from './dispatch.js';
+import { allowedDest, allowedFor, allowedPos, benched, inFireZone, posOf, rebuildPicks, safeFloor } from './dispatch.js';
 import { canBrakeTo, deckFloor, exitAll, recallCar, releaseCalls, restoreElevator, setMode } from './elevators.js';
 import { cableCandidate } from './service.js';
 import { systems, system } from './systems.js';
@@ -192,13 +192,14 @@ export function endFire() {
 /** så länge brandmännen har på sig att nå branden innan kåren släcker utifrån (s) */
 export const FF_ATTACK_S = 45;
 /** Brandkåren kommer: varuhissen blir brandhiss (om den når upp) och tre brandmän åker upp till två våningar
- *  under branden och springer resten i trappan. Når hissen inte dit (eller strömmen är borta) springer de hela vägen.
+ *  under branden och springer resten i trappan. Når hissen inte dit (eller är den avstängd, blöt eller
+ *  kapad, eller strömmen borta) springer de hela vägen.
  *  Brinner det högst två våningar över entrén finns inget att åka till: de springer direkt upp till branden
  *  (annars vore entrén deras mål – de vore "framme" och gick rakt ut igen). */
 function brigadeArrives(F) {
   const V = S.elevators.find(e => e.freight), low = F.floor - 2 <= LOBBY, tf = low ? F.floor : F.floor - 2;
   let car = null;
-  if (!low && V && V.stops.has(tf) && V.stops.has(LOBBY) && ['normal', 'recall', 'locked'].includes(V.mode) && !V.hot && S.power) {
+  if (!low && V && V.stops.has(tf) && V.stops.has(LOBBY) && ['normal', 'recall', 'locked'].includes(V.mode) && !benched(V) && !V.hold && S.power) {
     V.ffCar = true; // (före återställningen – annars återkallas den direkt igen)
     if (V.mode !== 'normal') restoreElevator(V);
     V.indep = true; V.zoneLock = false; V.parkTarget = null; V.sleep = false;

@@ -91,7 +91,6 @@ export function maybeBreak(e) {
     if (rng() >= FAULT_K * (FAULT_MUL[S.incLevel] ?? 1) * tempoWear() * e.wear * e.wear) return false;
   }
   breakDown(e, e.stormFault ? 'vajerlarm – linorna slog i schaktet i stormen' : pick(FAULTS));
-  e.stormFault = false;
   return true;
 }
 /** Feltyperna: hur de syns (pixcars.js) och hur lång tid de tar att laga (s) */
@@ -106,7 +105,7 @@ export const FAULT_KIND = /** @type {Record<string, { kind: string, need: [numbe
 const faultKind = what => FAULT_KIND[what] || (what.startsWith('vajerlarm') ? FAULT_KIND.vajerlarm : { kind: 'board', need: [12, 20], tool: 'Felsöker' });
 /** @param {Elevator} e */
 export function breakDown(e, what) {
-  e.breakNext = false; e.trapNext = false;
+  e.breakNext = false; e.trapNext = false; e.stormFault = false;
   setMode(e, 'broken'); e.hold = false; e.parkTarget = null; e.dir = 0; e.v = 0;
   e.floor = Math.round(e.pos);
   const K = faultKind(what);
@@ -145,7 +144,7 @@ const TRAP_FAULTS = ['styrkortet hänger sig', 'bromsen kärvar', 'dörrfel – 
 export const trapDue = e => e.trapNext && e.mode === 'normal' && e.state === 'moving' && midFloor(e) && e.passengers.length > 0;
 /** Korgen tvärstannar mellan två våningar: passagerarna sitter kvar tills teknikern har lagat hissen. @param {Elevator} e */
 export function trapBreak(e) {
-  e.trapNext = false; e.breakNext = false;
+  e.trapNext = false; e.breakNext = false; e.stormFault = false;
   const what = pick(TRAP_FAULTS), K = faultKind(what);
   bounceBoarders(e);
   setMode(e, 'broken'); e.hold = false; e.parkTarget = null; e.target = null; e.targetKind = null; e.v = 0; e.dir = 0; e.state = 'idle';

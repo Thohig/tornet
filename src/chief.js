@@ -159,7 +159,7 @@ export function chiefTick(dt) {
   if (!S.fire) { clear('fire'); C.fireT0 = null; }
   if (!S.outage) clear('power');
   for (const e of S.elevators) if (!e.hot && !e.fan && (C.dec[`heat${e.id}`] || C.manual[`heat${e.id}`])) clear(`heat${e.id}`);
-  if (!S.move || S.move.state === 'done') clear('move');
+  if (!S.move || S.move.state === 'done') { clear('move'); delete C.seen.movePlan; } // (nästa flytt får en ny plan)
   for (const s of systems()) if (s.chief && s.chief.done()) { clear(s.key); if (s.chief.cleared) s.chief.cleared(); } // (systems.js)
   // kuppen: polisens insatsledare bestämmer (chefen sitter bunden i driftcentralen och tar inga egna beslut)
   if (S.heist && S.heist.police && S.heist.ph !== 'done') heistChiefTick();
@@ -497,7 +497,9 @@ function outcomes() {
   C.incSeen = L.id;
   const n = [...S.notices].reverse().find(x => x.kind === L.type && x.t0 === L.t);
   if (!n) return;
-  for (const d of C.log) if (d.inc === L.type && !d.outcome && !d.info) d.outcome = n.text;
+  // (två motorer kan vara heta samtidigt: utfallet hör bara till besluten om samma hiss)
+  const same = d => d.car === null || n.car === null || d.car === n.car;
+  for (const d of C.log) if (d.inc === L.type && same(d) && !d.outcome && !d.info) d.outcome = n.text;
 }
 
 // ---------- Driftcheferna som personer (crew.js) ----------

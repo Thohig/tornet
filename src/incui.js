@@ -311,7 +311,9 @@ export function incUi() {
       if (Gd && Gd.ph === 'stuck') {
         const hn = esc((S.people.find(p => p.role === 'fönsterputsare' && p.crewId && !p.dead) || { name: 'Fönsterputsaren' }).name);
         const jan = S.people.find(p => p.id === Gd.jan && !p.dead), windy = gondolaWindy();
-        const b = (how, txt, ok, why) => choice(`gondola:${how}`, txt, { on: Gd.how === how, off: !ok, why });
+        // (firandet har börjat: han kommer ner i repet, metoden går inte att byta)
+        const down = Gd.ropeY !== null;
+        const b = (how, txt, ok, why) => choice(`gondola:${how}`, txt, { on: Gd.how === how, off: !ok || (down && how !== 'rope'), why: down && how !== 'rope' ? 'Hasse är redan på väg ner i repet' : why });
         const status = !Gd.how ? sh`${hn} väntar på besked – annars ringer han själv vaktmästaren ${cd(Gd.t0 + 16 - S.t)}.`
           : Gd.how === 'rope' ? (Gd.ropeY !== null ? sv`${hn} firas ner till takterrassen.` : !Gd.crew ? 'Räddningstjänsten är på väg.' : Gd.rigged ? (windy ? 'För blåsigt för repet – räddarna väntar.' : 'Repet är riggat.') : 'Räddarna riggar ett rep på taket.')
           : !jan ? 'Vaktmästaren är på väg.'
