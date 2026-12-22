@@ -64,6 +64,7 @@ import { chaosReady } from './chaos.js';
 import { LEAK_FLOORS } from './leak.js';
 import { busFrom } from './tour.js';
 import { incUi } from './incui.js';
+import { cleanerAt } from './hoist.js';
 import { sv } from './sv.js';
 import { LOC } from './local.js';
 import { chronHtml, insideHtml, repaintOnline, skipState, togetherHtml } from './online.js';
@@ -199,8 +200,9 @@ function warnAct(W) {
   if (W.floor !== undefined && W.floor !== null) return `show:${W.floor}`;
   const c = warnClip(W), roof = ROOF >= 0 ? ROOF : TOP;
   if (c && c.kind === 'car' && S.elevators[c.id]) return `follow:${c.id}`;
-  // (gondolen hänger i takskenan: det finns ingen knapp som följer den, så taket får visa var)
-  return `show:${c && c.kind === 'floor' && c.id >= 0 ? c.id : c && c.kind === 'cleaner' ? roof : LOBBY}`;
+  // (gondolen hänger på fasaden: en egen knapp visar den där den är – taket bara om den inte är ute)
+  if (c && c.kind === 'cleaner') return cleanerAt() ? 'cleaner' : `show:${roof}`;
+  return `show:${c && c.kind === 'floor' && c.id >= 0 ? c.id : LOBBY}`;
 }
 
 // ---------- Blocken ----------

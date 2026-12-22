@@ -49,6 +49,11 @@ jobs:
           esac
           sed -i "s|<meta name=\"tornet-server\" content=\"\">|<meta name=\"tornet-server\" content=\"wss://$TORNET_SERVER/tornet\">|" _site/index.html
           grep -q "wss://$TORNET_SERVER/tornet" _site/index.html
+          # CSP:n: den utlagda sidan får bara öppna WebSocket mot husets server och mot den egna datorn (?server= får
+          # peka dit, allowedServer i src/netsafe.js). I repot står ws: wss: – lokalt går huset på ws://<datorn>:8803.
+          sed -i "s|connect-src 'self' ws: wss:;|connect-src 'self' wss://$TORNET_SERVER ws://localhost:* ws://127.0.0.1:*;|" _site/index.html
+          grep -q "connect-src 'self' wss://$TORNET_SERVER ws://localhost:\* ws://127.0.0.1:\*;" _site/index.html
+          if grep -q "connect-src[^;]* wss\?:[ ;]" _site/index.html; then echo "::error::connect-src tillåter fortfarande vilken adress som helst"; exit 1; fi
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

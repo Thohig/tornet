@@ -10,9 +10,10 @@ import { onlineAct, onlineRename, onlineSkip, onlineVote } from './online.js';
 import { SKIP_SPEED, nightMark, nightOpen, nightStop } from './night.js';
 import { ACTIONS, queueAct, runActs } from './actions.js';
 import { clamp } from './util.js';
-import { BX0, CAR_H, CAR_W, DOOR_X, FLOOR_H, GROUND_Y, H, INNER_X1, LOBBY, ROOF_Y, TOP, floorY, shaftX } from './config.js';
+import { BX0, CAR_H, CAR_W, DOOR_X, FLOOR_H, GROUND_Y, H, INNER_X1, LOBBY, ROOF_Y, TOP, TOWER_X1, floorY, shaftX } from './config.js';
 import { S, hooks } from './state.js';
-import { VIEW, camTarget, cv, detachCam, followCar, lookAt, scrollBy, scrollToFloor } from './view.js';
+import { VIEW, camTarget, cv, detachCam, followCar, keepX, lookAt, scrollBy, scrollToFloor } from './view.js';
+import { cleanerAt } from './hoist.js';
 import { personHead, peopleBehindDoor } from './render.js';
 import { foldInc, select } from './hud.js';
 import { toggleSound, unlockSound } from './sound.js';
@@ -59,6 +60,14 @@ export function followPerson(p) {
 /** följ en hiss eller en våning (den som följdes släpps) */
 export function followCarOnly(id) { select(null); followCar(id); }
 export function followFloor(f) { select(null); scrollToFloor(f); }
+/** visa fönsterputsarens gondol där den hänger på fasaden (förvarningens knapp): fri kamera dit, som regissörens klipp */
+export function showCleaner() {
+  const G = cleanerAt();
+  if (!G) return;
+  select(null); detachCam(); VIEW.freeAt = LOC.anim;
+  lookAt(G.y - 30, 0);
+  keepX(TOWER_X1[TOP] + 30);
+}
 /** sluta följa: kameran står kvar men minns vad den följde (F kopplar på igen); regissören tar över direkt om den är vald */
 export function unfollow() { if (camTarget()) { detachCam(); VIEW.freeAt = -1e9; } select(null); }
 /** koppla på kameran igen på det den senast följde (hiss, person eller våning) */
@@ -136,6 +145,7 @@ export function doAction(cmd) {
   else if (a === 'dismiss') LOC.dismissed.add(b); // (bara gränssnittet – simuleringen läser det aldrig)
   else if (a === 'incfold') foldInc(b);
   else if (a === 'show') followFloor(+b);
+  else if (a === 'cleaner') showCleaner();
   else if (a === 'inside') followInside(+b);
   else if (a === 'follow') { if (VIEW.follow === +b) unfollow(); else followCarOnly(+b); }
   else if (a === 'person') {

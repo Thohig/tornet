@@ -17,7 +17,7 @@
 // personalrummet), `S.chief.strat` = får byta styrlogik (av i ligan). Dagskiftet: `chiefOnDuty()`; cheferna som
 // personer finns i crew.js (`CHIEFS`, `chiefPerson`) – besluten fattas var de än är
 import { fl } from './util.js';
-import { CREW, LOBBY } from './config.js';
+import { CREW, LOBBY, hAfter } from './config.js';
 import { S, clockStr, hour, log } from './state.js';
 import { alarm, crewPerson, lookUp } from './crew.js';
 import { ladderReach, ropeWindy, setPanoHow } from './pano.js';
@@ -34,7 +34,6 @@ import { setCrashMode } from './crash.js';
 import { onPlatform, setTunnelMode } from './tunnel.js';
 import { setPanicMode } from './panic.js';
 import { PARTY_HOME_S, setPartyMode } from './party.js';
-import { hAfter } from './tour.js';
 import { onEscalator, setRulltrappaMode } from './rulltrappa.js';
 import { actingPlayer, changeStrategy } from './actions.js';
 import { STRAT_NAMES } from './config.js';

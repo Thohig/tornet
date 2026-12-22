@@ -9,9 +9,9 @@ import {
   toggleOff, endFire, canRescue,
 } from '../src/incidents.js';
 import { liftsAvailable, pn, spawnVisitor } from '../src/people.js';
-import { TOUR_N, hAfter } from '../src/tour.js';
+import { TOUR_N } from '../src/tour.js';
 import { allowed, allowedPos, posOf, safeFloor, isFull, inFireZone, prio, keyed } from '../src/dispatch.js';
-import { RATED_KG, VMAX, DEFAULT_TEMPO, dayLength } from '../src/config.js';
+import { RATED_KG, VMAX, DEFAULT_TEMPO, dayLength, hAfter } from '../src/config.js';
 import { legDest } from '../src/people.js';
 import { fl, dsin, dpow, dexp, dlog } from '../src/util.js';
 import { stateHash, saveState, loadState, SAVE_VERSION } from '../src/sync.js';
@@ -54,7 +54,7 @@ import { ledW } from '../src/pixart.js';
 import { EVENT_NAMES, allowedServer, cleanMsg } from '../src/netsafe.js';
 import { attr, hintText } from '../src/util.js';
 import { stateInfo } from '../src/describe.js';
-import { STATS, saveDay, summaryHtml } from '../src/summary.js';
+import { STATS, lastDay, saveDay, summaryHtml } from '../src/summary.js';
 import { LOC } from '../src/local.js';
 import { NOTABLE, makeWatcher, nowFp } from './watch.js';
 /** @typedef {import('../src/elevators.js').Elevator} Elevator */
@@ -4613,6 +4613,22 @@ test('Panelens texter: instängda efter ett linbrott, och andras val i det gemen
     assert(tr(sv`inne ${'5'}`) === 'in 5' && tr(sv`sover ${'12'}`) === 'asleep 12', 'registret är inte översatt');
   } finally { LOC.me = me; C.log = log0; setLang('sv'); }
   return `${label} · 1 av dig, 2 av andra`;
+});
+test('Sammanfattningen: fönstrets sparade dygn gäller bara huset de sparades i', () => {
+  // fönstret var med när dag 1 tog slut i ett hus …
+  sim(3, { incLevel: 'av' });
+  S.stats.served = 111;
+  saveDay();
+  assert(lastDay().st.served === 111, 'det egna husets dygn ska visas');
+  // … och hamnar sedan i ett nytt hus (servern bygger om efter MAX_DAYS) som också har haft sin dag 1
+  sim(4, { incLevel: 'av' });
+  assert(lastDay() === null, `ett nytt hus utan gårdag visar det gamla husets dag ${lastDay()?.day}`);
+  S.yesterday = { day: 1, stats: { ...S.stats, served: 222 }, strategy: S.strategy, temp: 0, worst: null, chief: [], prev: null };
+  assert(lastDay().st.served === 222, `samma dagnummer i ett nytt hus visar fönstrets gamla sammanfattning (${lastDay().st.served} resor)`);
+  // i samma hus går fönstrets egen bild före husets (den har chefens beslut och vädret)
+  S.stats.served = 333; saveDay();
+  assert(lastDay().st.served === 333 && summaryHtml().includes('333'), 'fönstrets egen bild av samma hus och dag ska gälla');
+  return 'hus 3 → hus 4, samma dagnummer';
 });
 test('Språket: stamgästernas rader i sammanfattningen är helt på engelska', () => {
   const was = getLang();

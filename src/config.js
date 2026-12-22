@@ -348,6 +348,8 @@ export function timeScale(h) {
 }
 /** hur fort klockan går jämfört med 6-minutersdygnets dag (under 1 = långsammare, t.ex. i rusningen) */
 export const pace = h => timeScale(h) / REF_SCALE;
+/** klockslaget efter s verkliga sekunder från h (klockans takt byts under dygnet) */
+export function hAfter(h, s) { for (let i = 0; i < s; i++) h += timeScale(h) / 3600; return h; }
 // Det folk gör i rummen (jobba, fika, sova) räknas i speltid, som när ett dygn tog en halvtimme:
 // rumstimrarna (p.timer i läget office) tickar activityRate(h) gånger fortare än simuleringen.
 const ROOM_SCALE = h => (h >= 22 ? 120 : h >= 20 ? 60 : 30);

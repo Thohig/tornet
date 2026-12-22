@@ -511,8 +511,8 @@ ingen egen:
 - Huset stängs aldrig. Det som skyddar ägaren är gränserna per IP-adress, taket på 50 spelare och trafikvakten
   (över 15 TB i månaden stoppas spelet som skickar mest).
 - Sidan har en Content-Security-Policy (`<meta>` i `index.html`): bara sidans egna skript, inga inline-skript, och
-  anslutningar bara till sidan själv och över WebSocket (`connect-src 'self' ws: wss:` – serverns adress skrivs in
-  först vid bygget). Det servern skickar görs dessutom ofarligt i `src/netsafe.js` innan det hamnar i panelen.
+  anslutningar bara till sidan själv och över WebSocket (`connect-src 'self' ws: wss:` i repot; vid bygget snävar
+  `pages.yml` in den till serverns namn och den egna datorn). Det servern skickar görs dessutom ofarligt i `src/netsafe.js` innan det hamnar i panelen.
 - Testerna kan utökas med en simulerad multiplayer: två `newSim` med samma frö och samma kommandoström, som
   kontrollerar att kontrollsummorna är lika i varje tur. Det är billigt i Node och fångar desync innan någon
   spelare märker den.

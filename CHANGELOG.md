@@ -1,5 +1,12 @@
 # Ändringar
 
+## 2026-12-22 – efter utläggningen: prövat på riktigt, och fyra småsaker
+Utläggningen av de två omgångarna ovan är bekräftad: huset på servern gick vidare på dag 412 genom båda bytena (migreringen till `SAVE_VERSION` 2 höll mot det riktiga huset), och sidans CSP är prövad i WebKit (Safaris motor) och Chromium utan brott – typsnittet, panelens stilattribut, ljudet och WebSocket-anslutningen. Firefox är inte prövad. Provspelningens bilder har nytt facit (dygnen har flyttats av buggjakterna), och `npm run year` gick igenom 1 000 dygn.
+- **Säkerheten:** den utlagda sidans CSP tillåter bara WebSocket mot husets server och den egna datorn – `pages.yml` snävar in `connect-src` vid bygget (i repot står `ws: wss:` kvar, för huset på `ws://<datorn>:8803`).
+- **Gårdagens sammanfattning:** fönstrets sparade dygn är märkta med huset (husets frö): ett fönster som hamnar i ett nytt hus med samma dagnummer visar husets sammanfattning, inte sin gamla.
+- **Förvarningen för gondolen:** knappen ”visa” går till gondolen där den hänger på fasaden, inte till taket (`showCleaner` i input.js).
+- **Städat:** `hAfter` ligger i `config.js` bredvid `timeScale` i stället för i `tour.js`.
+
 ## 2026-12-22 – efter buggjakten: det som blev kvar, och en CSP
 - **Säkerheten:** sidan har en Content-Security-Policy (`index.html`, `tests.html`): bara sidans egna skript, inga inline-skript, och provspelningen räknar brott mot den som fel. `mistakes`, `maint` och `roll` ur en länk släpps bara igenom med giltiga värden (`SETTING_VALUES` i repro.js).
 - **Stadsturen:** turen står i vaktens lista över det som kan fastna över dygnen, och avgångstiden flyttas vid det mjuka dygnsskiftet (`tourRoll`).

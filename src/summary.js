@@ -111,13 +111,18 @@ export function allStatsHtml(st, prev = null) {
 }
 
 // ---------- Ögonblicksbilden när dygnet tar slut ----------
-/** de senaste dygnens ögonblicksbilder (för gårdagen och jämförelsen) */
+/** de senaste dygnens ögonblicksbilder (för gårdagen och jämförelsen), märkta med huset de hör till */
 const days = [];
+/** huset som dygnen hör till: husets frö (`S.origin`). Dagens nummer räcker inte – ett fönster som hamnar i ett nytt
+ * hus (servern bygger om efter MAX_DAYS, eller ett nytt frö i samma fönster) når samma dagnummer igen. */
+const house = () => (S.origin ? S.origin.seed : null);
+/** fönstrets egna bilder av det här huset */
+const mine = () => days.filter(d => d.house === house());
 /** Spara dygnet som tar slut (anropas när klockan når 06, innan huset rullar vidare eller börjar om) */
 export function saveDay() {
   const st = S.stats, worst = S.elevators.reduce((a, e) => (e.wear > a.wear ? e : a));
   const C = S.chief, ds = C ? C.log.filter(d => !d.info) : [];
-  days.push({ day: S.day, st: { ...st, events: [...st.events] }, strategy: S.strategy, temp: S.weather.temp, cold: S.weather.cold,
+  days.push({ house: house(), day: S.day, st: { ...st, events: [...st.events] }, strategy: S.strategy, temp: S.weather.temp, cold: S.weather.cold,
     worst: { name: worst.name, pct: Math.round(worst.wear * 100) },
     chief: ds.map(d => ({ time: d.time, by: d.by, who: d.who || '', text: d.text, why: d.why, outcome: d.outcome })) });
   if (days.length > 2) days.shift();
@@ -128,7 +133,7 @@ export function saveDay() {
  * siffrorna och händelserna: då visas inte chefens beslut, styrlogiken, vädret och slitaget (`worst: null`).
  */
 export const lastDay = () => {
-  const D = days[days.length - 1] || null, y = S.yesterday;
+  const own = mine(), D = own[own.length - 1] || null, y = S.yesterday;
   if (!y || !y.stats || (D && D.day === y.day)) return D;
   return { day: y.day, st: y.stats, strategy: y.strategy ?? '', temp: y.temp ?? 0, cold: false, worst: y.worst ?? null, chief: y.chief ?? [] };
 };
@@ -136,7 +141,7 @@ export const lastDay = () => {
 const dayBefore = () => {
   const D = lastDay(), y = S.yesterday;
   if (!D) return null;
-  const own = days.find(d => d.day === D.day - 1);
+  const own = mine().find(d => d.day === D.day - 1);
   return own || (y && y.day === D.day && y.prev && y.prev.stats ? { day: y.prev.day, st: y.prev.stats } : null);
 };
 

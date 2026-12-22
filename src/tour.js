@@ -16,7 +16,7 @@ import { stream } from './rng.js';
 import { sv } from './sv.js';
 const { rand, pick, rng } = stream('turistbuss');
 import { fl } from './util.js';
-import { BX1, CAFE, END_H, DOOR_X, GROUND_Y, LOBBY, ROOF, activityRate, floorOpen, roomScale, timeScale } from './config.js';
+import { BX1, CAFE, END_H, DOOR_X, GROUND_Y, LOBBY, ROOF, activityRate, floorOpen, hAfter, roomScale } from './config.js';
 import { S, clockStr, dayEvent, hour, log, notice } from './state.js';
 import { makePerson, pev, releaseSpot, setTrip } from './people.js';
 import { inFireZone } from './dispatch.js';
@@ -42,8 +42,6 @@ export const BUS_STOP_X = BX1 + 22, BUS_LEN = 132;
 const BUS_FROM = BX1 + 520, BUS_V = 90;
 export const BUS_NAME = 'Stadsturen';
 
-/** klockslaget efter s verkliga sekunder från h (klockans takt byts under dygnet) */
-export function hAfter(h, s) { for (let i = 0; i < s; i++) h += timeScale(h) / 3600; return h; }
 /** dagens rutt: takterrassen och Sky Café om de har öppet hela besöket, sist tillbaka till bussen i entrén */
 function plan(h) {
   const stops = [];
