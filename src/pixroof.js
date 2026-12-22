@@ -312,9 +312,11 @@ export function drawSnowPx(dt) {
   while (snow.length < want) snow.push({ x: vrand(LAND_X0, W), y: vrand(VIEW.camY - 40, VIEW.camY + VIEW.viewH), v: vrand(18, 40), p: vrand(0, 6) });
   if (snow.length > want) snow.length = want;
   const outside = (x, y) => y < ROOF_Y - 6 || x > BX1 + 8 || (x > UX1 + 8 && y < SEAM_Y - 6) || y > GROUND_Y + 2 && x > BX1;
+  const y0 = VIEW.camY - 40, span = VIEW.viewH + 60;
   for (const f of snow) {
     if (LOC.started && !LOC.paused) { f.y += f.v * dt * LOC.speed; f.x += (Math.sin(LOC.anim + f.p) * 8 + w * 90) * dt * LOC.speed; }
-    if (f.y > VIEW.camY + VIEW.viewH + 20 || f.x > W + 10) { f.y = VIEW.camY - vrand(0, 40); f.x = vrand(LAND_X0 - 100, W); }
+    // ut ur bilden nertill: in igen upptill, och tvärtom när kameran åker nedåt – snön är lika tät var kameran än är
+    if (f.y < y0 || f.y >= y0 + span || f.x > W + 10) { f.x = vrand(LAND_X0 - 100, W); f.y = y0 + ((f.y - y0) % span + span) % span; }
     if (outside(f.x, f.y)) R(X(f.x), Y(f.y), 1, 1, 'rgba(255,255,255,.85)');
   }
 }

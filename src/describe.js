@@ -11,6 +11,8 @@ import { sv } from './sv.js';
  * @type {Record<string, [string, string]>} */
 const POST_LABEL = { chief: ['VID KONTROLLBORDET', '#2a5db0'], producer: ['VID BEVAKNINGEN', '#2a5db0'], reception: ['I RECEPTIONEN', '#bd6d91'],
   gondola: ['I GONDOLEN', '#2a5db0'], terrace: ['PÅ TERRASSEN', '#ff8c42'] };
+/** folket sitter fast i korgen: ett fel mellan två våningar eller ett linbrott (strömavbrottet för sig) @param {import('./elevators.js').Elevator} e */
+export const trappedCar = e => e.mode === 'snapped' || (e.mode === 'broken' && !!e.fault && !!e.fault.trapped);
 /** @returns {[string, string]} etikett och färg för personens läge @param {Person} p */
 export function stateInfo(p) {
   if (p.dead) return ['HAR GÅTT', '#8d96c9'];
@@ -18,7 +20,7 @@ export function stateInfo(p) {
     case 'toQueue': return ['GÅR TILL HISSARNA', '#9fb3ff'];
     case 'wait': return [p.mood === 2 ? 'VÄNTAR – ARG!' : 'VÄNTAR', p.mood === 2 ? '#ff5d52' : '#ffe14d'];
     case 'boarding': return [sv`KLIVER PÅ ${p.car.name}`, p.car.color];
-    case 'ride': return [(!S.power && p.car.mode === 'normal') || (p.car.mode === 'broken' && p.car.fault && p.car.fault.trapped) ? sv`INSTÄNGD I ${p.car.name}!` : sv`ÅKER I ${p.car.name}`, p.car.color];
+    case 'ride': return [(!S.power && p.car.mode === 'normal') || trappedCar(p.car) ? sv`INSTÄNGD I ${p.car.name}!` : sv`ÅKER I ${p.car.name}`, p.car.color];
     case 'exiting': return ['KLIVER AV', '#7cf06b'];
     case 'stairs': case 'instairs': return ['TAR TRAPPAN', '#22c55e'];
     case 'office':

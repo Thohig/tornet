@@ -1,6 +1,7 @@
 // Pixelgrafik: folket i hallarna (köer, gång, hundar), pratbubblor och tankebubblor, teknikerns
 // telefonsamtal, spårningen och muspekaren, repliker i hallen och ljudeffekterna ("STÄNG!" …).
 import { S } from './state.js';
+import { deckOf } from './dispatch.js';
 import { inWindow, landPos, peopleBehindDoor, personHead } from './render.js';
 import { CAR_H, CAR_W, DOOR_X, FL, FLOOR_H, floorY, INNER_X1, LAND_X0, shaftX, surf } from './config.js';
 import { cargoSprite, PERSON_H, PERSON_W, personSprite } from './pixpeople.js';
@@ -253,7 +254,7 @@ export function drawSelectionPx() {
   const p = LOC.sel;
   if (!p || p.dead) return;
   if (p.state === 'wait' && p.assigned !== null) {
-    const e = S.elevators[p.assigned], x = X(shaftX(e.id) + 4), yt = Y(floorY(e.pos) - 4 - CAR_H);
+    const e = S.elevators[p.assigned], x = X(shaftX(e.id) + 4), yt = Y(floorY(e.pos + deckOf(e, p.floor)) - 4 - CAR_H); // (däcket hen ska kliva på)
     ants(x - 2, yt - 2, CAR_W / PX + 4, CAR_H / PX + 4, '#ffe14d');
     label(`→ ${p.name}`, x + CAR_W / PX / 2, yt - 12, '#ffe14d');
   }
@@ -268,7 +269,7 @@ export function drawSelectionPx() {
 /** @param {Person} p */
 function trackNote(p, x, yb, side) {
   const [lab, col] = stateInfo(p);
-  const name = plain(`${p.name}${p.state === 'instairs' ? ' (i trapphuset)' : ''}`), detail = plain(noteDetail(p)), sl = plain(lab);
+  const name = plain(`${p.name}${p.state === 'instairs' && !p.escalator ? ' (i trapphuset)' : ''}`), detail = plain(noteDetail(p)), sl = plain(lab);
   const w1 = textW(name), w2 = textW(sl) + 5, w3 = textW(detail);
   const w = Math.max(w1 + w2 + 4, w3) + 8, h = 18;
   const bx = side ? x + 4 : clamp(x - Math.round(w / 2), 2, lo.width - w - 2), by = yb - h;

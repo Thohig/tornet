@@ -50,9 +50,11 @@ let saved = '';
 let ownStrat = 'smart';
 // ett återskapat ögonblick (?seed=…&t=…): inställningarna kommer från adressen och ska inte sparas som spelarens val
 let moment = /** @type {import('./repro.js').Repro|null} */ (null);
+// en länk med inställningar men utan ögonblick (?seed=…&strategy=…): de sparas inte heller
+let fromLink = false;
 /** Spara spelarens val när de ändras (anropas med panelen, main.js). */
 export function rememberPrefs() {
-  if (moment) return;
+  if (moment || fromLink) return;
   if (!LOC.started || !S.chief) return;
   // (det gemensamma huset: styrlogiken, slumpen och driftchefen hör till huset – bara regissören är fönstrets)
   if (LOC.online) {
@@ -93,6 +95,7 @@ export function startGame(repro) {
   }
   const o = prefs(), r = repro ? { ...repro.opts } : {};
   if (r.strategy && !(r.strategy in STRAT_NAMES)) delete r.strategy;
+  fromLink = ['strategy', 'incLevel', 'chief', 'chiefStrat', 'mistakes', 'maint'].some(k => k in r);
   newSim(repro ? repro.seed : Math.floor(Math.random() * 1e6), { roll: 'mjuk', strategy: o.strategy, incLevel: o.incLevel, chief: o.chief,
     ...(o.mistakes ? { mistakes: o.mistakes } : {}), ...(o.maint ? { maint: o.maint } : {}), ...r });
   if (repro && isMoment(repro)) {

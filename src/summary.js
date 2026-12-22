@@ -14,6 +14,7 @@ import { esc } from './util.js';
 import { STRAT_NAMES } from './config.js';
 import { S } from './state.js';
 import { sv } from './sv.js';
+import { LOC } from './local.js';
 
 // ---------- Betygen ----------
 export function grade(avg) {
@@ -118,7 +119,7 @@ export function saveDay() {
   const C = S.chief, ds = C ? C.log.filter(d => !d.info) : [];
   days.push({ day: S.day, st: { ...st, events: [...st.events] }, strategy: S.strategy, temp: S.weather.temp, cold: S.weather.cold,
     worst: { name: worst.name, pct: Math.round(worst.wear * 100) },
-    chief: ds.map(d => ({ time: d.time, by: d.by, text: d.text, why: d.why, outcome: d.outcome })) });
+    chief: ds.map(d => ({ time: d.time, by: d.by, who: d.who || '', text: d.text, why: d.why, outcome: d.outcome })) });
   if (days.length > 2) days.shift();
 }
 /** gårdagen (den senast sparade) och dagen innan den, för jämförelsen */
@@ -137,10 +138,10 @@ function headline(D) {
   return n === 1 ? sv`${kind} – ${st.served} resor med snittväntan ${wait} s, 1 incident.`
     : sv`${kind} – ${st.served} resor med snittväntan ${wait} s, ${n} incidenter.`;
 }
-/** stamgästernas rad: de två mest anmärkningsvärda */
+/** stamgästernas rad: de två mest anmärkningsvärda (var för sig i en tagg, så att de översätts var för sig) */
 function funLine(st) {
   const f = STATS.filter(d => d.fun && statVal(d, st) > 0).sort((a, b) => statVal(b, st) - statVal(a, st)).slice(0, 2);
-  return f.length ? `<p class="fun">★ ${f.map(d => d.fun(statVal(d, st))).join(', ')}.</p>` : '';
+  return f.length ? `<p class="fun">★ ${f.map(d => `<span>${d.fun(statVal(d, st))}</span>`).join(', ')}.</p>` : '';
 }
 /**
  * Sammanfattningen av dygnet D (en ögonblicksbild från saveDay): betyget och en mening, dagens händelser,
@@ -155,10 +156,12 @@ export function summaryHtml(D = lastDay(), prev = dayBefore()) {
     ? `<ul class="sevents">${st.events.map(e => `<li><span class="ct">${e.time}</span> <b>${esc(e.title)}</b><div class="out">${esc(e.text)}</div></li>`).join('')}</ul>`
     : '<p class="calm">Inga incidenter – huset skötte sig självt.</p>';
   const keys = STATS.filter(d => d.w >= 3 || (d.w === 2 && statVal(d, st) > 0)).map(d => row(d, st, pst)).join('');
-  const mine = D.chief.filter(d => d.by === 'player').length;
+  // (i det gemensamma huset: de andras val är inte dina)
+  const others = D.chief.filter(d => d.by === 'player' && d.who && d.who !== LOC.me).length;
+  const mine = D.chief.filter(d => d.by === 'player').length - others;
   const chief = D.chief.length
-    ? `<details class="sdet"><summary>🧑‍💼 Beslut: ${D.chief.length - mine} av driftchefen${mine ? sv`, ${mine} av dig` : ''}</summary><ul class="sevents">${D.chief.map(d =>
-      `<li><span class="ct">${d.time}</span> ${d.by === 'player' ? '👤' : '🧑‍💼'} <b>${esc(d.text)}</b>${d.why ? ` <span class="why">– ${esc(d.why)}</span>` : ''}</li>`).join('')}</ul></details>`
+    ? `<details class="sdet"><summary>${sv`🧑‍💼 Beslut: ${D.chief.length - mine - others} av driftchefen${mine ? sv`, ${mine} av dig` : ''}${others ? sv`, ${others} av andra` : ''}`}</summary><ul class="sevents">${D.chief.map(d =>
+      `<li><span class="ct">${d.time}</span> ${d.by === 'player' ? '👤' : '🧑‍💼'}${d.who && d.who !== LOC.me ? ` <span>${esc(d.who)}:</span>` : ''} <b>${esc(d.text)}</b>${d.why ? ` <span class="why">– ${esc(d.why)}</span>` : ''}</li>`).join('')}</ul></details>`
     : '';
   return `<div class="summary">
     <div class="sgrade"><b>${st.waitN ? g.letter : '–'}</b><span>säkerhet ${sg}</span></div>

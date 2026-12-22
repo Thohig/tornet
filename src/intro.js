@@ -9,7 +9,7 @@
 // kameran som följer guiden och rösten – Web Speech API med en kvinnlig röst på spelarens språk (Alva/Klara på
 // svenska, helst brittisk engelska; mansröster väljs bara om inget annat finns), musiken sänks medan hon pratar
 // (`beritTalking`); själva rundvisningen är simulering i `visning.js`
-import { S } from './state.js';
+import { S, hooks } from './state.js';
 import { act } from './input.js';
 import { STOPS, guideName, nextGuide, touring } from './visning.js';
 import { anyIncident } from './systems.js';
@@ -35,6 +35,8 @@ const U = {
   key: '',
   /** rundvisningen (t0) som kameran redan har kopplats till */
   followed: -1,
+  /** rundvisningen (t0) som beställdes i det här fönstret: bara den tar över kameran (−1 = ingen) */
+  mine: -1,
   /** repliken (lineN) som senast lästes upp, och var i den rösten är (tecken) */
   spoken: -1, at: -1, speaking: false, paused: false,
 };
@@ -57,6 +59,13 @@ extraActions.visning = b => {
   paint();
 };
 
+// i det gemensamma huset ser alla rundvisningen, men bara den som beställde den får kameran flyttad (de andra har 📹)
+const acted = hooks.acted;
+hooks.acted = (a, result) => {
+  acted(a, result);
+  if (a.who === LOC.me && a.name === 'visning' && result === true && S.visning) U.mine = S.visning.t0;
+};
+
 const beritP = () => (S.visning ? S.people.find(p => p.id === S.visning.host && !p.dead) || null : null);
 
 /** hur länge Berits erbjudande står kvar (sekunder i huset) innan hon låter spelaren titta i fred */
@@ -70,10 +79,10 @@ export function introTick() {
     if (U.offerT0 < 0) U.offerT0 = S.t;
     if (S.t - U.offerT0 > OFFER_S || S.t < U.offerT0 || S.warn || S.fire || S.outage || anyIncident()) U.offer = false;
   }
-  // rundvisningen börjar: kameran följer guiden (regissören av så länge)
+  // rundvisningen börjar: kameran följer guiden (regissören av så länge) hos den som beställde den
   if (v && v.ph === 'go' && U.followed !== v.t0) {
     U.followed = v.t0;
-    const p = beritP();
+    const p = U.mine === v.t0 ? beritP() : null;
     if (p) { followPerson(p); U.cam = p.id; }
   }
   // rundvisningen är slut: följer kameran fortfarande guiden tar regissören tillbaka den (om spelaren vill ha den)
@@ -124,7 +133,7 @@ function paint() {
   U.key = key;
   const html = `<div class="blk-h"><span>${head}</span><button class="blk-x" data-act="visning:${v ? 'end' : 'nej'}" data-hint="${v ? 'Avsluta rundvisningen' : 'Nej tack'}">✕</button></div>`
     + `<div class="tour-say"><b>${esc(who)}:</b> <span id="tour-txt">${esc(say)}</span></div>${dots}<div class="row tour-nav">${nav}</div>`;
-  setTour({ key, html, focus, spot });
+  setTour({ key, html, focus, spot }, !!v && U.mine === v.t0);
   mark();
 }
 /** stryk under det guiden redan har sagt (rösten berättar var den är) */

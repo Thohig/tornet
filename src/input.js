@@ -194,15 +194,21 @@ document.addEventListener('pointercancel', () => { if (press) { clearTimeout(pre
 for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, unlockSound, { passive: true });
 
 // ---------- Tangentbordet ----------
+/** tangenterna som slår om något (inte om och om igen när tangenten hålls nere) @param {string} code */
+function toggleKey(code) {
+  if (code === 'Space') togglePause();
+  if (code === 'KeyT') toggleTags();
+  if (code === 'KeyN') toggleSkip();
+  if (code === 'KeyM') toggleSound();
+  if (code === 'KeyF') toggleCam();
+  if (code === 'KeyA') toggleAuto();
+  if (code === 'KeyS') cycleStrategy(); // (bytet loggas av driftchefen, playerChose)
+}
 window.addEventListener('keydown', ev => {
   if (ev.target instanceof Element && ev.target.closest('select,input')) return;
-  if (ev.code === 'Space') { ev.preventDefault(); togglePause(); }
-  if (ev.code === 'KeyT') toggleTags();
-  if (ev.code === 'KeyN') toggleSkip();
-  if (ev.code === 'KeyM') toggleSound();
-  if (ev.code === 'KeyF') toggleCam();
-  if (ev.code === 'KeyA') toggleAuto();
-  if (ev.code === 'KeyS') cycleStrategy(); // (bytet loggas av driftchefen, playerChose)
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return; // (webbläsarens egna kortkommandon: spara, zooma, sök …)
+  if (ev.code === 'Space') ev.preventDefault();
+  if (!ev.repeat) toggleKey(ev.code);
   if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(ev.code)) {
     ev.preventDefault();
     const step = { ArrowUp: -FLOOR_H, ArrowDown: FLOOR_H, PageUp: -VIEW.viewH * 0.8, PageDown: VIEW.viewH * 0.8, Home: -H, End: H }[ev.code];
@@ -211,9 +217,10 @@ window.addEventListener('keydown', ev => {
   if (ev.code === 'Escape') unfollow();
   const m = { Digit1: 1, Digit2: 2 }[ev.code];
   if (m) setSpeed(m);
-  // − och + stegar mellan farterna (¼× ½× 1× 2×)
-  const d = { Minus: -1, NumpadSubtract: -1, Equal: 1, NumpadAdd: 1 }[ev.code];
-  if (d) setSpeed(SPEEDS[clamp(SPEEDS.indexOf(LOC.speed) + d, 0, SPEEDS.length - 1)]);
+  // − och + stegar mellan farterna (¼× ½× 1× 2×): tecknet räknas, för tangenterna sitter olika på olika tangentbord
+  // (= är + utan skift på ett engelskt). Spolas natten fram stegar man från farten innan.
+  const d = { '-': -1, '−': -1, '+': 1, '=': 1 }[ev.key];
+  if (d) setSpeed(SPEEDS[clamp(SPEEDS.indexOf(skip ? skip.prev : LOC.speed) + d, 0, SPEEDS.length - 1)]);
   uiHooks.repaint();
 });
 
@@ -244,8 +251,9 @@ export function hitPerson(x, y) {
 }
 export function hitCar(x, y) {
   for (const e of S.elevators) {
-    const cx = shaftX(e.id) + 4, yb = floorY(e.pos) - 4;
-    if (x >= cx && x <= cx + CAR_W && y >= yb - CAR_H && y <= yb) return e;
+    // (dubbeldäckarnas övre korg hänger en våning högre upp)
+    const cx = shaftX(e.id) + 4, yb = floorY(e.pos) - 4, yt = yb - CAR_H - (e.deck2 ? FLOOR_H : 0);
+    if (x >= cx && x <= cx + CAR_W && y >= yt && y <= yb) return e;
   }
   return null;
 }

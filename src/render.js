@@ -1,9 +1,10 @@
 // Grafikens ingång och logiken för VAR folk syns i bilden (hallen framför hissarna).
 // Själva ritandet sker i pixel.js (och delarna i pix*.js). Allt här är bara grafik: simuleringens p.x ändras aldrig.
 import { clamp } from './util.js';
-import { BX1, CAR_W, DOOR_X, TOP, TOWER_X1, W, WAIT_X1, floorY, shaftX, surf } from './config.js';
+import { BX1, CAR_H, CAR_W, DOOR_X, LOBBY, MEZZ, TOP, TOWER_X1, W, WAIT_X1, floorY, shaftX, surf } from './config.js';
 import { TERRACE_Y } from './hoist.js';
 import { riderPos } from './pano.js';
+import { nextOut } from './service.js';
 import { S } from './state.js';
 import { clouds } from './view.js';
 import { renderPixel } from './pixel.js';
@@ -12,12 +13,27 @@ import { PERSON_H, PERSON_W } from './pixpeople.js';
 import { windAt } from './weather.js';
 import { LOC } from './local.js';
 /** @typedef {import('./people.js').Person} Person */
+/** @typedef {import('./elevators.js').Elevator} Elevator */
 
 /** platser i korgen: bakre raden (0–3) och främre raden (4–7), utspridda över korgens bredd */
 export function carSlotX(i) { return i < 4 ? 12 + i * (CAR_W - 24) / 3 : 16 + (i - 4) * (CAR_W - 32) / 3; }
 /** hissetikett: den i:te som kliver på ställer sig i ett ledigt hörn först, sedan i mitten (platsens index) */
 const CORNERS = [0, 3, 1, 2, 4, 7, 5, 6];
 export const carSlot = i => CORNERS[i % 8];
+/** linbrott: den som klättrar ut genom takluckan just nu (ritas på stegen, inte i korgen) @param {Elevator} e */
+export const climber = e => (e.snap && e.snap.ph === 'evac' && S.t > e.snap.nextOut - e.snap.climb * 0.7 ? nextOut(e) : null);
+/** de som ritas i korgen (däck k) i den ordning de får platserna (carSlot) – utan den som klättrar ut @param {Elevator} e */
+export function carRow(e, k) {
+  const out = climber(e);
+  return e.passengers.filter(p => (!e.deck2 || (p.deck || 0) === k) && p !== out);
+}
+/** rulltrappan i hallen (låga pixlar från korridoren): var den börjar och hur bred den är (drawEscalatorPx i pixhall.js) */
+export const ESC_X = 84, ESC_W = 70;
+/** hur långt upp i rulltrappan personen är (0 = entrén, 1 = mellanplanet) @param {Person} p */
+export function escalatorK(p) {
+  const done = clamp(1 - p.timer / (p.escT || 1.6), 0, 1);
+  return p.dest > p.floor ? done : 1 - done;
+}
 /** syns personen på sin plats (spot.win): i ett fönster i hallens bakvägg (kontrollrummet, personalrummet),
  *  bakom receptionsdisken, i gondolen eller på takterrassen? ('hall' = står i hallen och ritas som folket där) @param {Person} p */
 export const inWindow = p => p.state === 'office' && !!(p.spot && p.spot.win) && p.spot.win !== 'hall';
@@ -45,8 +61,19 @@ export function personHead(p) {
   if (p.state === 'rope') { const r = riderPos(p); if (r) return { x: r.x, y: r.y - 22 }; }
   if (p.state === 'ride') {
     const e = p.car, k = e.deck2 ? p.deck || 0 : 0;
-    const i = e.passengers.filter(q => !e.deck2 || (q.deck || 0) === k).indexOf(p);
+    if (climber(e) === p) {
+      // (på stegen från korgtaket upp till schaktdörren, som i drawCableRescue i pixcars.js)
+      const s = e.snap, top = floorY(s.exitF) - 4, roof = floorY(e.pos + (e.deck2 ? 1 : 0) + (e.level || 0) * 2.5) - 4 - CAR_H;
+      const up = Math.max(0, roof - top) * clamp(1 - (s.nextOut - S.t) / s.climb, 0, 1);
+      return { x: shaftX(e.id) + 4 + CAR_W - PX * 12 + PERSON_W, y: roof - up - PX * PERSON_H - 22, inCar: e };
+    }
+    const i = carRow(e, k).indexOf(p);
     return { x: shaftX(e.id) + 4 + carSlotX(carSlot(i)), y: floorY(e.pos + k + (e.level || 0) * 2.5) - 4 - 62, inCar: e };
+  }
+  // i rulltrappan mellan entrén och mellanplanet
+  if (p.state === 'instairs' && p.escalator && MEZZ >= 0) {
+    const t = escalatorK(p), y = floorY(LOBBY) + (floorY(MEZZ) - floorY(LOBBY)) * t - 4 - PX * 3;
+    return { x: DOOR_X + PX * (ESC_X + ESC_W * t), y: y - PX * PERSON_H - 22 };
   }
   // i hallen där personen syns, annars "bakom" korridoren på sin våning
   const lp = landPos(p);

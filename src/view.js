@@ -168,6 +168,7 @@ cv.addEventListener('pointerdown', ev => {
 });
 cv.addEventListener('pointermove', ev => {
   if (!drag || ev.pointerId !== drag.id) return;
+  if (ev.pointerType === 'mouse' && !(ev.buttons & 1)) { drag = null; return; } // (knappen släpptes utanför bilden)
   const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < DRAG_PX) return;
   if (!drag.moved) { drag.moved = true; cv.setPointerCapture(ev.pointerId); }

@@ -15,7 +15,7 @@ import { plannedRoute } from './sim.js';
 import { VIEW, pctx } from './view.js';
 import { personSprite } from './pixpeople.js';
 import { PAL } from './pixpal.js';
-import { roomDesc, stateInfo } from './describe.js';
+import { noteDetail, roomDesc, stateInfo, trappedCar } from './describe.js';
 import { sv } from './sv.js';
 export { stateInfo };
 import { residentDesc } from './life.js';
@@ -28,7 +28,7 @@ import { CREW_BY } from './crew.js';
 import { guideName } from './visning.js';
 import { trainDoors } from './train.js';
 import { doAction, extraActions } from './input.js';
-import { sh, trDom } from './lang.js';
+import { sh, tr, trDom } from './lang.js';
 import { allStatsHtml, avgWait, grade, lastDay, safetyGrade } from './summary.js';
 import { LOC } from './local.js';
 /** @typedef {import('./elevators.js').Elevator} Elevator */
@@ -61,6 +61,8 @@ export function zoneText(d) {
   if (d.freight) return sv`${fl(d.minF)}–${fl(d.maxF)} · varuhiss ${d.ratedKg} kg`;
   return sv`${fl(d.minF)}–${fl(d.maxF)} · ${d.group} zon`;
 }
+/** Hiss-O-Matic startas om (crash.js): hissen står still tills systemet är uppe @param {Elevator} e */
+const booting = e => !!S.crash && S.crash.ph === 'boot' && e.mode === 'normal';
 /** @param {Elevator} e */
 export function stateLabel(e) {
   if (e.mode === 'snapped') return e.snap.ph === 'fall' ? 'FALLER! 🪢' : 'LINBROTT 🪢';
@@ -81,6 +83,9 @@ export function stateLabel(e) {
   if (e.liftWant) return '→ FLYTTLASS';
   if (e.mode === 'dead') return 'UTRYMD';
   if (!S.power) return 'STRÖMLÖS';
+  if (booting(e)) return 'STARTAS OM 🖥️';
+  if (e.hijack) return 'KAPAD 🚐';
+  if (e.wetLock) return 'STOPPAD – VATTEN 🚿';
   if (e.off && e.state !== 'moving' && !e.passengers.length) return 'UR DRIFT';
   if (e.state === 'doors') return { opening: 'ÖPPNAR', open: 'LASTAR', closing: 'STÄNGER' }[e.doorPhase];
   if (e.state === 'moving') return e.targetKind === 'park' ? `PARKERAR ${ARR(e.dir)}` : sv`ÅKER ${ARR(e.dir)}`;
@@ -126,6 +131,9 @@ export function whyText(e) {
     const where = Math.abs(e.pos - Math.round(e.pos)) > 0.05 ? 'mellan våningar' : sv`på ${fl(Math.round(e.pos))}`;
     return sv`Står still ${where} – ${e.passengers.length} instängda!`;
   }
+  if (booting(e)) return 'Hiss-O-Matic startas om – står still tills styrsystemet är igång igen';
+  if (e.hijack) return 'Kapad av rånarna – tar inga resenärer så länge gänget är kvar';
+  if (e.wetLock) return 'Stoppad för vattenläckan – tar inga nya resenärer så länge schaktet är blött';
   if (e.state === 'doors') {
     const parts = [];
     if (e.lastOff) parts.push(`${e.lastOff} av`);
@@ -405,8 +413,8 @@ export function rosterHtml() {
   return list.slice(0, 150).map(p => {
     const [, col] = stateInfo(p);
     let where, t = '';
-    if (p.state === 'office' && p.crewId) where = `${stateInfo(p)[0].toLowerCase()} ${fl(p.floor)}`;
-    else if (p.state === 'office') where = `${p.sleeping ? 'sover' : 'inne'} ${fl(p.floor)}`;
+    if (p.state === 'office' && p.crewId) where = `${tr(stateInfo(p)[0]).toLowerCase()} ${fl(p.floor)}`;
+    else if (p.state === 'office') where = p.sleeping ? sv`sover ${fl(p.floor)}` : sv`inne ${fl(p.floor)}`;
     else if (p.state === 'away') where = 'borta';
     else if (p.state === 'assembly') where = 'ute (brand)';
     else if (p.state === 'incar') where = `bil ${fl(p.floor)}`;
@@ -458,6 +466,7 @@ export function personHtml(p) {
       const e = p.car, r = plannedRoute(e), idx = r.indexOf(p.dest);
       now = sv`I hiss ${e.name} vid våning ${fl(Math.round(e.pos))} · åkt ${Math.round(S.t - p.rideStart)}s`;
       if (!S.power && e.mode === 'normal') { now = sv`INSTÄNGD i hiss ${e.name} i ${Math.round(p.trapT || 0)}s`; logic = 'Väntar på ström eller nödsänkning'; }
+      else if (trappedCar(e)) { now = sv`INSTÄNGD i hiss ${e.name} i ${Math.round(p.trapT || 0)}s`; logic = esc(whyText(e)); }
       else logic = sv`Rutt: ${r.map(f => (f === p.dest ? `<u>${fl(f)}</u>` : fl(f))).join(' → ')} · ${idx <= 0 ? 'nästa stopp är målet' : idx === 1 ? 'målet efter ett stopp' : sv`målet efter ${idx} stopp`}`;
       break;
     }
@@ -471,6 +480,7 @@ export function personHtml(p) {
     case 'away': now = 'Är inte i huset just nu'; logic = sv`Kommer tillbaka: ${phaseName(p.returnAt).toLowerCase()}`; break;
     case 'incar': now = sv`Kör in i garaget på ${fl(p.floor)}`; logic = 'Parkerar och går sedan till hissarna'; break;
     case 'assembly': now = 'Väntar på återsamlingsplatsen'; logic = 'Går in igen när branden är släckt'; break;
+    case 'rope': now = noteDetail(p); logic = 'Räddningstjänsten hjälper ner en i taget'; break;
     case 'platform': now = 'Väntar på tåget på perrongen'; logic = trainDoors() > 0 ? 'Tåget står inne – kliver på' : 'Kliver på när nästa tåg står inne'; break;
   }
   return `<div class="track"><div class="tk-top"><div class="pic"></div><div class="tk-id"><div class="tk-name">${esc(p.name)}</div>`
@@ -550,7 +560,8 @@ export function showIntro(mode = LOC.started ? 'help' : 'start', then = /** @typ
   // fångas före spelets tangenter (annars pausar mellanslaget och Esc kopplar loss kameran)
   if (introKeys) removeEventListener('keydown', introKeys, true);
   introKeys = ev => {
-    if (!['Enter', 'NumpadEnter', 'Space', 'Escape'].includes(ev.code)) return;
+    // (spelets andra tangenter – N, S, + … – gör inget bakom rutan; Tab, pilarna och webbläsarens egna fungerar som vanligt)
+    if (!['Enter', 'NumpadEnter', 'Space', 'Escape'].includes(ev.code)) { ev.stopImmediatePropagation(); return; }
     if (ev.code !== 'Escape' && /** @type {HTMLElement} */ (ev.target).closest('summary')) return; // (fäller ut "Mer om huset")
     ev.preventDefault(); ev.stopImmediatePropagation(); go();
   };

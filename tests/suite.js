@@ -51,6 +51,9 @@ import { balloons, partyPossible } from '../src/party.js';
 import { BOILER_STAND, DOCK, TERRACE_F } from '../src/config.js';
 import { BOILER_STAND, DOCK, SPOTS, floorY } from '../src/config.js';
 import { reproQuery, fastForward } from '../src/repro.js';
+import { stateInfo } from '../src/describe.js';
+import { saveDay, summaryHtml } from '../src/summary.js';
+import { LOC } from '../src/local.js';
 import { NOTABLE, makeWatcher, nowFp } from './watch.js';
 /** @typedef {import('../src/elevators.js').Elevator} Elevator */
 /** @typedef {import('../src/people.js').Person} Person */
@@ -4269,4 +4272,29 @@ test('På/av-knapparna: två som vill samma sak samtidigt tar inte ut varandra, 
   for (const [k, args] of [['autoRescue', []], ['autoRescue', [true]], ['carOff', [2]], ['carOff', [2, false]]]) assert(!checkAct(k, args), `${k}(${JSON.stringify(args)}) stoppades`);
   assert(checkAct('carOff', [2, 1]) && checkAct('autoRescue', ['ja']), 'ett läge som inte är sant/falskt släpptes igenom');
   assert(choiceKey('carOff', [2, true]) && choiceKey('carOff', [2, true]) !== choiceKey('carOff', [3, true]), 'hissen ur drift är inget val per hiss');
+test('Panelens texter: instängda efter ett linbrott, och andras val i det gemensamma huset är inte dina', () => {
+  sim(3, { incLevel: 'av' });
+  runUntil(8.5);
+  const e = S.elevators.find(x => x.name === 'L1');
+  act('trigger', 'cable', e.id);
+  let g = 0;
+  while (!(e.mode === 'snapped' && e.passengers.length) && ++g < 900 / DT) step(DT);
+  assert(e.mode === 'snapped' && e.passengers.length > 0, 'linorna gick aldrig av med folk i korgen');
+  const p = e.passengers[0], [label] = stateInfo(p);
+  assert(label === 'INSTÄNGD I L1!', `${p.name} sitter fast men står som ”${label}”`);
+  // sammanfattningen: ett val av någon annan, ett eget och ett gammalt utan namn
+  const me = LOC.me, C = S.chief, log0 = C.log;
+  try {
+    LOC.me = 'David';
+    const d = who => ({ key: 'x', text: 'Val', why: '', t: S.t, time: '08', by: /** @type {'player'} */ ('player'), who, info: false, inc: null, floor: null, car: null, outcome: null });
+    C.log = [d('Juni'), d('Juni'), d('David')];
+    saveDay();
+    const html = summaryHtml();
+    assert(html.includes('Beslut: 0 av driftchefen, 1 av dig, 2 av andra'), `fel räkning: ${html.match(/Beslut:[^<]*/)}`);
+    setLang('en');
+    const en = tr(html.match(/<summary>([^<]*Beslut[^<]*)/)[1]);
+    assert(en.includes('0 by the duty manager, 1 by you, 2 by others'), `engelskan: ${en}`);
+    assert(tr(sv`inne ${'5'}`) === 'in 5' && tr(sv`sover ${'12'}`) === 'asleep 12', 'registret är inte översatt');
+  } finally { LOC.me = me; C.log = log0; setLang('sv'); }
+  return `${label} · 1 av dig, 2 av andra`;
 });
