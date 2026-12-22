@@ -25,7 +25,7 @@ import { S, hooks, hour, incidentOver, log } from './state.js';
 import { trappedTalk } from './cast.js';
 import { arriveOnFloor, evacFloor, makePerson, pev, pn, setTrip, toStairs } from './people.js';
 import { fireReturn } from './life.js';
-import { allowedDest, allowedFor, allowedPos, benched, inFireZone, posOf, rebuildPicks, safeFloor } from './dispatch.js';
+import { allowedDest, allowedFor, allowedPos, benched, ffAllowed, inFireZone, posOf, rebuildPicks, safeFloor } from './dispatch.js';
 import { canBrakeTo, deckFloor, exitAll, recallCar, releaseCalls, restoreElevator, setMode } from './elevators.js';
 import { cableCandidate } from './service.js';
 import { systems, system } from './systems.js';
@@ -135,7 +135,7 @@ export function fireTick() {
   if (F.brigade && F.outAt === null) {
     const at = S.people.find(p => p.ff && !p.dead && p.state === 'office' && p.floor === F.floor);
     if (at || S.t >= F.attackBy) {
-      F.outAt = S.t + 16;
+      F.outAt = S.t + FIRE_OUT_S;
       log(at ? sv`🚒 Brandmännen är framme på ${fl(F.floor)} och släcker` : '🚒 Brandkåren släcker utifrån med stegbilen', 'alert');
     }
   }
@@ -189,6 +189,8 @@ export function endFire() {
     + `${stairs ? sv`, ${stairs} tog trapporna` : ''}. ${F.smoked ? sv`${F.smoked} fick rök i sig.` : 'Ingen fick rök i sig.'}`, { floor: F.floor });
 }
 // --- Brandkåren ---
+/** så lång tid tar släckningen när brandmännen är framme (s) – grafiken räknar förloppet på den (fireProg i pixroof.js) */
+export const FIRE_OUT_S = 16;
 /** så länge brandmännen har på sig att nå branden innan kåren släcker utifrån (s) */
 export const FF_ATTACK_S = 45;
 /** Brandkåren kommer: varuhissen blir brandhiss (om den når upp) och tre brandmän åker upp till två våningar
@@ -201,7 +203,18 @@ function brigadeArrives(F) {
   let car = null;
   if (!low && V && V.stops.has(tf) && V.stops.has(LOBBY) && ['normal', 'recall', 'locked'].includes(V.mode) && !benched(V) && !V.hold && S.power) {
     V.ffCar = true; // (före återställningen – annars återkallas den direkt igen)
+    // de som redan är ombord ska av innan brandmännen åker: en återkallad korg var på väg hem med dem och släpper av dem där
+    // (sedan trappan); annars får brandhissen stanna där de skulle av (allowedPos i dispatch.js) – den kör inte runt med dem
+    if (V.mode === 'recall') {
+      for (const p of V.passengers) {
+        if (ffAllowed(posOf(V, p.dest)) || !canBrakeTo(V, V.home)) continue;
+        p.viaStairs = true; p.dest = deckFloor(V, p, V.home);
+        pev(p, sv`Hiss ${V.name} blir brandhiss – släpper av mig på ${fl(V.home)}, sen trappan`);
+      }
+    }
     if (V.mode !== 'normal') restoreElevator(V);
+    // (stopp som brandhissen inte får göra stryks – de som lades om ovan, och gamla stopp utan passagerare)
+    for (const g of [...V.carCalls]) if (!allowedPos(V, g)) V.carCalls.delete(g);
     V.indep = true; V.zoneLock = false; V.parkTarget = null; V.sleep = false;
     releaseCalls(V, 'blir brandhiss åt brandkåren');
     car = V;

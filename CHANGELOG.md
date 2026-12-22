@@ -1,5 +1,35 @@
 # Ändringar
 
+## 2026-12-22 – en buggjakt till: 28 fynd
+Koden granskades en gång till i sex delar, varje fynd prövades av en oberoende granskare och rättades sedan. Facit är nytt (ankomsterna, tågets klump och omfördelningen flyttar dygnen), och `SAVE_VERSION` är 2.
+- **Säkerheten:**
+  - `?server=` gäller bara när sidan själv körs lokalt – en delad länk kan inte längre peka den utlagda sidan mot en främmande server.
+  - Det som kommer från servern görs ofarligt innan det visas (`cleanMsg` i nya `netsafe.js`: tal, kort text och bara kända sorter), informationsrutornas knappar och verktygstipsen escapas (`attr`, `hintText` i util.js), och `?tempo=constructor` och liknande släpps inte igenom.
+- **Servern:**
+  - Arkivets bilder sorteras rätt: månadens första bild räknas som månadens äldsta, inte den nyaste.
+  - En anslutning som stängs redan under uppkopplingen ligger inte kvar bland anslutningarna.
+  - Alla meddelanden har en gräns per anslutning, och namnbyten en egen spärr.
+  - En länk med ett klockslag eller en tid som inte går att spola till hänger inte fönstret: `h` gäller 6–30 och spolningen stannar vid dygnsskiftet.
+- **Folket och hissarna:**
+  - Ankomsterna dras varje steg också under en brand och i ett fullt hus, så att alla styrlogiker ser samma dygn även efter en brand.
+  - Tåget som stått i tunneln kommer med dem som samlats längs linjen (`S.trainOwed`), i stället för att räkna med takten när det väl kommer.
+  - En besökare vars mål har stängt får inte behålla ärendet dit (”Kvällspass på Svettis” på väg till radion).
+  - Varuhissen blir inte brandhiss med folk ombord utan att de släpps av först.
+  - En hiss som väntade på nattservice står inte kvar ur trafik när teknikern utrymdes under en brand; vakten har en regel för det (`orphanHold`).
+  - Ingen hiss parkerar på en spärrad våning i brandzon, och den som avstod en trång hiss omfördelas inte tillbaka till den.
+  - Arbetsledarens skäl skriver hissens namn rätt (”H1”, inte ”h1”).
+- **Incidenterna:**
+  - Stadsturen tar alltid slut: den som hamnat på fel våning efter en kupp eller brand skickas efter gruppen, och vägen till nästa stopp har en tidsgräns.
+  - Räddningen av fönsterputsaren väntar när Hasse utrymts ur gondolen, i stället för att flytta honom dit han inte är.
+  - Driftchefen räknar bara en pågående flytt som att varuhissen är upptagen när festens ballonger ska upp.
+  - Väljer spelaren själv Rusning är styrlogiken spelarens och sparas.
+- **Gränssnittet och bilden:**
+  - Spårlappen visar rollen för brandmän, räddare, pudeln och hundfrisören (inte ”undefined”).
+  - Förvarningens rad har en egen text och plats för alla incidenter, ur registret i incui.js.
+  - Gårdagens sammanfattning går att öppna också när fönstret inte själv var med vid dygnsskiftet (ur `S.yesterday`).
+  - ”Spårar …”, nedfirningen från panoramahissen och ambulansknappens tips översätts.
+  - Våningsdisplayen visar ”TB” (typsnittet saknade B), släckningens förlopp börjar på noll, och den som tar rulltrappan går till rulltrappan i bilden.
+
 ## 2026-12-22 – en buggjakt genom hela koden
 Hela koden granskades del för del, och varje fynd prövades innan det rättades. Simuleringen och servern har fått tester för rättningarna. Facit är nytt: framför allt de fyra första punkterna under Folket och hissarna flyttar dygnen.
 - **Servern och det gemensamma huset:**

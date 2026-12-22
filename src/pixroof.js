@@ -11,6 +11,7 @@ import { PAL } from './pixpal.js';
 import { plain, PX, text, textW } from './pixart.js';
 import { nightness, VIEW } from './view.js';
 import { WARM_AT } from './service.js';
+import { FIRE_OUT_S } from './incidents.js';
 import { vrand } from './rng.js';
 import { box, CY, free, g, HELI, INK, label, line, lo, pill, PUFF, R, RELIGHT_S, reserve, visibleX, wheelSprite, X, Y } from './pixcore.js';
 import { BASE_Y, SEAM_Y, shaftTop, stackedAbove, UX1 } from './pixbuilding.js';
@@ -228,7 +229,7 @@ export function drawHeliPx() {
   if (Hh.state !== 'parked') for (let i = 0; i < 4; i++) { const k = (LOC.anim * 2 + i / 4) % 1; const r = Math.round(15 + k * 25); R(x - r, Y(bot) - 2 - i, 4, 1, 'rgba(255,255,255,.6)'); R(x + r, Y(bot) - 2 - i, 4, 1, 'rgba(255,255,255,.6)'); }
 }
 /** hur långt släckningen har kommit (0–1): från att brandmännen är framme tills branden är ute */
-export const fireProg = F => (F.outAt !== null ? clamp(1 - (F.outAt - S.t) / 28, 0, 1) : 0);
+export const fireProg = F => (F.outAt !== null ? clamp(1 - (F.outAt - S.t) / FIRE_OUT_S, 0, 1) : 0);
 export function drawSmokePx() {
   const F = S.fire;
   // förvarning: det luktar bränt – tunna rökslingor ur korridoren på våningen

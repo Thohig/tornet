@@ -210,7 +210,9 @@ export function incUi() {
       const Pn = S.pano;
       if (Pn && Pn.ph !== 'done') {
         const pe = S.elevators[Pn.car], rider = Pn.rider ? S.people.find(p => p.id === Pn.rider.id) : null;
-        if (rider) add('pano', 94, 'person', rider.id, `🧗 ${rider.name} ${Pn.setup === 'rope' ? 'firas ner längs fasaden' : 'klättrar nerför stegen'} (${Pn.out + 1}/${Pn.n})`, S.t - Pn.rider.t0 < 0.6);
+        // (hela meningen i varje gren: ett svenskt fragment som eget värde blir kvar på svenska)
+        if (rider) add('pano', 94, 'person', rider.id, Pn.setup === 'rope' ? sv`🧗 ${rider.name} firas ner längs fasaden (${Pn.out + 1}/${Pn.n})`
+          : sv`🧗 ${rider.name} klättrar nerför stegen (${Pn.out + 1}/${Pn.n})`, S.t - Pn.rider.t0 < 0.6);
         else add('pano', Pn.ph === 'stuck' ? 86 : 84, 'car', pe.id, Pn.ph === 'rig' ? (Pn.how === 'rope' ? sv`🧗 Räddarna riggar repet ovanför ${pe.name}` : sv`🚒 Stegbilen reser stegen mot ${pe.name}`)
           : sv`🛗 ${pe.name} sitter fast på fasaden · ${pe.passengers.length} instängda`, S.t - Pn.t0 < 2);
       }
@@ -273,7 +275,7 @@ export function incUi() {
             b('storm', '⚡ Gå in nu!', false, 'Insatsstyrkan går in direkt', off))}
           ${acts(b('stop', '🚇 Stoppa tåget', Hs.train === 'stop', 'Tunnelbanan stannar i tunneln – ingen flykt den vägen', off || Hs.train === 'stop'),
             ikon(`show:${BANK}`, '💰', 'Visa valvet', 'Kameran visar banken'),
-            hero ? ikon(`person:${hero.id}`, '🤫', sv`Följ ${esc(hero.name)}`, 'Kameran följer den som blev över') : '')}
+            hero ? ikon(`person:${hero.id}`, '🤫', sv`Följ ${hero.name}`, 'Kameran följer den som blev över') : '')}
           ${hint('Gänget flyr med skåpbilen, en helikopter på taket eller tunnelbanan – den väg som inte är spärrad. Ingen skjuter och ingen dör.')}`, true));
       }
     },
@@ -358,7 +360,7 @@ export function incUi() {
           ${chiefLine('dog', 'Ska hissarna spärras där hunden är?')}
           ${acts(b('free', '🐕 Låt henne åka', !Dg.lock, 'Hissarna går som vanligt – jakten kan ta en stund'),
             b('lock', sv`🚫 Spärra hissarna på ${fl(Dg.f)}`, Dg.lock, 'Ingen ny kliver på där hunden är – den kommer ingenstans, men den som väntar där får ta trappan'),
-            dog ? ikon(`person:${dog.id}`, '📹', sv`Följ ${esc(Dg.name)}`, 'Kameran följer hunden') : '')}
+            dog ? ikon(`person:${dog.id}`, '📹', sv`Följ ${Dg.name}`, 'Kameran följer hunden') : '')}
           ${hint('Hunden fångas när någon som jagar henne hinner fram medan hon står still. Till slut blir hon trött och lägger sig.')}`, true));
       }
     },

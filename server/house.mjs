@@ -213,7 +213,9 @@ export class House {
   /** bilderna att läsa in, den senaste först: hus.json.gz och sedan arkivet (nyaste först) */
   snapCandidates() {
     const dir = join(this.dir, 'arkiv'), arch = readdirSync(dir).filter(f => f.endsWith('.json.gz'));
-    const byDate = f => f.replace(/^(dag|manad)-/, '');
+    // (månadens bild är månadens första: den räknas som den 1:a, efter dygnsbilden samma dag – annars hamnar den
+    // före månadens alla dygn, och en trasig senaste bild kastar huset tillbaka till månadens början)
+    const byDate = f => (f.startsWith('manad-') ? `${f.slice(6, 13)}-01 0` : `${f.slice(4, 14)} 1`);
     arch.sort((a, b) => (byDate(b) > byDate(a) ? 1 : byDate(b) < byDate(a) ? -1 : 0));
     return [this.snapFile, ...arch.map(f => join(dir, f))].filter(f => existsSync(f));
   }

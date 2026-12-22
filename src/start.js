@@ -36,7 +36,7 @@ const store = {
 function prefs() {
   const o = store.get(KEY.prefs) || {};
   return {
-    strategy: o.strategy in STRAT_NAMES ? o.strategy : 'smart',
+    strategy: Object.hasOwn(STRAT_NAMES, o.strategy ?? '') ? o.strategy : 'smart',
     incLevel: INC_LEVELS.includes(o.incLevel) ? o.incLevel : 'normal',
     chief: o.chief ?? true,
     mistakes: ['av', 'lite', 'mycket'].includes(o.mistakes) ? o.mistakes : undefined,
@@ -94,7 +94,7 @@ export function startGame(repro) {
     return;
   }
   const o = prefs(), r = repro ? { ...repro.opts } : {};
-  if (r.strategy && !(r.strategy in STRAT_NAMES)) delete r.strategy;
+  if (r.strategy && !Object.hasOwn(STRAT_NAMES, r.strategy)) delete r.strategy;
   fromLink = ['strategy', 'incLevel', 'chief', 'chiefStrat', 'mistakes', 'maint'].some(k => k in r);
   newSim(repro ? repro.seed : Math.floor(Math.random() * 1e6), { roll: 'mjuk', strategy: o.strategy, incLevel: o.incLevel, chief: o.chief,
     ...(o.mistakes ? { mistakes: o.mistakes } : {}), ...(o.maint ? { maint: o.maint } : {}), ...r });

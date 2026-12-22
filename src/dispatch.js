@@ -94,8 +94,11 @@ export const canTake = (e, p) => e.legs.some(l => l.includes(p.floor) && l.inclu
 export const posOf = (e, f) => (e.deck2 && e.upper.has(f) ? f - 1 : f);
 /** vilket däck den som kliver på på våning f åker (0 = nedre, 1 = övre) @param {Elevator} e */
 export const deckOf = (e, f) => (e.deck2 && e.upper.has(f) ? 1 : 0);
+/** Brandhissen får släppa av den som redan var ombord när den blev brandhiss där hen skulle av (inte i zonläge:
+ *  där läggs målet om, zoneReroute) – annars får stoppet aldrig bli ett stopp och korgen står still med folk i @param {Elevator} e */
+const ffDrop = (e, g) => S.fire.mode !== 'zone' && e.passengers.some(p => !p.ff && posOf(e, p.dest) === g);
 /** Får hissen stanna med korgen på g? (brandzonen – för dubbeldäck gäller det båda däcken) @param {Elevator} e */
-export const allowedPos = (e, g) => (e.ffCar ? ffAllowed(g) : allowed(g)) && (!e.deck2 || allowed(g + 1));
+export const allowedPos = (e, g) => (e.ffCar ? ffAllowed(g) || ffDrop(e, g) : allowed(g)) && (!e.deck2 || allowed(g + 1));
 /** Får hissen släppa av p vid målet? (dubbeldäck: i zonläge kan E vara tillåten men inte mellanplanet ovanför,
  *  och då stannar korgen inte där – målet måste läggas om) @param {Person} p @param {Elevator} e */
 export const allowedDest = (e, p) => allowedPos(e, posOf(e, p.dest));
@@ -417,6 +420,9 @@ export function reoptimize() {
     let best = null, bc = Infinity;
     for (const e of S.elevators) {
       if (e === cur || isFull(e) || !operational(e) || !canTake(e, p) || (e.vipLock && !prio(p)) || !fireOk(e, p)) continue;
+      // (hissen personen just avstod eller fick kliva av för överlast – p.avoid, som i dispatchPerson: den som har en
+      // annan hiss flyttas inte tillbaka till den, för den släpper inte på hen vid det stoppet)
+      if (e.id === p.avoid) continue;
       const x = personCost(e, p);
       if (x < bc) { bc = x; best = e; }
     }
@@ -473,6 +479,8 @@ export function maybePark(e) {
   const [z, why, learned] = parkFloor(e, hour());
   const f = Math.round(e.pos);
   const target = allowedPos(e, z) && e.stops.has(z) ? z : e.home;
+  // (brandzon: är hemvåningen också spärrad står hissen kvar där idleEval har ställt den – annars pendlar den dit och tillbaka)
+  if (!allowedPos(e, target)) { e.idleTime = 0; return; }
   if (target !== f) {
     e.parkTarget = target;
     if (learned) S.stats.learnedParks++;

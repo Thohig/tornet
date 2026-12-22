@@ -122,9 +122,18 @@ export function saveDay() {
     chief: ds.map(d => ({ time: d.time, by: d.by, who: d.who || '', text: d.text, why: d.why, outcome: d.outcome })) });
   if (days.length > 2) days.shift();
 }
-/** gårdagen (den senast sparade) och dagen innan den, för jämförelsen */
-export const lastDay = () => days[days.length - 1] || null;
-const dayBefore = () => (days.length > 1 ? days[days.length - 2] : null);
+/**
+ * Gårdagen: den senast sparade – eller, när fönstret inte själv var med vid dygnsskiftet (det gemensamma huset: den
+ * som går in efteråt får serverns bild), husets egen `S.yesterday`. Då finns siffrorna och händelserna, men inte
+ * chefens beslut, styrlogiken, vädret och slitaget (`worst: null`) – de står inte i bilden.
+ */
+export const lastDay = () => {
+  const D = days[days.length - 1] || null, y = S.yesterday;
+  if (!y || !y.stats || (D && D.day === y.day)) return D;
+  return { day: y.day, st: y.stats, strategy: '', temp: 0, cold: false, worst: null, chief: [] };
+};
+/** dagen innan gårdagen, för jämförelsen (bara om fönstret var med då) */
+const dayBefore = () => { const D = lastDay(); return (D && days.find(d => d.day === D.day - 1)) || null; };
 
 // ---------- Sammanfattningen ----------
 /** dygnets rubrikmening */
@@ -153,7 +162,7 @@ export function summaryHtml(D = lastDay(), prev = dayBefore()) {
   if (prev && prev.day !== D.day - 1) prev = null;
   const pst = prev ? prev.st : null;
   const ev = st.events.length
-    ? `<ul class="sevents">${st.events.map(e => `<li><span class="ct">${e.time}</span> <b>${esc(e.title)}</b><div class="out">${esc(e.text)}</div></li>`).join('')}</ul>`
+    ? `<ul class="sevents">${st.events.map(e => `<li><span class="ct">${esc(e.time)}</span> <b>${esc(e.title)}</b><div class="out">${esc(e.text)}</div></li>`).join('')}</ul>`
     : '<p class="calm">Inga incidenter – huset skötte sig självt.</p>';
   const keys = STATS.filter(d => d.w >= 3 || (d.w === 2 && statVal(d, st) > 0)).map(d => row(d, st, pst)).join('');
   // (i det gemensamma huset: de andras val är inte dina)
@@ -161,7 +170,7 @@ export function summaryHtml(D = lastDay(), prev = dayBefore()) {
   const mine = D.chief.filter(d => d.by === 'player').length - others;
   const chief = D.chief.length
     ? `<details class="sdet"><summary>${sv`🧑‍💼 Beslut: ${D.chief.length - mine - others} av driftchefen${mine ? sv`, ${mine} av dig` : ''}${others ? sv`, ${others} av andra` : ''}`}</summary><ul class="sevents">${D.chief.map(d =>
-      `<li><span class="ct">${d.time}</span> ${d.by === 'player' ? '👤' : '🧑‍💼'}${d.who && d.who !== LOC.me ? ` <span>${esc(d.who)}:</span>` : ''} <b>${esc(d.text)}</b>${d.why ? ` <span class="why">– ${esc(d.why)}</span>` : ''}</li>`).join('')}</ul></details>`
+      `<li><span class="ct">${esc(d.time)}</span> ${d.by === 'player' ? '👤' : '🧑‍💼'}${d.who && d.who !== LOC.me ? ` <span>${esc(d.who)}:</span>` : ''} <b>${esc(d.text)}</b>${d.why ? ` <span class="why">– ${esc(d.why)}</span>` : ''}</li>`).join('')}</ul></details>`
     : '';
   return `<div class="summary">
     <div class="sgrade"><b>${st.waitN ? g.letter : '–'}</b><span>säkerhet ${sg}</span></div>
@@ -169,7 +178,7 @@ export function summaryHtml(D = lastDay(), prev = dayBefore()) {
     <div class="sgroup">📅 Dagens händelser</div>${ev}
     <div class="sgroup">📊 Nyckeltal${prev ? ` <span class="cmp">mot dag ${prev.day}</span>` : ''}</div><div class="stats skeys">${keys}</div>
     ${funLine(st)}
-    <p class="smeta">${STRAT_NAMES[D.strategy] || D.strategy} · ${D.temp} °C · mest sliten ${D.worst.name} ${D.worst.pct} %</p>
+    ${D.worst ? `<p class="smeta">${STRAT_NAMES[D.strategy] || D.strategy} · ${D.temp} °C · mest sliten ${D.worst.name} ${D.worst.pct} %</p>` : ''}
     ${chief}
     <details class="sdet"><summary>Alla siffror</summary><div class="stats">${allStatsHtml(st, pst)}</div></details>
   </div>`;

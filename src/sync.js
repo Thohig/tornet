@@ -80,10 +80,21 @@ export function stateHash() {
  * det, och ett fält som har tagits bort hoppas över. Men ett nytt fält som koden räknar med på en person, en hiss
  * eller ett incidenttillstånd saknas i en äldre bild – höj då SAVE_VERSION och skriv en översättning i
  * MIGRATIONS. Testet Äldre ögonblicksbilder läser in bilderna i tests/snapshots/ och larmar för sådant. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 /** Översättningar: MIGRATIONS[v] gör en bild av version v till v + 1 (arbetar på JSON-formatet: root och objs).
  * @type {Record<number, (data: any) => any>} */
-export const MIGRATIONS = {};
+export const MIGRATIONS = {
+  // 1 → 2: Stadsturens tid i fasen 'go' (tour.js) och tågets antal före brand/fullt hus (train.js);
+  // S.trainOwed saknas i bilden och får startvärdet 0 i loadState
+  1: data => {
+    /** @param {string} k @returns {Record<string, any>|null} */
+    const obj = k => { const r = data.root[k]; return r && typeof r === 'object' && '$r' in r ? data.objs[r.$r].o : null; };
+    const tour = obj('tour'), train = obj('train');
+    if (tour && !('goT' in tour)) tour.goT = 0;
+    if (train) { train.empAll ??= typeof train.emp === 'number' ? train.emp : 0; train.all ??= train.n; }
+    return data;
+  },
+};
 
 /** @type {Map<object, string>|null} config-objekt → sökväg */
 let cfgPath = null;

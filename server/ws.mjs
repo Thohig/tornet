@@ -125,6 +125,8 @@ export function accept(req, socket, head, o) {
   const acceptKey = createHash('sha1').update(key + GUID).digest('base64');
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptKey}\r\n\r\n`);
   const c = new Conn(socket, o);
-  if (head && head.length) c.onData(head);
+  // (det som kom med huvudet läses först när den som tar emot har kopplat sina lyssnare: en ogiltig ram där stänger
+  // anslutningen, och den som inte hör 'close' håller kvar den för alltid)
+  if (head && head.length) queueMicrotask(() => c.onData(head));
   return c;
 }

@@ -93,9 +93,12 @@ export function visX(x) {
   return WAIT_X1 - (QA + r * (1 - Math.exp(-(d - QA) / r)));
 }
 const SHOWN = new Set(['toQueue', 'wait', 'boarding', 'exiting', 'stairs', 'platform']);
-/** @type {WeakMap<object, {state: string, floor: number, vis: boolean, vx: number, x0?: number, vx0?: number, fromDoor?: boolean, win?: boolean}>} */
+/** @type {WeakMap<object, {state: string, floor: number, vis: boolean, vx: number, x0?: number, vx0?: number, fromDoor?: boolean, win?: boolean,
+ *   esc?: boolean}>} */
 const SEEN = new WeakMap();
 const lerp = (a, b, t) => a + (b - a) * t;
+/** rulltrappans ände i hallen på våning f (foten i entrén, toppen på mellanplanet) – där drawEscalatorPx ritar den */
+const escEndX = f => DOOR_X + PX * (f === MEZZ ? ESC_X + ESC_W : ESC_X);
 /** var personen syns i hallen just nu: { x, a, dir } (a = synlighet 0–1), eller null om hen är "bakom" korridoren */
 /** brandmännen på brandvåningen går inte in i rummen i bilden: de står i hallen med slangen riktad mot lågorna
  *  vid korridoren (x i hallen, annars null). Gäller tills de går därifrån, även en stund efter att det är släckt. @param {Person} p */
@@ -116,15 +119,19 @@ export function landPos(p) {
   if (p.state === 'ride' || !SHOWN.has(p.state)) {
     const vis = p.state === 'ride', win = inWindow(p);
     // (den som sitter i ett fönster syns där – går hen sedan ut i hallen gör hen det därifrån, inte ur korridoren)
-    if (r) { r.state = p.state; r.vis = vis; r.floor = p.floor; r.win = win; if (win) r.vx = p.spot.x; }
-    else SEEN.set(p, { state: p.state, floor: p.floor, vis, vx: win ? p.spot.x : DOOR_X, win });
+    // (den som står i rulltrappan kliver av vid dess ände på nästa våning, inte ur korridoren)
+    const esc = p.state === 'instairs' && !!p.escalator && MEZZ >= 0;
+    if (r) { r.state = p.state; r.vis = vis; r.floor = p.floor; r.win = win; r.esc = esc; if (win) r.vx = p.spot.x; }
+    else SEEN.set(p, { state: p.state, floor: p.floor, vis, vx: win ? p.spot.x : DOOR_X, win, esc });
     return null;
   }
   if (!r || r.state !== p.state || r.floor !== p.floor && r.state !== 'ride') {
     // nytt läge: kom personen från något som syntes (hissen, kön) eller inifrån rummen?
     // (den som just klev av tunnelbanan syns från första steget, vid tågets dörr)
-    const prev = (!r && p.fromTrain) || (r && (r.state === 'ride' || (r.vis || r.win) && r.floor === p.floor));
-    const vx0 = !prev ? DOOR_X : !r || r.state === 'ride' ? p.x : r.vx;
+    // (och den som just åkt rulltrappa syns från rulltrappans ände på den nya våningen)
+    const off = !!r && !!r.esc && r.floor !== p.floor;
+    const prev = (!r && p.fromTrain) || off || (r && (r.state === 'ride' || (r.vis || r.win) && r.floor === p.floor));
+    const vx0 = !prev ? DOOR_X : off ? escEndX(p.floor) : !r || r.state === 'ride' ? p.x : r.vx;
     r = { state: p.state, floor: p.floor, vis: false, vx: vx0, x0: p.x, vx0, fromDoor: !prev };
     SEEN.set(p, r);
   }
@@ -134,9 +141,12 @@ export function landPos(p) {
     // (den som ska med tunnelbanan går ut på perrongen, inte in i korridoren)
     // (till ett fönster i bakväggen går man genom hallen och sätter sig där)
     const ffx = ffSpot(p), toWin = p.state === 'exiting' && (!!(p.spot && p.spot.win) || ffx !== null);
-    const toDoor = (p.state === 'exiting' && !p.toTrain && !toWin) || p.state === 'stairs';
+    // (till rulltrappan går man genom hallen till dess fot eller topp – trapphuset ligger bakom korridoren)
+    const toEsc = p.state === 'stairs' && !!p.escalator && MEZZ >= 0;
+    r.esc = toEsc;
+    const toDoor = (p.state === 'exiting' && !p.toTrain && !toWin) || (p.state === 'stairs' && !toEsc);
     if (r.fromDoor && toDoor) { r.vis = false; return null; } // inifrån och in igen: syns aldrig
-    const vxT = toDoor ? DOOR_X : ffx !== null ? ffx : p.state === 'boarding' || toWin ? p.tx : visX(p.tx);
+    const vxT = toDoor ? DOOR_X : toEsc ? escEndX(p.floor) : ffx !== null ? ffx : p.state === 'boarding' || toWin ? p.tx : visX(p.tx);
     const Dw = Math.abs(p.tx - r.x0), t = Dw > 1 ? clamp(Math.abs(p.x - r.x0) / Dw, 0, 1) : 1;
     // kort gångväg (rummet ligger nära kön): dyk upp/försvinn en bit ut i hallen i stället för att
     // rusa genom den – högst 1,6 × gångfarten i bilden

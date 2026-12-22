@@ -280,9 +280,11 @@ export function foremanNext(p) {
   const e = S.elevators[p.watch];
   if (!e || (e.mode !== 'snapped' && e.mode !== 'broken')) return [p.exitFloor, sv`${e ? e.name : 'Hissen'} går igen – åker tillbaka till jouren`];
   const f = jobFloor(e);
-  p.task = e.mode === 'snapped' ? sv`Inspekterar linbrottet i ${e.name}` : sv`Ser till att ${e.name} blir lagad`;
+  const snap = e.mode === 'snapped';
+  p.task = snap ? sv`Inspekterar linbrottet i ${e.name}` : sv`Ser till att ${e.name} blir lagad`;
   // (false: hissen kan stå i entrén, som är utgången – det är ingen hemgång)
-  return [f, `Hissjouren: ${p.task.toLowerCase()}`, false];
+  // (egna mallar med liten bokstav – toLowerCase på hela uppdraget gjorde hissens namn till ”h1”)
+  return [f, snap ? sv`Hissjouren: inspekterar linbrottet i ${e.name}` : sv`Hissjouren: ser till att ${e.name} blir lagad`, false];
 }
 function foremanTick() {
   const F = S.foreman;
@@ -324,17 +326,17 @@ function techTick(dt) {
   }
   // hissar vars tekniker försvann (t.ex. utrymde vid brand) eller gick till ett annat jobb släpps
   for (const e of S.elevators) {
-    if (e.techId === null) continue;
-    const owner = crew.find(q => q.id === e.techId);
-    if (!owner || owner.job !== e.id) {
-      e.techId = null;
-      if (e.hold && e.mode === 'normal') e.hold = false;
-      // påbörjad nattservice utan tekniker: hissen stängs och går i trafik igen (servas en annan natt)
-      else if (e.mode === 'service') {
-        e.hold = false; restoreElevator(e);
-        log(sv`🔧 ${e.name}: nattservicen avbröts – hissen går i trafik igen`, 'alert', e.color);
-      }
+    const owner = e.techId === null ? null : crew.find(q => q.id === e.techId);
+    if (e.techId !== null && (!owner || owner.job !== e.id)) e.techId = null;
+    if (e.techId !== null) continue;
+    // påbörjad nattservice utan tekniker: hissen stängs och går i trafik igen (servas en annan natt)
+    if (e.mode === 'service') {
+      e.hold = false; restoreElevator(e);
+      log(sv`🔧 ${e.name}: nattservicen avbröts – hissen går i trafik igen`, 'alert', e.color);
     }
+    // på väg till service utan tekniker: släpps i alla lägen (även återkallad eller avstängd vid brand – annars
+    // står den ”på väg till service” efter branden tills en tekniker råkar välja den, tidigast nästa natt)
+    else if (e.hold) e.hold = false;
   }
   // brand: hissjouren kommer bara för dem som sitter fast utanför brandzonen (resten får vänta tills det är släckt)
   if (!crew.length && S.techCallAt === null && S.fire && S.elevators.some(e => trapping(e) && !inFireZone(jobFloor(e)))) callTech('Folk sitter fast i en hiss trots brandlarmet – hissjouren larmas');

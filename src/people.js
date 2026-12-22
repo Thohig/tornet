@@ -301,8 +301,11 @@ export function gotoSpot(p, f) {
   if (!p.spot.temp && p.spot.k !== 'door') setOcc(p.spot, p.id);
   p.tx = p.spot.x;
 }
-/** En anställd kommer till jobbet: genom entrén, eller med tunnelbanan (trainX = dörren hen kliver av vid) */
-export function spawnEmployee(trainX = null) {
+/** En anställd kommer till jobbet: genom entrén, eller med tunnelbanan (trainX = dörren hen kliver av vid).
+ * ghost = ankomsten blir inte av (brand, fullt hus): slumptalen dras ändå, så att nästa som kommer är samma person
+ * oavsett hur länge branden varade – ingen skapas, och null kommer tillbaka
+ * @param {number|null} [trainX] @param {boolean} [ghost] @returns {Person|null} */
+export function spawnEmployee(trainX = null, ghost = false) {
   const byTrain = trainX !== null && STATION >= 0;
   const p = makePerson('emp', byTrain ? STATION : LOBBY, byTrain ? trainX : -30 - G.rand(0, 20), G);
   if (byTrain) p.exitFloor = STATION;
@@ -316,8 +319,10 @@ export function spawnEmployee(trainX = null) {
   if (p.leaveAt >= 19) p.overtime = true;
   p.lunchAt = G.rng() < 0.6 ? G.rand(11.2, 12.9) : 99;
   p.lunched = false;
+  const car = !byTrain && G.rng() < 0.35; // kör till jobbet om det finns plats i garaget
+  if (ghost) { S.nextId--; return null; }
   setTrip(p, p.home, sv`Till jobbet på ${FL[p.home].short}`);
-  if (!byTrain && G.rng() < 0.35) arriveByCar(p); // kör till jobbet om det finns plats i garaget
+  if (car) arriveByCar(p);
   S.people.push(p);
   pev(p, `${byTrain ? 'Kliver av tunnelbanan' : 'Kliver in i entrén'} · ${p.why} (${fl(p.home)})`);
   log(sv`${pn(p)} anländer${byTrain ? ' med tunnelbanan' : ''} · ska till ${fl(p.home)}`, 'person', null, p.id);
@@ -325,10 +330,14 @@ export function spawnEmployee(trainX = null) {
 }
 export const openFloors = (h = hour()) => OFFICE_FLOORS.concat(CAFE).filter(f => floorOpen(f, h) && floorOpen(f, h + 1.2));
 // Besökare går bara till våningar som är öppna. Returnerar null om inget är öppet (t.ex. mitt i natten).
-export function spawnVisitor(floor = 0, x = -30, dest = null, why = null) {
+// ghost = ankomsten blir inte av (se spawnEmployee): slumptalen dras, ingen skapas.
+/** @param {number} [floor] @param {number} [x] @param {number|null} [dest] @param {string|null} [why]
+ * @param {boolean} [ghost] @returns {Person|null} */
+export function spawnVisitor(floor = 0, x = -30, dest = null, why = null, ghost = false) {
   const h = hour(), open = openFloors(h);
   // dit man ska måste ha öppet en stund till – en resa genom huset tar ungefär en speltimme
-  if (dest !== null && dest !== LOBBY && !(floorOpen(dest, h) && floorOpen(dest, h + 1.2))) dest = null;
+  // (har målet stängt gäller inte ärendet heller: besökaren får ett nytt mål med det målets ärende)
+  if (dest !== null && dest !== LOBBY && !(floorOpen(dest, h) && floorOpen(dest, h + 1.2))) { dest = null; why = null; }
   if (dest === null) {
     const cand = open.filter(f => f !== floor);
     if (floor === LOBBY) {
@@ -339,6 +348,7 @@ export function spawnVisitor(floor = 0, x = -30, dest = null, why = null) {
     } else dest = G.rng() < 0.35 || !cand.length ? LOBBY : G.pick(cand);
   }
   const p = makePerson('vis', floor, x, G);
+  if (ghost) { S.nextId--; return null; }
   setTrip(p, dest, why || (dest === LOBBY ? 'Ska ut ur huset' : VISIT_WHY[dest]));
   S.people.push(p);
   pev(p, `${floor === LOBBY ? 'Kliver in i entrén' : sv`Dyker upp på våning ${fl(floor)}`} · ${p.why} (${fl(dest)})`);
@@ -782,9 +792,9 @@ function roleNext(p, h) {
 }
 
 /** hundägare till hundsalongen: hälften lämnar in en raggig pudel, hälften hämtar en nyklippt */
-export function spawnDogOwner() {
+export function spawnDogOwner(ghost = false) {
   const drop = DOGWHY.rng() < 0.5; // (en egen ankomstström: samma ärende oavsett styrlogik)
-  const p = spawnVisitor(LOBBY, -30, SPA, drop ? 'Lämnar pudeln för klippning' : VISIT_WHY[SPA]);
+  const p = spawnVisitor(LOBBY, -30, SPA, drop ? 'Lämnar pudeln för klippning' : VISIT_WHY[SPA], ghost);
   if (p && drop) withCargo(p, 'raggig');
   return p;
 }

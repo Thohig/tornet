@@ -5,7 +5,7 @@
 // `hud.js` – html för panelens innehåll: hissen man följer `carHtml`, personen `personHtml`/`drawPortrait`,
 // incidentkorten `incidentPanel` med driftchefens rad `chiefLine`, register, logg och resultat; välkomstrutan
 // `showIntro` och dagens sammanfattning med driftchefens beslut
-import { ARR, esc, fl } from './util.js';
+import { ARR, attr, esc, fl, hintText } from './util.js';
 import { CAP, EL, FL, LOBBY, DOCK, TOP, ROLE_NAMES, activityRate, FULL_LOAD, timeScale, dayLength } from './config.js';
 import { S, hour, log, phaseName } from './state.js';
 import { liftsAvailable } from './people.js';
@@ -177,13 +177,14 @@ export function serviceStatus(e) {
   return sv`🔧 ${who} · framme om ~${secs(arrive)} · klar om ~${secs(arrive + work)}`;
 }
 /** En ikonknapp: bara ikonen syns; namnet och förklaringen står i verktygstipset (panels.js) och namnet
- *  läses upp av skärmläsare. extra = fler attribut (t.ex. ' disabled'). */
+ *  läses upp av skärmläsare. extra = fler attribut (t.ex. ' disabled'). name är text; hint är html (<br>, <i>) –
+ *  ett värde ur simuleringen i hint skyddas av den som anropar med `hintText` (util.js). */
 export const ikon = (act, icon, name, hint = '', isOn = false, extra = '') =>
-  `<button class="btn ico${isOn ? ' on' : ''}" data-act="${act}" aria-label="${name}" data-hint="<b>${name}</b>${hint ? `<br>${hint}` : ''}"${extra}>${icon}</button>`;
+  `<button class="btn ico${isOn ? ' on' : ''}" data-act="${act}" aria-label="${attr(name)}" data-hint="<b>${hintText(name)}</b>${hint ? `<br>${hint}` : ''}"${extra}>${icon}</button>`;
 /** @param {Elevator} e */
 export function carActs(e) {
   const b = [];
-  b.push(e.off ? ikon(`car:off:${e.id}`, '▶', 'Sätt i drift', sv`${e.name} tar nya resenärer igen`) : ikon(`car:off:${e.id}`, '⏸', 'Ta ur drift', sv`${e.name} lämnar av dem som är ombord och tar inga nya`));
+  b.push(e.off ? ikon(`car:off:${e.id}`, '▶', 'Sätt i drift', hintText(sv`${e.name} tar nya resenärer igen`)) : ikon(`car:off:${e.id}`, '⏸', 'Ta ur drift', hintText(sv`${e.name} lämnar av dem som är ombord och tar inga nya`)));
   if (e.mode === 'normal' && !e.serviceAsap && !e.hold && LOC.started) b.push(ikon(`level:${e.id}`, '🛠️', 'Beställ service', 'Hissteknikern kommer direkt, även på dagen'));
   if (!S.power && e.mode === 'normal' && e.passengers.length && !(e.state === 'doors' && e.door >= 0.95))
     b.push(`<button class="btn xs hot2" data-act="pow:rescue:${e.id}" ${canRescue(e) ? '' : 'disabled'}>🔋 Nödsänk (${e.passengers.length})</button>`);
@@ -204,7 +205,7 @@ export function logHtml() {
   const rows = S.log.filter(l => f === 'all' || keep(l)).slice(0, 80);
   return rows.map(l =>
     `<div class="le k-${l.kind}${l.pid != null && l.pid === sid ? ' sel' : ''}"${l.pid != null ? ` data-pid="${l.pid}"` : ''}>`
-    + `<span class="lt">${l.time}</span>${l.color ? `<span class="ld" style="background:${l.color}"></span>` : ''}<span>${esc(l.text)}</span></div>`).join('')
+    + `<span class="lt">${esc(l.time)}</span>${l.color ? `<span class="ld" style="background:${attr(l.color)}"></span>` : ''}<span>${esc(l.text)}</span></div>`).join('')
     || '<div class="le">–</div>';
 }
 /** dagens siffror i korthet: betyg, resor, väntande och snittväntan */
@@ -326,7 +327,7 @@ export function incidentHtml() {
     const amb = crew.find(p => p.cargo && p.cargo.kind.startsWith('bår')) || crew[0];
     const on = amb && VIEW.camSel && LOC.sel === amb;
     info(`medic-${Math.round(A.t0)}`, 'medic', '🚑 Ambulans', what + how,
-      (amb ? `<button class="btn xs${on ? ' on' : ''}" data-act="person:${amb.id}" aria-label="Följ ambulansen" data-hint="<b>${on ? 'Följer ambulansen' : 'Följ ambulansen'}</b><br>${on ? 'Sluta följa' : 'Följ'} ${esc(amb.name)} med båren">📹</button>` : '')
+      (amb ? `<button class="btn xs${on ? ' on' : ''}" data-act="person:${amb.id}" aria-label="Följ ambulansen" data-hint="<b>${on ? 'Följer ambulansen' : 'Följ ambulansen'}</b><br>${hintText(on ? sv`Sluta följa ${amb.name} med båren` : sv`Följ ${amb.name} med båren`)}">📹</button>` : '')
       + `${ikon(`show:${A.floor}`, '📍', 'Visa våningen', 'Kameran går dit ambulansen ska')}${V ? `${ikon(`follow:${V.id}`, '📦', 'Följ varuhissen', 'Kameran följer varuhissen')}` : ''}`);
   }
   for (const n of S.notices) {
@@ -334,9 +335,10 @@ export function incidentHtml() {
     if (S.t - n.t0 > (n.kind === 'day' ? NOTICE_DAY_S : NOTICE_S)) continue;
     const svcCar = n.act && n.act.startsWith('level:') ? S.elevators[+n.act.split(':')[1]] : null;
     const svc = svcCar ? serviceStatus(svcCar) : null;
-    const acts = (n.car !== null ? `${ikon(`follow:${n.car}`, '📹', 'Visa hissen', 'Kameran följer hissen')}` : n.floor !== null ? `${ikon(`show:${n.floor}`, '📍', 'Visa våningen', 'Kameran går till våningen')}` : '')
-      + (n.act && !svc ? `<button class="btn xs" data-act="${n.act}">${n.actLabel}</button>` : '');
-    info(`n${n.id}`, n.kind, esc(n.title), esc(n.text) + (svc ? `<div class="svc">${esc(svc)}</div>` : ''), acts);
+    // (rutorna följer med ögonblicksbilden från servern: allt ur dem escapas innan det blir html)
+    const acts = (n.car !== null ? `${ikon(`follow:${attr(n.car)}`, '📹', 'Visa hissen', 'Kameran följer hissen')}` : n.floor !== null ? `${ikon(`show:${attr(n.floor)}`, '📍', 'Visa våningen', 'Kameran går till våningen')}` : '')
+      + (n.act && !svc ? `<button class="btn xs" data-act="${attr(n.act)}">${esc(n.actLabel)}</button>` : '');
+    info(`n${attr(n.id)}`, attr(n.kind), esc(n.title), esc(n.text) + (svc ? `<div class="svc">${esc(svc)}</div>` : ''), acts);
   }
   // (brand och strömavbrott sist – late i registret)
   for (const u of incUi()) if (u.card && u.late) u.card(h, parts);
@@ -354,7 +356,7 @@ const hint = html => `<div class="inc-hint">${html}</div>`;
  * @param {string} act @param {string} txt @param {{ on?: boolean, off?: boolean, why?: string, size?: string }} [o]
  */
 const choice = (act, txt, o = {}) => `<button class="btn ${o.size || 'sm'}${o.on ? ' on' : ''}" data-act="${act}"${o.off ? ' disabled' : ''}`
-  + `${o.why ? ` data-hint="${o.why}"` : ''}>${txt}</button>`;
+  + `${o.why ? ` data-hint="${hintText(o.why)}"` : ''}>${txt}</button>`;
 /** kameran på hissen e @param {{ id: number }} e */
 const followCar = (e, name = 'Visa hissen') => ikon(`follow:${e.id}`, '📹', name, 'Kameran följer hissen');
 /** ett kort i incidentrutan: incidenter (alert) kan åtgärdas, informationsrutor (closable) bara stängas */
@@ -432,7 +434,7 @@ export function rosterHtml() {
 export function personHtml(p) {
   const [label, col] = stateInfo(p);
   let role = p.kind === 'emp' ? sv`Anställd · ${FL[p.home].name} (${fl(p.home)})${p.overtime ? ' · jobbar över' : ''}`
-    : p.kind === 'res' ? residentDesc(p) : p.vip ? 'VIP-besök med helikopter 🚁' : p.role ? ROLE_NAMES[p.role] : 'Besökare';
+    : p.kind === 'res' ? residentDesc(p) : p.vip ? 'VIP-besök med helikopter 🚁' : p.role ? ROLE_NAMES[p.role] || p.title || 'Besökare' : 'Besökare';
   if (p.cast) role = sv`★ Stamgäst · ${p.title}`;
   if (p.crewId) role = `${CREW_BY[p.crewId].icon} ${p.title}`;
   else if (p.role === 'arbetsledare') role = `🦺 ${p.title}`;
@@ -488,7 +490,7 @@ export function personHtml(p) {
     + `<div class="tk-line"><b>SYFTE</b><span>${esc(why)}</span></div><div class="tk-line"><b>LÄGE</b><span>${esc(now)}</span></div>`
     + `<div class="tk-line"><b>LOGIK</b><span>${logic}</span></div>`
     + `<div class="tk-line"><b>IDAG</b><span>${p.trips} resor · väntat ${Math.round(p.totalWait)}s · åkt ${Math.round(p.totalRide)}s${p.smoked ? ' · 💨 fick rök' : ''}</span></div>`
-    + `<div class="tk-hist">${p.hist.slice(0, 12).map(h => `<div><span>${h.time}</span>${esc(h.text)}</div>`).join('')}</div></div>`;
+    + `<div class="tk-hist">${p.hist.slice(0, 12).map(h => `<div><span>${esc(h.time)}</span>${esc(h.text)}</div>`).join('')}</div></div>`;
 }
 /** porträttet: pixelfiguren framifrån, förstorad 5 gånger (huvud och överkropp syns) @param {Person} p */
 export function drawPortrait(p) {

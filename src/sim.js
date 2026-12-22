@@ -92,23 +92,28 @@ function makeSchedule() {
 }
 export function spawnTick(dt) {
   const h = hour();
-  if (S.fire) return; // vid brand släpps ingen in
-  for (const ev of S.sched) if (!ev.done && h >= ev.at) { ev.done = true; SCHED_RUN[ev.kind](ev.arg); }
-  if (S.people.length >= MAXP) return;
+  // (vid brand släpps ingen in: schemat väntar tills den är över)
+  if (!S.fire) for (const ev of S.sched) if (!ev.done && h >= ev.at) { ev.done = true; SCHED_RUN[ev.kind](ev.arg); }
+  // Vid brand eller fullt hus blir ankomsterna inte av – men slumptalen dras ändå (ghost), för hur länge branden
+  // varar och hur många som är kvar i huset beror på styrlogiken: alla styrlogiker ska se samma dygn efteråt.
+  const ghost = !!S.fire || S.people.length >= MAXP;
   // en del av de anställda kommer med tunnelbanan i stället (train.js tar med dem)
-  if (EMP.rng() < arrivalRate(h) * (STATION >= 0 ? 1 - TRAIN_SHARE : 1) * dt) spawnEmployee();
+  if (EMP.rng() < arrivalRate(h) * (STATION >= 0 ? 1 - TRAIN_SHARE : 1) * dt) spawnEmployee(null, ghost);
   const lunch = h >= 11.2 && h < 12.8;
   let v = h >= 9 && h < 17 ? 0.045 : 0;
   if (lunch) v += 0.07;
   // besökarna räknas per speltimme (pace): ett längre dygn ger inte fler besökare, bara glesare
   const pc = pace(h);
   v *= ARRIVAL_MUL * pc;
-  if (VIS.rng() < v * dt) spawnVisitor(LOBBY, -30, lunch && VIS.rng() < 0.7 ? CAFE : null);
+  if (VIS.rng() < v * dt) spawnVisitor(LOBBY, -30, lunch && VIS.rng() < 0.7 ? CAFE : null, null, ghost);
+  // dit man ska måste ha öppet en stund till (som i spawnVisitor) – annars kommer ingen med det ärendet
+  const openFor = f => floorOpen(f, h) && floorOpen(f, h + 1.2);
   // hundägarna till hundsalongen
-  if (SPA >= 0 && floorOpen(SPA, h) && floorOpen(SPA, h + 1.2) && DOG.rng() < 0.02 * pc * dt) spawnDogOwner();
+  if (SPA >= 0 && openFor(SPA) && DOG.rng() < 0.02 * pc * dt) spawnDogOwner(ghost);
   // turister åker panoramahissen upp till takterrassen
-  if (ROOF >= 0 && h >= 9.5 && h < 19 && TOUR.rng() < 0.02 * pc * dt) spawnVisitor(LOBBY, -30, ROOF, 'Utsikt från takterrassen');
-  if (h >= 17 && h < 20.5 && GYM.rng() < 0.03 * pc * dt) spawnVisitor(LOBBY, -30, floorWith('aerobic'), 'Kvällspass på Svettis');
+  if (ROOF >= 0 && h >= 9.5 && h < 19 && openFor(ROOF) && TOUR.rng() < 0.02 * pc * dt) spawnVisitor(LOBBY, -30, ROOF, 'Utsikt från takterrassen', ghost);
+  const gym = floorWith('aerobic');
+  if (h >= 17 && h < 20.5 && openFor(gym) && GYM.rng() < 0.03 * pc * dt) spawnVisitor(LOBBY, -30, gym, 'Kvällspass på Svettis', ghost);
 }
 // Nattläge (Smart, Rusning, Energisnål): överflödiga hissar somnar i entrén för att spara energi och vaknar vid kö.
 // Energisnål låter dessutom lediga hissar sova dygnet runt, där de står.

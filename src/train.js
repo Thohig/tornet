@@ -34,14 +34,17 @@ export function headway(h) {
 /** finns det fler tåg i dag? */
 export const trainsRunning = (h = hour()) => STATION >= 0 && h >= FIRST_H - 0.3 && h < LAST_H;
 
-/** Tåget vid perrongen (S.train): läge och fart, tid i läget, hur många som ska av (n, varav emp anställda) och har klivit av
- * @typedef {{ x: number, v: number, state: 'in'|'stop'|'out', t: number, off: number, spawned: number, n: number, emp?: number, nextOff?: number }} Train */
+/** Tåget vid perrongen (S.train): läge och fart, tid i läget, hur många som ska av (n, varav emp anställda) och har klivit av.
+ * all/empAll = hur många tåget hade med sig innan brand eller fullt hus strök några: slumptalen dras för alla (se arrive)
+ * @typedef {{ x: number, v: number, state: 'in'|'stop'|'out', t: number, off: number, spawned: number, n: number, emp?: number, nextOff?: number,
+ *   all?: number, empAll?: number }} Train */
 export function trainReset() {
   S.train = null;
   S.trainNext = 0; // första tåget går när klockan når FIRST_H
   S.trainDone = false;
   S.trainLast = null;
   S.trainDelay = null;
+  S.trainOwed = 0;
 }
 
 /**
@@ -51,6 +54,9 @@ export function trainReset() {
 export function trainTick(dt, rate) {
   if (STATION < 0) return;
   const h = hour();
+  // tågets andel av dem som annars hade kommit genom entrén samlas längs linjen steg för steg, med den takt som gäller
+  // just då – efter ett långt uppehåll (tunnel.js, en försening) kommer rusningens folk i klump, även om rusningen är över
+  S.trainOwed = (S.trainOwed || 0) + rate(h) * TRAIN_SHARE * dt;
   // (står ett tåg inne eller är på väg in är det det som är det sista: först när det har kört är det slut)
   if (!S.trainDone && h >= LAST_H && (!S.train || S.train.state === 'out')) lastTrainGone();
   const T = S.train;
@@ -66,11 +72,13 @@ export function trainTick(dt, rate) {
     const left = TRAIN_X0 - T.x;
     T.v = Math.max(18, Math.min(VMAX_T, left * 2.2));
     T.x = Math.min(TRAIN_X0, T.x + T.v * dt);
-    if (T.x >= TRAIN_X0) arrive(T, h, rate);
+    if (T.x >= TRAIN_X0) arrive(T, h);
   } else if (T.state === 'stop') {
     // dörrarna öppnas: först kliver folk av, sedan på
-    if (T.t >= OPEN_AT && T.spawned < T.n && S.t >= (T.nextOff || 0)) {
-      T.spawned++; T.nextOff = S.t + rand(0.15, 0.4);
+    if (T.t >= OPEN_AT && T.spawned < (T.all ?? T.n) && S.t >= (T.nextOff || 0)) {
+      // (en stor klump kliver av tätare, genom alla dörrar på en gång: alla ska hinna av innan dörrarna stängs)
+      const all = T.all ?? T.n, quick = Math.min(1, (DWELL - OPEN_AT - CLOSE_BEFORE) / (all * 0.275));
+      T.spawned++; T.nextOff = S.t + rand(0.15, 0.4) * quick;
       alight(T);
     }
     if (T.t >= OPEN_AT + 0.6) board();
@@ -87,39 +95,42 @@ export function trainDoors(T = S.train) {
   const a = (T.t - OPEN_AT + 0.4) / 0.4, b = (DWELL - CLOSE_BEFORE + 0.4 - T.t) / 0.4;
   return Math.max(0, Math.min(1, a, b));
 }
-/** tåget står vid perrongen: hur många som kliver av beror på tiden på dygnet */
-function arrive(T, h, rate) {
+/** tåget står vid perrongen: hur många som kliver av beror på hur många som har samlats sedan förra tåget */
+function arrive(T, h) {
   T.state = 'stop'; T.t = 0; T.v = 0;
   S.stats.trains++;
-  // tidtabellen räknas från ankomst till ankomst; med sig har tåget dem som samlats sedan förra tåget
-  const since = S.trainLast !== null ? S.t - S.trainLast : headway(h);
+  // tidtabellen räknas från ankomst till ankomst
   S.trainLast = S.t; S.trainNext = S.t + headway(h);
-  if (S.fire) { T.n = 0; log('🚇 Tåget stannar men ingen kliver av – brandlarm i huset', 'alert'); return; }
-  // anställda: tågets andel av det som annars hade kommit genom entrén sedan förra tåget
-  const emp = rate(h) * TRAIN_SHARE * since * rand(0.7, 1.3);
+  // Slumptalen dras före villkoren (brand, fullt hus): de beror på styrlogiken, och alla styrlogiker ska se samma dygn.
+  // anställda: tågets andel av det som annars hade kommit genom entrén sedan förra tåget (S.trainOwed)
+  const emp = Math.round((S.trainOwed || 0) * rand(0.7, 1.3));
+  S.trainOwed = 0;
   // besökare dagtid (en del går bara igenom huset upp till gatan)
   const vis = h >= 9 && h < 19 ? randi(0, 3) : h >= 19 && h < 23 ? randi(0, 1) : 0;
-  T.emp = Math.round(emp); T.n = T.emp + vis;
-  T.n = Math.max(0, Math.min(T.n, MAXP - S.people.length));
-  T.emp = Math.min(T.emp, T.n);
+  T.empAll = emp; T.all = emp + vis;
+  if (S.fire) { T.emp = 0; T.n = 0; log('🚇 Tåget stannar men ingen kliver av – brandlarm i huset', 'alert'); return; }
+  T.n = Math.max(0, Math.min(T.all, MAXP - S.people.length));
+  T.emp = Math.min(emp, T.n);
   if (T.n > 0) log(sv`🚇 Tåget stannar på ${fl(STATION)} – ${T.n} kliver av`, 'sys');
 }
-/** en person kliver av vid en av dörrarna */
+/** en person kliver av vid en av dörrarna (de första n; resten blev inte av – slumptalen dras ändå, se arrive) */
 function alight(T) {
   const door = TRAIN_DOORS[randi(0, TRAIN_DOORS.length - 1)];
   const x = T.x + door * TRAIN_LEN + rand(-6, 6);
+  const i = T.spawned - 1, ghost = i >= T.n;
   let p;
-  if (T.off < T.emp) p = spawnEmployee(x);
+  if (i < (T.empAll ?? T.emp ?? 0)) p = spawnEmployee(x, ghost);
   else {
     const h = hour();
     // dagtid: en del går upp till caféet, resten till ett ärende i huset eller rakt upp till gatan
-    p = spawnVisitor(STATION, x, h >= 11 && h < 13.5 && floorOpen(CAFE, h) && rng() < 0.4 ? CAFE : null, null);
+    p = spawnVisitor(STATION, x, h >= 11 && h < 13.5 && floorOpen(CAFE, h) && rng() < 0.4 ? CAFE : null, null, ghost);
     if (p) {
       if (p.goal !== LOBBY) p.exitFloor = STATION;
       else p.why = 'Genväg från tunnelbanan upp till gatan';
       pev(p, sv`Kliver av tåget · ${p.why}`);
     }
   }
+  if (ghost) return;
   T.off++;
   if (p) { p.fromTrain = true; S.stats.trainIn++; }
 }

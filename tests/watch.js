@@ -34,7 +34,7 @@ export function spot(e, p, text) {
 export function makeWatcher() {
   const w = { passes: 0, maxRide: 0, maxWait: 0, n: 0, overweight: 0, maxKg: 0, bypassBroken: 0, prev: [],
     outOfRange: 0, wrongDoor: 0, liftPass: 0, railClash: 0, moveBad: 0, badLeg: 0, badFreight: 0, vipMixed: 0, vipSet: [], selfDest: 0, brokenUse: 0, snapUse: 0, prevSnapN: [], holdBoard: 0, prevN: [], prevHold: [],
-    jumps: 0, orphanService: 0, techClash: 0, badReserved: 0, dupNames: 0, dupEx: '', idleWait: new Map(), idleWaitMax: 0, badPlatform: 0,
+    jumps: 0, orphanService: 0, orphanHold: 0, holdT: [], techClash: 0, badReserved: 0, dupNames: 0, dupEx: '', idleWait: new Map(), idleWaitMax: 0, badPlatform: 0,
     deadAssign: new Map(), deadAssignMax: 0, deadAssignEx: '', prevMode: [], prevFM: [], late: [],
     // dockhuset: hur länge någon har suttit instängd, och hur länge en incident har pågått
     maxTrap: 0, maxStorm: 0, maxFire: 0, maxOutage: 0,
@@ -117,6 +117,9 @@ export function makeWatcher() {
       if (Math.abs(b - a) > VMAX * DT + 1e-6) w.hit('jumps', e, null, `hoppade från ${a.toFixed(3)} till ${b.toFixed(3)}`);
       // en hiss på service har alltid en tekniker som jobbar med den
       if (e.mode === 'service' && !techOf(e)) w.hit('orphanService', e, null, 'på service utan tekniker');
+      // en hiss på väg till service (e.hold) har en tekniker som har tagit den – annars står den ur trafik tills nästa natt
+      w.holdT[i] = e.hold && e.techId === null && e.mode !== 'service' ? (w.holdT[i] ?? 0) + 1 : 0;
+      if (w.holdT[i] === 30) w.hit('orphanHold', e, null, 'på väg till service utan tekniker i en sekund');
       // reserverade platser = de som är på väg in genom dörren
       if (e.reserved !== S.people.filter(p => p.state === 'boarding' && p.car === e).length) w.hit('badReserved', e, null, `e.reserved = ${e.reserved} stämmer inte med de som kliver på`);
       // Återgår hissen till normal drift mitt i farten (återkallning/nödsänkning avbruten) hinner den inte bromsa till

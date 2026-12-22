@@ -19,7 +19,7 @@ import { VIEW } from './view.js';
 import { extraActions, followPerson, unfollow } from './input.js';
 import { setTour } from './panels.js';
 import { soundOn } from './sound.js';
-import { esc } from './util.js';
+import { esc, hintText } from './util.js';
 import { getLang, tr } from './lang.js';
 import { sv } from './sv.js';
 import { LOC } from './local.js';
@@ -101,7 +101,7 @@ const deskGuide = () => CREW.filter(c => c.guide).map(c => crewPerson(c.id)).fin
 function paint() {
   const v = S.visning;
   if (!v && !U.offer) { if (U.key) { U.key = ''; setTour(null); } return; }
-  const btn = (a, t, hint, cls = '', dis = false) => `<button class="btn xs ${cls}" data-act="visning:${a}" data-hint="${hint}"${dis ? ' disabled' : ''}>${t}</button>`;
+  const btn = (a, t, hint, cls = '', dis = false) => `<button class="btn xs ${cls}" data-act="visning:${a}" data-hint="${hintText(hint)}"${dis ? ' disabled' : ''}>${t}</button>`;
   let who = guideName(), head = '🛎️ Rundvisning', say = '', nav = '', dots = '', focus = [], spot = [], key = '';
   if (!v) {
     key = 'offer';

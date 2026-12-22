@@ -9,6 +9,11 @@ export const ARR = d => (d > 0 ? '▲' : d < 0 ? '▼' : '•');
 /** våningens etikett (E, 1, 2 … eller P1, T) */
 export const fl = f => LABELS[Math.round(f)] ?? String(f);
 export const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+/** text som värde i ett html-attribut: som esc, och citattecknen (ett värde ur simuleringen eller från servern får inte ta sig ur attributet) */
+export const attr = s => esc(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+/** text i verktygstipset (data-hint): tipset läses som html (panels.js showTip), så attributets värde avkodas två gånger –
+ * texten skyddas därför två gånger och kan aldrig bli html. Fast html i tipset (<b>, <br>) skrivs som förut. */
+export const hintText = s => attr(esc(s));
 export function hex2rgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
 export function mix(a, b, t) {
   const A = hex2rgb(a), B = hex2rgb(b);

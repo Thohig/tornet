@@ -26,7 +26,7 @@ import { FL, floorY, FLOORS, HATCH_FLOORS, INNER_X1, LOBBY, ROOF, TERRACE_F } fr
 import { S, incidentOver, log } from './state.js';
 import { HAS_TOWER, PARK_Y, TERRACE_Y, WIND_STOP, hatchY } from './hoist.js';
 import { windAt } from './weather.js';
-import { callJanitor, dutyDone, moveDuty, onDuty } from './crew.js';
+import { atPost, callJanitor, dutyDone, moveDuty, onDuty } from './crew.js';
 import { makePerson, pev, pn, releaseSpot, setTrip } from './people.js';
 import { inFireZone } from './dispatch.js';
 import { incidentStarted } from './incidents.js';
@@ -120,6 +120,9 @@ export function gondolaTick(dt) {
   if (!h) { finish(G, null, ''); return; }
   if (!G.how && S.t - G.t0 >= GONDOLA_DEFAULT_S) setGondolaHow(G.hatchF >= 0 && !gondolaWindy() ? 'hatch' : 'crank', 'hasse');
   if (!G.how) return;
+  // Hasse är inte kvar i gondolen: en brand utrymde honom, och han är i en hiss, i trappan eller på gatan. Räddningen
+  // väntar tills han är tillbaka på posten – annars flyttas han dit mitt i en resa (och blir kvar i hissens lista)
+  if (!atPost(h)) return;
   if (G.how === 'rope') { ropeTick(G, C, h, dt); return; }
   // vaktmästaren: ringas in om ingen har uppdraget
   let jan = S.people.find(p => p.id === G.jan && !p.dead) || null;

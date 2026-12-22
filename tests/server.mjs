@@ -120,6 +120,18 @@ try {
   }
   await sleep(300);
   check(server?.exitCode === null && !!await health().catch(() => null), 'nekade anslutningar som bryts direkt fäller inte servern');
+  // en ogiltig (omaskerad) ram i samma skrivning som huvudet stänger anslutningen redan i handskakningen: den får
+  // inte ligga kvar och räknas mot gränsen per adress (TORNET_MAX_PER_IP = 100 här)
+  for (let i = 0; i < 110; i++) {
+    await new Promise(res => {
+      const s = connect(PORT, '127.0.0.1', () => s.write(Buffer.concat([Buffer.from('GET /tornet HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\n'
+        + 'Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: http://localhost\r\n\r\n'),
+      Buffer.from([0x81, 0x01, 0x41])])));
+      s.on('error', () => {}); s.on('data', () => {}); s.on('close', () => res(0));
+      setTimeout(() => { s.destroy(); res(0); }, 3000);
+    });
+  }
+  check(await upgradeStatus('http://localhost') === 101, 'anslutningar som stängs redan i handskakningen räknas inte mot gränsen per adress');
   // gränserna per IPv6-adress gäller en hel /64, hur adressen än är förkortad
   check(ipKey('2001:db8::1:2:3:4') === ipKey('2001:db8::5:6:7:8') && ipKey('2001:db8::1') === ipKey('2001:db8:0:0:9::')
     && ipKey('2001:db8:1:2:3::4') === '2001:db8:1:2' && ipKey('2001:db8:1:3::4') !== ipKey('2001:db8:1:2::4') && ipKey('192.0.2.7') === '192.0.2.7',
@@ -204,6 +216,20 @@ try {
   for (const c of [back, taken, made]) c.ws.close();
   for (let i = 0; i < 20; i++) tell(c1, { do: 'act', name: 'chief', args: [true] });
   check(!!await until(() => c1.ev.some(e => e.ev === 'err' && e.code === 'many')), 'för många åtgärder i följd släpps inte igenom');
+  // en som öser meddelanden: nya namn sänds inte till alla gång på gång, och den som fortsätter kopplas bort
+  const flood = light(), seer = light();
+  await until(() => flood.state === 'inne' && seer.state === 'inne');
+  await sleep(300);
+  const seen0 = seer.msgs.filter(m => m.t === 'players').length;
+  for (let i = 0; i < 2000; i++) flood.ws.send('{"t":"rename"}');
+  await until(() => flood.closed, 5000);
+  await sleep(300);
+  // (ett nytt namn och att den gick: två listor, inte tvåtusen)
+  const seenN = seer.msgs.filter(m => m.t === 'players').length - seen0;
+  check(flood.closed && seenN >= 1 && seenN <= 3 && flood.msgs.filter(m => m.t === 'name').length === 1,
+    `en som öser meddelanden kopplas bort, och de andra får inte en namnlista per meddelande (${seenN} listor för 2000 namnbyten)`);
+  seer.ws.close();
+  await until(async () => (await health()).spelare === 2);
   // fält som inte går att göra om till text (ett objekt utan fungerande toString) får inte fälla servern
   const hostile = light();
   await until(() => hostile.state === 'inne');
@@ -365,12 +391,14 @@ try {
     let t = Date.UTC(2027, 0, 1, 12);
     const h = new House({ dir, seed: 4, tempo: 'kort', log: () => {}, now: () => new Date(t) });
     for (let d = 0; d < 430; d++) { t += 86400000; h.turn(0.1); h.snapshot(); }
+    const newest = S.step;
     h.close();
     const files = fs.readdirSync(join(dir, 'arkiv'));
     const step = S.step;
     fs.writeFileSync(join(dir, 'hus.json.gz'), 'trasig');
     const h2 = new House({ dir, log: () => {} });
-    const back = h2.restored && S.step <= step && S.step > 0;
+    // (arkivets nyaste är dygnets första bild – inte månadens, som är månadens äldsta)
+    const back = h2.restored && S.step <= step && S.step > 0 && S.step === newest;
     h2.close();
     fs.writeFileSync(join(dir, 'hus.json.gz'), 'trasig');
     for (const f of fs.readdirSync(join(dir, 'arkiv'))) fs.writeFileSync(join(dir, 'arkiv', f), 'trasig');

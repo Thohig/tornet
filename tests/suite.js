@@ -49,7 +49,10 @@ import { onPlatform, tunnelPossible } from '../src/tunnel.js';
 import { panicPossible } from '../src/panic.js';
 import { balloons, partyPossible } from '../src/party.js';
 import { BOILER_STAND, DOCK, TERRACE_F, SPOTS, floorY } from '../src/config.js';
-import { reproQuery, fastForward } from '../src/repro.js';
+import { reproQuery, parseRepro, fastForward, MAX_T } from '../src/repro.js';
+import { ledW } from '../src/pixart.js';
+import { EVENT_NAMES, allowedServer, cleanMsg } from '../src/netsafe.js';
+import { attr, hintText } from '../src/util.js';
 import { stateInfo } from '../src/describe.js';
 import { STATS, saveDay, summaryHtml } from '../src/summary.js';
 import { LOC } from '../src/local.js';
@@ -433,6 +436,38 @@ test('Brandkåren utan brandhiss (strömavbrott): brandmännen springer i trappa
   assert(!S.fire, 'branden släcktes aldrig');
   assert(S.stats.smoked >= 0 && S.brigade && S.brigade.car === null, 'brandkåren fick en brandhiss trots strömavbrottet');
   return `släckt efter ${Math.round(S.t)} s (senast ${FF_ATTACK_S} s efter att kåren kom)`;
+});
+test('Brandkåren: varuhissen med folk ombord blir brandhiss – de släpps av först och brandmännen får sin hiss', () => {
+  const out = [];
+  // (utan återkallning kör korgen dit de skulle; en återkallad korg långt hemifrån släpper av dem i hemvåningen)
+  for (const [seed, auto] of /** @type {[number, boolean][]} */ ([[3, false], [4, true]])) {
+    sim(seed); runUntil(9);
+    const V = S.elevators.find(e => e.freight);
+    const far = () => (V.state === 'moving' && (!auto || Math.abs(V.pos - V.home) > 5)
+      ? V.passengers.find(p => p.dest >= LOBBY + 6 && p.dest - V.pos > 3) : undefined);
+    let g = 0;
+    while (!far() && ++g < 1500 / DT) step(DT);
+    const P = far();
+    assert(P, `frö ${seed}: ingen åkte varuhissen högt upp`);
+    const w = watcher();
+    startFire(P.dest, auto); S.fire.brigadeAt = S.t + 0.5; // (brandkåren kommer medan korgen är på väg)
+    const t0 = S.t;
+    let rode = false, off = null, still = 0;
+    g = 0;
+    while (S.fire && ++g < 200 / DT) {
+      const b = w.before(); step(DT); w.check(b);
+      if (V.passengers.some(p => p.ff)) rode = true;
+      if (off === null && !V.passengers.includes(P)) off = S.t - t0;
+      if (V.ffCar && V.state === 'idle' && V.passengers.length) still++;
+    }
+    assert(S.brigade && S.brigade.car === V.id, `frö ${seed}: varuhissen blev aldrig brandhiss`);
+    assert(off !== null && off < 30, `frö ${seed}: ${P.name} satt kvar i brandhissen (${off === null ? 'hela branden' : `${Math.round(off)} s`})`);
+    assert(still < 1 / DT, `frö ${seed}: brandhissen stod still med folk i ${Math.round(still * DT)} s`);
+    assert(rode, `frö ${seed}: brandmännen fick aldrig brandhissen`);
+    assert(w.passes === 0 && w.badLeg === 0 && w.intoFire === 0, `frö ${seed}: regelbrott under branden`);
+    out.push(`${auto ? 'återkallad' : 'normal drift'}: av efter ${Math.round(off)} s`);
+  }
+  return out.join(' · ');
 });
 test('Brandkåren: brand strax ovanför entrén – brandmännen springer upp och släcker (går inte rakt ut igen)', () => {
   const out = [];
@@ -995,6 +1030,28 @@ test('Nattservice som avbryts (teknikern utryms vid brand): hissen fastnar inte 
   assert(e.mode === 'normal' && !e.hold, `${e.name} står kvar i läget ${e.mode} (hold ${e.hold}) utan tekniker`);
   return `${e.name} i trafik igen ${Math.round(g * DT)} s efter branden`;
 });
+test('Nattservice: teknikern utryms medan hissen är återkallad – hissen står inte kvar ”på väg till service” efter branden', () => {
+  sim(5, { tempo: 'kort' });
+  for (const e of S.elevators) e.wear = 0.01;
+  runUntil(21.2);
+  const H = S.elevators.find(e => e.name === 'H1');
+  H.wear = 0.5;
+  let g = 0;
+  while (!(H.hold && H.techId !== null) && ++g < 120 / DT) step(DT);
+  assert(H.hold && H.techId !== null, 'ingen tekniker tog nattservicen');
+  const w = watcher();
+  startFire(H.home - 3); // hemvåningen hamnar i brandzonen – teknikern utryms och hissen återkallas
+  let lost = false;
+  g = 0;
+  while (S.fire && ++g < 300 / DT) {
+    const b = w.before(); step(DT); w.check(b);
+    if (H.techId === null && (H.mode === 'recall' || H.mode === 'locked')) lost = true;
+  }
+  run(3, w);
+  assert(lost, 'teknikern släppte aldrig hissen medan den var återkallad (testet prövar inget)');
+  assert(w.orphanHold === 0 && !(H.hold && H.techId === null), `${H.name} står på väg till service utan tekniker (läge ${H.mode})`);
+  return `${H.name}: ${H.hold ? 'en tekniker har tagit den igen' : 'i trafik igen'} efter branden`;
+});
 
 // ---------- Trappan ----------
 test('Trappan: korta resor går ibland till fots, långa resor och tung last aldrig', () => {
@@ -1254,6 +1311,28 @@ test('Hissetikett: folk avstår från trånga hissar, och turistgruppen tränger
   const group = S.people.filter(p => p.tour);
   assert(group.length === TOUR_N + 1 && group.every(p => p.space === 9), 'turisterna bryr sig om trängsel');
   return `${crowdSkips} avstod från en trång hiss och ${holds} höll upp dörren i morgonrusningen`;
+});
+test('Hissetikett: den som avstod en trång hiss omfördelas inte tillbaka till den', () => {
+  let shunned = 0, back = 0;
+  for (const seed of some([74, 75, 76, 77, 78], 3)) {
+    sim(seed);
+    /** @type {Map<number, number|null>} */
+    const last = new Map(); // hissen var och en hade förra steget, så länge p.avoid gäller
+    while (hour() < 10.3) {
+      step(DT);
+      for (const p of S.people) {
+        if (p.state !== 'wait' || p.avoid === undefined) { last.delete(p.id); continue; }
+        const was = last.get(p.id);
+        if (was === undefined) shunned++;
+        // (från en annan hiss till den undvikna = omfördelningen; utan hiss får hen ta den om ingen annan finns)
+        else if (was !== null && was !== p.avoid && p.assigned === p.avoid) back++;
+        last.set(p.id, p.assigned);
+      }
+    }
+  }
+  assert(shunned > 0, 'ingen avstod en hiss (testet prövar inget)');
+  assert(back === 0, `${back} av ${shunned} flyttades tillbaka till hissen de just avstod`);
+  return `${shunned} avstod eller fick kliva av – ingen flyttades tillbaka`;
 });
 test('Stadsturen: guiden räknar in gruppen vid varje stopp, och bussen går med dem som hann', () => {
   const ROOF = floorWith('roof');
@@ -1626,6 +1705,27 @@ test('Dubbeldäck: däcken stannar samtidigt en våning isär, folk åker rätt 
   assert(upper > 10 && esc > 10, `övre däcket ${upper} resor, rulltrappan ${esc}`);
   return `övre däcket ${upper} resor · rulltrappan ${esc} gånger (tre styrlogiker till 13:00)`;
 });
+test('Tåget i tunneln mitt i rusningen: de som har samlats längs linjen kommer i klump – även när rusningen är över', () => {
+  sim(1, { tempo: 'lang', incLevel: 'av' });
+  runUntil(7.7);
+  while (!tunnelPossible()) step(DT);
+  // ett vanligt tåg i rusningen, att jämföra med
+  let usual = 0;
+  for (let g = 0; g < 60 / DT; g++) { step(DT); if (S.train && S.train.state === 'stop') usual = Math.max(usual, S.train.emp || 0); }
+  while (!tunnelPossible()) step(DT);
+  assert(act('trigger', 'tunnel') === true, 'gick inte att framkalla');
+  const in0 = S.stats.trainIn, t0 = S.t;
+  let g = 0;
+  while (!(S.train && S.train.state === 'stop') && ++g < 600 / DT) step(DT);
+  const T = S.train;
+  assert(T && T.state === 'stop', 'tåget kom aldrig');
+  const sec = Math.round(S.t - t0), emp = T.emp || 0, n = T.n;
+  assert(sec > 60, `tåget stod bara ${sec} s i tunneln`);
+  assert(emp >= 3 * usual && emp >= 15, `bara ${emp} anställda med tåget efter ${sec} s i tunneln (ett vanligt tåg har ${usual})`);
+  while (S.train === T && T.state === 'stop') step(DT);
+  assert(S.stats.trainIn - in0 === n, `${S.stats.trainIn - in0} av ${n} hann kliva av innan tåget gick`);
+  return `${sec} s i tunneln · ${emp} anställda i klump (ett vanligt tåg: ${usual}) · alla ${n} hann av`;
+});
 
 // ---------- Tunnelbanan ----------
 test('Tunnelbanan: tåget lämnar av folk i klump, tar med dem hem och slutar gå efter sista tåget', () => {
@@ -1724,6 +1824,7 @@ function newInvariantFails(w, tag) {
   const f = [];
   if (w.jumps) f.push(`${tag}: en hiss hoppade ${w.jumps} gånger (mer än VMAX·DT på ett steg)`);
   if (w.orphanService) f.push(`${tag}: hiss på service utan tekniker i ${w.orphanService} steg`);
+  if (w.orphanHold) f.push(`${tag}: hiss på väg till service utan tekniker ${w.orphanHold} gånger`);
   if (w.techClash) f.push(`${tag}: två tekniker på samma hiss (eller fler än en extra) i ${w.techClash} steg`);
   if (w.liftPass) f.push(`${tag}: panoramahissen tog passagerare i lastläge ${w.liftPass} steg`);
   if (w.railClash) f.push(`${tag}: last i hissbalken medan putsaren var nere ${w.railClash} steg`);
@@ -1921,6 +2022,15 @@ test('Driftchefen: spelaren tar över ett beslut, och lämnar tillbaka det', () 
   runWhile(() => !!S.storm, 120);
   assert(!S.chief.manual.storm && !S.chief.dec.storm, 'beslutet om stormen ligger kvar när stormen är över');
   return `${chiefDecs().length} beslut av chefen · ${S.chief.log.filter(d => d.by === 'player').length} av spelaren`;
+});
+test('Driftchefen: väljer spelaren själv Rusning är styrlogiken spelarens, inte chefens', () => {
+  sim(5, { chief: true });
+  // chefen har bytt till Rusning i morgonrusningen (strategyTick)
+  S.chief.stratBy = 'chief'; S.strategy = 'peak';
+  act('strategy', 'eco'); act('strategy', 'peak');
+  assert(S.strategy === 'peak' && S.chief.manual.strategy, 'spelarens val gällde inte');
+  assert(S.chief.stratBy === null, `Rusning räknas fortfarande som chefens (${S.chief.stratBy}) – start.js sparar den inte`);
+  return 'stratBy nollställs av spelarens val';
 });
 test('Driftchefen: strömavbrott – reservkraften och auto-räddningen startar av sig själva', () => {
   sim(15, { chief: true }); runUntil(10.2);
@@ -2332,6 +2442,7 @@ test('Arbetsledaren från hissjouren kommer vid ett linbrott och åker när hiss
   let g = 0, stig = null;
   while (!stig && ++g < 120 / DT) { step(DT); stig = S.people.find(p => p.role === 'arbetsledare') || null; }
   assert(stig, 'ingen arbetsledare kom');
+  assert(stig.why.includes(` ${e.name}`), `hissens namn står inte som det heter i arbetsledarens skäl (${stig.why})`);
   g = 0;
   while (!(stig.state === 'office' && stig.floor === jobFloor(e)) && !stig.dead && ++g < 200 / DT) step(DT);
   assert(stig.state === 'office', `${stig.name} kom aldrig fram till hissen`);
@@ -2451,6 +2562,29 @@ test('Slumpströmmar: oberoende per delsystem – ankomsterna beror inte på sty
   // (före sju har ingen incident börjat: slumpens nivå får inte flytta något annat)
   const av = arrivals({ incLevel: 'av' }, 7), kaos = arrivals({ incLevel: 'kaos' }, 7);
   assert(av.at === kaos.at && av.wear === kaos.wear && av.temp === kaos.temp, 'slumpens nivå ändrade ankomsterna, slitaget eller vädret');
+  // efter en brand: hur länge den varar beror på styrlogiken, men de som kommer när den är över är samma personer
+  // på samma sekunder (slumptalen dras även för dem som inte släpps in; schemalagda som väntat ut branden räknas inte)
+  const afterFire = strategy => {
+    sim(3, { strategy, chief: true, incLevel: 'av' });
+    const seen = new Set(), out = [];
+    let lit = false, end = 0;
+    while (hour() < 14) {
+      if (!lit && hour() >= 8) { lit = true; act('trigger', 'fire', 9); assert(S.fire, 'branden gick inte att framkalla'); }
+      step(DT);
+      if (S.fire) end = S.t;
+      for (const p of S.people) if (!seen.has(p.id)) {
+        seen.add(p.id);
+        if (!p.cast && !p.crewId && !p.role && !p.vip && (p.kind === 'emp' || p.kind === 'vis')) out.push({ t: S.t, s: `${S.t.toFixed(2)}:${p.kind === 'emp' ? p.home : p.goal}:${p.kg}` });
+      }
+    }
+    assert(lit && end > 0 && !S.fire, `${strategy}: branden kl 8 tog aldrig slut`);
+    return { out, end };
+  };
+  const fires = ['smart', ...some(['nearest', 'buttons'], 1)].map(afterFire);
+  const last = Math.max(...fires.map(f => f.end)) + 1;
+  const late = fires.map(f => f.out.filter(o => o.t > last).map(o => o.s).join(' '));
+  assert(new Set(fires.map(f => f.end)).size > 1, 'branden varade lika länge med alla styrlogiker – testet prövar inget');
+  assert(late[0].length > 0 && late.every(l => l === late[0]), `ankomsterna efter branden skiljer sig mellan styrlogikerna:\n${late.join('\n')}`);
   return `${streamNames().length} strömmar · ${smart.n} anställda och besökare – samma personer på samma sekunder med smart och närmast · av = kaos före 07`;
 });
 test('Determinism: samma frö och samma spelaråtgärder ger exakt samma dygn (även dag 2)', () => {
@@ -3506,6 +3640,31 @@ test('Slumpströmmar: stamgästerna och hundägarnas ärende är desamma med all
   }
   return out.join(' · ');
 });
+test('Besökare med ett ärende: kvällspasset och takterrassen – ingen får ärendet till ett annat mål när det har stängt', () => {
+  const GYM = floorWith('aerobic'), ROOF = floorWith('roof');
+  const WHY = /** @type {Record<string, number>} */ ({ 'Kvällspass på Svettis': GYM, 'Utsikt från takterrassen': ROOF });
+  let n = 0;
+  for (const seed of some([6, 5, 1], 1)) {
+    sim(seed, { incLevel: 'av' });
+    const seen = new Set();
+    while (hour() < 21) {
+      step(DT);
+      for (const p of S.people) if (!seen.has(p.id)) {
+        seen.add(p.id);
+        if (!(p.why in WHY)) continue;
+        n++;
+        assert(p.goal === WHY[p.why], `frö ${seed} kl ${hour().toFixed(2)}: ${p.name} har ärendet ”${p.why}” men ska till ${fl(p.goal)}`);
+      }
+    }
+  }
+  // ett mål som har stängt: besökaren får ett annat mål, med det målets ärende
+  sim(6, { incLevel: 'av' });
+  runUntil(20.2);
+  const v = spawnVisitor(LOBBY, -30, GYM, 'Kvällspass på Svettis');
+  assert(!v || (v.goal !== GYM && v.why !== 'Kvällspass på Svettis'), `efter stängning: ärendet ”${v && v.why}” till ${v && fl(v.goal)}`);
+  assert(n > 3, `bara ${n} besökare med ett ärende`);
+  return `${n} besökare till Svettis och takterrassen – alla till rätt våning`;
+});
 test('Rulltrappan spärras av: den som är på väg dit vänder och väljer om – ingen kliver in i den avspärrade', () => {
   let walking = 0;
   for (const seed of some([1, 2, 3, 4], 2)) {
@@ -3609,6 +3768,26 @@ test('Utpekat hissfel eller het motor: en hiss som inte längre kan drabbas byts
   tgt.hold = false;
   assert(triggerFault(tgt) === true && (tgt.breakNext || tgt.trapNext || tgt.mode === 'broken'), 'hissen som kan drabbas fick inget fel');
   return 'den utpekade hissen eller ingen';
+});
+test('Brand + spärrad zon strax ovanför entrén: ingen hiss parkerar på en spärrad våning (pendlar inte dit och tillbaka)', () => {
+  const out = [];
+  for (const off of [1, 2]) {
+    sim(7, { tempo: 'kort' }); runUntil(10.5);
+    startFire(LOBBY + off, false); setFireMode('zone');
+    const prev = S.elevators.map(e => e.parkTarget);
+    let parks = 0, bad = '', g = 0;
+    while (S.fire && ++g < 300 / DT) {
+      step(DT);
+      S.elevators.forEach((e, i) => {
+        if (e.parkTarget !== null && prev[i] === null) { parks++; if (!allowedPos(e, e.parkTarget) && !e.zoneLock) bad = `${e.name} till ${fl(e.parkTarget)}`; }
+        prev[i] = e.parkTarget;
+      });
+    }
+    assert(!bad, `brand på ${fl(LOBBY + off)}: ${bad} som är spärrad`);
+    assert(parks < 12, `brand på ${fl(LOBBY + off)}: hissarna fick ${parks} parkeringsmål (pendlar)`);
+    out.push(`${fl(LOBBY + off)}: ${parks} parkeringar`);
+  }
+  return out.join(' · ');
 });
 test('Brand + spärrad zon: dubbeldäckaren får ingen (omfördelning, öppen korg eller hallanrop) när ena däcket skulle stå i zonen', () => {
   const out = [];
@@ -3901,6 +4080,29 @@ test('Stadsturen: den som svimmar ligger kvar till ambulansen och följer inte m
   assert(n > 0, 'ingen turist svimmade');
   return 'den avsvimmade turisten hämtades av ambulansen, gruppen gick vidare';
 });
+test('Stadsturen: efter en kupp eller en brand samlas gruppen igen och turen tar slut', () => {
+  const out = [];
+  for (const how of ['heist', 'fire']) {
+    sim(116, { incLevel: 'av', chief: true }); runUntil(10);
+    assert(act('bus') > 0, `${how}: ingen buss kl 10`);
+    // kuppen kommer medan gruppen är på väg till första stoppet, branden när den står där
+    assert(stepUntil(() => !!S.tour && S.tour.ph === (how === 'fire' ? 'at' : 'go'), 400), `${how}: gruppen kom aldrig i väg`);
+    const T = S.tour;
+    assert(stepUntil(() => act('trigger', how) === true || !!S[how], 60) && stepUntil(() => !!S[how], 300), `${how}: gick inte att framkalla`);
+    let n = 0;
+    stepUntil(() => {
+      n = Math.max(n, S.people.filter(p => p.tour && (how === 'heist' ? p.hostage : p.evac)).length);
+      return !S[how] || (how === 'heist' && S.heist.ph === 'done');
+    }, 1500);
+    assert(n > 0, `${how}: ingen i gruppen drabbades`);
+    assert(stepUntil(() => !S.tour, 900), `${how}: turen tog aldrig slut (${S.tour && S.tour.ph}, stopp ${S.tour && S.tour.si})`);
+    assert(T.aboard + T.missed.length + T.lost.length === TOUR_N + 1, `${how}: ${T.aboard} ombord, ${T.missed.length} missade, ${T.lost.length} tappade – inte ${TOUR_N + 1}`);
+    assert(!S.people.some(p => T.members.includes(p.id) && p.state === 'office'), `${how}: turister står kvar i huset efter att bussen gått`);
+    assert(act('bus') >= 0, `${how}: en ny buss får inte komma`);
+    out.push(`${how === 'heist' ? 'kuppen' : 'branden'}: ${n} drabbade, ${T.aboard} ombord`);
+  }
+  return out.join(' · ');
+});
 test('Brandkåren: är varuhissen avstängd eller blöt springer brandmännen direkt och hinner släcka', () => {
   const out = [];
   for (const how of ['off', 'leak']) {
@@ -3985,6 +4187,30 @@ function gondolaAtHatch(seed) {
   assert(S.gondola.hatchF >= 0, 'gondolen fastnade inte vid en lastlucka');
   return S.gondola;
 }
+test('Fönsterputsaren: utryms Hasse ur gondolen av en brand väntar räddningen tills han är tillbaka', () => {
+  let left = 0;
+  for (const how of ['crank', 'hatch']) {
+    sim(11); runUntil(9);
+    let g = 0;
+    while (!(S.gondola && (how === 'crank' || S.gondola.hatchF >= 0)) && ++g < 3000 / DT) { S.gondola = null; act('trigger', 'gondola'); if (!S.gondola) step(DT); }
+    assert(S.gondola && act('gondola', how), `${how}: gondolen fastnade aldrig`);
+    const h = S.people.find(p => p.role === 'fönsterputsare' && p.crewId);
+    stepUntil(() => false, 8);
+    act('trigger', 'fire', LOBBY + 4);
+    let out = false, prev = h.state;
+    assert(stepUntil(() => {
+      if (h.state !== 'office') out = true;
+      const car = S.elevators.find(e => e.passengers.includes(h));
+      assert(!car || h.state === 'ride', `${how}: Hasse är ${h.state} på ${fl(h.floor)} men ligger kvar i ${car && car.name}`);
+      assert(!(S.gondola && S.gondola.ph === 'done' && h.offDuty && prev !== 'office'), `${how}: Hasse togs ur gondolen medan han var ${prev}`);
+      prev = h.state;
+      return !S.gondola || S.gondola.ph === 'done';
+    }, 1500), `${how}: räddningen blev aldrig klar`);
+    if (out) left++;
+  }
+  assert(left > 0, 'branden utrymde aldrig Hasse ur gondolen');
+  return 'räddningen väntade på Hasse, ingen spökpassagerare';
+});
 test('Fönsterputsaren: har gondolen vevats bort från lastluckan kliver Hasse in genom nästa, inte genom den gamla', () => {
   const G = gondolaAtHatch(50), y0 = S.cleaner.y, f0 = G.hatchF;
   assert(act('gondola', 'crank'), 'vevandet gick inte att välja');
@@ -4063,6 +4289,28 @@ test('Stormen: blixten får inte skulden för strömmen när den redan var borta
 /** platser i S.occ vars innehavare har lämnat huset eller sitter någon annanstans */
 const ghostSpots = () => { const by = new Map(S.people.map(p => [p.id, p])); return [...S.occ].filter(([s, id]) => by.get(id)?.spot !== s).length; };
 
+test('Firmafesten: en flytt som är klar eller inte har börjat hindrar inte ballongerna från att ta varuhissen', () => {
+  // (läget byggs: ett dygn utan flytt körs till festtid, en flytt bokas, och samma ögonblick spelas tre gånger –
+  // flytten inte börjad, klar och igång)
+  sim(9, { chief: true, incLevel: 'av', tempo: 'kort' }); runUntil(13.2);
+  assert(!S.move && partyPossible(), 'dygnet har redan en flytt eller går inte att festa i');
+  forceMove();
+  const V = S.elevators.find(e => e.freight);
+  assert(S.move && S.move.state === 'planned' && V.mode === 'normal' && !V.indep && !V.medicHold, 'flytten gick inte att boka med varuhissen i vanlig trafik');
+  const snap = JSON.stringify(saveState()), got = {};
+  for (const state of ['planned', 'done', 'on']) {
+    loadState(JSON.parse(snap));
+    S.move.state = state;
+    if (state === 'planned') S.move.at = 99; // (flyttbilen kommer inte under testet)
+    assert(act('trigger', 'party') === true, `flytten ${state}: festen gick inte att framkalla`);
+    assert(stepUntil(() => !!S.chief.dec.party, 30), `flytten ${state}: chefen bestämde inget`);
+    assert(S.move.state === state, `flytten skulle vara ${state} men blev ${S.move.state}`);
+    got[state] = S.party.mode;
+    const want = state === 'on' ? 'alla' : 'varu';
+    assert((S.party.mode === 'varu') === (want === 'varu'), `flytten är ${state}, men chefen valde ${S.party.mode} (${S.chief.dec.party.why})`);
+  }
+  return `flytten inte börjad: ${got.planned}, klar: ${got.done}, igång: ${got.on}`;
+});
 test('Firmafesten: gästerna lämnar sina platser, och dygnsskiftet städar bort platser utan innehavare', () => {
   sim(9, { roll: 'mjuk', incLevel: 'av' });
   runUntil(14);
@@ -4311,3 +4559,98 @@ test('Språket: stamgästernas rader i sammanfattningen är helt på engelska', 
   } finally { setLang(was); }
   return 'en och flera av varje';
 });
+
+// ---------- Det som kommer utifrån: adressen, servern och texter i verktygstipset ----------
+test('Ögonblicket i adressen: bara tider och klockslag som går att spola till', () => {
+  const r = q => parseRepro(q);
+  assert(r('?t=5') === null && r('?seed=x') === null, 'utan frö finns inget ögonblick');
+  assert(r(`?seed=7&t=${MAX_T}`).t === MAX_T && r('?seed=7&t=12.5').t === 12.5, 'en tid inom gränsen ska gälla');
+  for (const t of [MAX_T + 1, '1e12', 'Infinity', 'abc']) assert(r(`?seed=7&t=${t}`).t === null, `t=${t} skulle låsa sidan men släpptes igenom`);
+  assert(r('?seed=7&h=6').h === 6 && r('?seed=7&h=17.5').h === 17.5 && r('?seed=7&h=30').h === 30, 'klockslagen 6–30 ska gälla');
+  for (const h of [5.9, 30.1, -1, 1e9, 'NaN']) assert(r(`?seed=7&h=${h}`).h === null, `h=${h} finns inte i dygnet men släpptes igenom`);
+  const o = r('?seed=7&tempo=constructor&inc=__proto__&chief=1&strategy=eco').opts;
+  assert(!('tempo' in o) && !('incLevel' in o) && o.chief === true && o.strategy === 'eco', `okända värden släpptes igenom: ${JSON.stringify(o)}`);
+  return `t ≤ ${MAX_T}, h 6–30`;
+});
+test('Ögonblicket i adressen: ett klockslag som inte hanns med stannar vid det mjuka dygnsskiftet', () => {
+  sim(3, { roll: 'mjuk', tempo: 'kort', incLevel: 'av' });
+  runUntil(29.7);
+  const snap = JSON.stringify(saveState());
+  const max = 20_000; // (en dryg kvart på klockan i det korta dygnet är några hundra steg)
+  const n = fastForward({ h: 30 });
+  assert(S.day === 2 && n > 0 && n < max, `spolningen stannade inte vid dygnsskiftet: dag ${S.day}, ${n} steg`);
+  assert(hour() < 6.1, `klockan gick vidare till ${hour().toFixed(2)} efter dygnsskiftet`);
+  assert(fastForward({ h: 5 }) === 0, 'ett klockslag som redan har varit ska inte spola alls');
+  // (till en tid t går det över dygnsskiftet)
+  loadState(JSON.parse(snap));
+  const t = S.t + 30;
+  assert(S.day === 1, 'bilden före dygnsskiftet lästes inte in');
+  fastForward({ t });
+  assert(S.day === 2 && Math.abs(S.t - t) < DT, `tiden ${t.toFixed(1)} nåddes inte över dygnsskiftet (S.t ${S.t.toFixed(1)}, dag ${S.day})`);
+  return `${n} steg till dygnsskiftet`;
+});
+test('LED-skylten: TB är bredare än T (bokstaven B finns i typsnittet)', () => {
+  assert(ledW('TB') > ledW('T') && ledW('B') > 0, `TB är ${ledW('TB')} bred och T ${ledW('T')}`);
+  assert(ledW('TB') === ledW('TE'), `B (${ledW('TB')}) ska vara lika bred som E (${ledW('TE')})`);
+  return `TB ${ledW('TB')} px, T ${ledW('T')} px`;
+});
+test('Serverns meddelanden: inget fält och ingen nyckel kan bli html eller något annat än sin sort', () => {
+  const X = '<img src=x onerror=alert(1)>"\'', evil = () => new Proxy({}, { get: () => X }); // (varje fält är html)
+  const types = { [X]: 3, constructor: 2, __proto__: 1, toString: 4, fire: 2, party: X, [`fire${X}`]: 1 };
+  const chron = { day: X, max: X, house: X, total: { days: X, served: X, incidents: X }, last: [{ day: X, served: X, wait: X, types }, X, null], alarms: [{ dag: X, text: X }, X] };
+  const away = { since: X, now: X, n: X, kept: X, served: X, types, best: { day: X, wait: X }, choices: [{ day: X, time: X, who: X, text: X }], alarms: [{ dag: X, text: X }] };
+  const msgs = { welcome: { name: X, players: [X, 5, { a: X }], away, chron }, queue: { pos: X }, players: { list: [X, null] }, chron, name: { name: X },
+    vote: { open: X, skipping: X, by: X, yes: X, no: X, need: X, left: X, stopped: { code: X, by: X } }, err: { code: X, by: X, left: X }, reload: { v: X }, bye: { why: X } };
+  // texterna som får vara fri text (gränssnittet skyddar dem med esc när de visas) och deras längsta längd
+  const TEXT = { name: 40, by: 40, who: 40, text: 200, time: 8, code: 16, why: 16, v: 64 };
+  let n = 0;
+  const walk = (v, path) => {
+    n++;
+    if (v === null || typeof v === 'number' || typeof v === 'boolean') { assert(typeof v !== 'number' || Number.isFinite(v), `${path} är inget tal`); return; }
+    if (typeof v === 'string') {
+      const k = path.split('.').pop().replace(/\[\d+\]$/, ''), max = k === 'players' || k === 'list' ? 40 : TEXT[k];
+      assert(max && v.length <= max, `${path}: text där det inte ska vara text, eller för lång (${v.length})`);
+      return;
+    }
+    assert(typeof v === 'object', `${path} är ${typeof v}`);
+    if (Array.isArray(v)) { v.forEach((x, i) => walk(x, `${path}[${i}]`)); return; }
+    for (const [k, x] of Object.entries(v)) {
+      assert(/^[a-zåäö]+$/i.test(k), `${path}: nyckeln ${k} släpptes igenom`);
+      if (path.endsWith('.types')) assert(Object.hasOwn(EVENT_NAMES, k) && typeof x === 'number', `${path}: sorten ${k} är inte känd`);
+      walk(x, `${path}.${k}`);
+    }
+  };
+  for (const [t, m] of Object.entries(msgs)) {
+    const c = cleanMsg(t, m);
+    walk(c, t);
+    for (const bad of [evil(), X, null, 7, [X]]) walk(cleanMsg(t, bad), `${t}(skräp)`);
+  }
+  const ty = cleanMsg('chron', chron).last[0].types;
+  assert(Object.keys(ty).join() === 'fire,party' && ty.fire === 2 && ty.party === 0, `sorterna blev ${JSON.stringify(ty)}`);
+  assert(cleanMsg('chron', chron).last.length === 1 && cleanMsg('welcome', msgs.welcome).away.types.fire === 2, 'listorna ska bara ha poster');
+  assert(cleanMsg('welcome', {}).chron === null && cleanMsg('welcome', X).away === null, 'en krönika som saknas är null');
+  return `${n} värden kontrollerade`;
+});
+test('Serverns adress: ?server= gäller bara lokalt, och bara ws/wss', () => {
+  const ok = [['ws://localhost:8803/tornet', 'thohig.github.io'], ['ws://127.0.0.1:8803/tornet', 'exempel.se'], ['wss://[::1]:8803/tornet', 'exempel.se'],
+    ['wss://annan.exempel.se/tornet', 'localhost'], ['ws://192.168.1.5:8803/tornet', '127.0.0.1']];
+  const no = [['wss://ond.exempel.se/tornet', 'thohig.github.io'], ['ws://localhost.ond.se/tornet', 'thohig.github.io'], ['ws://ond.se/localhost', 'thohig.github.io'],
+    ['ws://localhost@ond.se/tornet', 'thohig.github.io'], ['https://localhost:8803/tornet', 'localhost'], ['javascript:alert(1)', 'localhost'],
+    ['inte en adress', 'localhost'], ['', 'localhost'], ['wss://ond.se/tornet', 'localhost.ond.se'], ['wss://ond.se/tornet', '']];
+  for (const [q, page] of ok) assert(allowedServer(q, page) === true, `${q} på ${page} ska få gälla`);
+  for (const [q, page] of no) assert(allowedServer(q, page) === false, `${q} på ${page || '(ingen sida)'} får inte gälla`);
+  return `${ok.length} tillåtna, ${no.length} nekade`;
+});
+test('Verktygstipset: ett värde i data-hint är text även efter att det har avkodats två gånger', () => {
+  // webbläsaren avkodar attributet en gång och tipsets innerHTML en gång till (panels.js showTip)
+  const dec = s => s.replace(/&(amp|lt|gt|quot|#39);/g, (_, k) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[k]));
+  for (const x of ['<img src=x onerror=alert(1)>', 'Kalle "Kula" & Co', "O'Hara", '&lt;b&gt;', 'H1 · Låga zonen']) {
+    const a = hintText(x), once = dec(a);
+    assert(!/[<>"']/.test(a), `${x}: tecknen tar sig ur attributet (${a})`);
+    assert(!/[<>]/.test(once), `${x}: blir html i tipset (${once})`);
+    assert(dec(once) === x, `${x}: visas som ${dec(once)}`);
+    assert(!/[<>"']/.test(attr(x)) && dec(attr(x)) === x, `${x}: attr ger ${attr(x)}`);
+  }
+  return 'html, citattecken och & visas som text';
+});
+

@@ -43,7 +43,7 @@
 //
 // Ett för litet fönster (`body.narrow`, `tooNarrow()` i view.js – en telefon eller ett krympt fönster): Tornet görs
 // för en dator, så en ruta över hela sidan ber om ett större fönster (`narrowHtml`). Det finns ingen mobilvy.
-import { esc, fl } from './util.js';
+import { attr, esc, fl, hintText } from './util.js';
 import { CONTROL, CREW, END_H, FL, LOBBY, ROOF, START_H, STRAT_HINT, STRAT_NAMES, TEMPOS, TOP, tempoName } from './config.js';
 import { S, clockStr, hour, phaseName } from './state.js';
 import { FIRE_FLOORS, INC_LEVELS, INC_LEVEL_NAMES } from './incidents.js';
@@ -76,7 +76,7 @@ const side = $('side'), portrait = $('portrait');
 /** @type {{ view: null|'roster'|'log'|'stats'|'house'|'yesterday', open: Set<string>, fireFloor: string, squeezed: Set<string>, key: string, keyView: string, tour: TourPanel|null, chaosArm: number }} */
 const UI = { view: null, open: new Set(), fireFloor: '', squeezed: new Set(), key: '', keyView: '', tour: null, chaosArm: 0 };
 /** knappen som beställer en rundvisning hos den som guidar härnäst (Berit på dagen, kvällsvärden annars) */
-const tourBtn = () => { const n = guideName(); return ikon('visning:now', '🛎️', sv`Be ${n} visa runt`, sv`${n} ringer efter en vikarie till disken och visar en gäst runt i huset – du följer med`, false, S.visning ? ' disabled' : ''); };
+const tourBtn = () => { const n = guideName(); return ikon('visning:now', '🛎️', sv`Be ${n} visa runt`, hintText(sv`${n} ringer efter en vikarie till disken och visar en gäst runt i huset – du följer med`), false, S.visning ? ' disabled' : ''); };
 /** Rundvisningen (intro.js): ett eget block överst, blocken i focus fälls ut och lyfts fram, och det som
  *  matchar väljarna i spot blinkar (även textskylten i bilden). null = ingen rundvisning.
  *  mine = rundvisningen beställdes i det här fönstret: en öppen vy (loggen, registret …) stängs när den börjar och när
@@ -163,7 +163,7 @@ function scanMarks() {
 function timelineHtml() {
   scanMarks();
   const now = dayFrac(hour());
-  const m = marks.map(k => `<button class="tl-m" style="left:${pct(dayFrac(k.h))}" data-act="${k.act}" data-hint="${esc(k.text)} – klicka för att visa">${k.icon}</button>`).join('');
+  const m = marks.map(k => `<button class="tl-m" style="left:${pct(dayFrac(k.h))}" data-act="${k.act}" data-hint="${hintText(k.text)} – klicka för att visa">${k.icon}</button>`).join('');
   return `<div class="tl">${bandsHtml()}<div class="tl-now" style="left:${pct(now)}"></div>${m}</div>`;
 }
 
@@ -173,16 +173,34 @@ function warnHtml() {
   if (!W) return '';
   return `<button class="warnrow" data-act="${warnAct(W)}" data-hint="<b>Förvarning:</b> något är på gång – klicka för att visa var">${esc(warnLabel(W))}<span>visa</span></button>`;
 }
+/**
+ * Förvarningens klipp i registret (incui.js): texten och platsen regissören klipper till – raden i panelen visar samma,
+ * så att en ny incident inte hamnar i reservtexten och knappen inte visar entrén när det händer någon annanstans.
+ * @param {NonNullable<typeof S.warn>} W
+ * @returns {{ kind: string, id: number, why: string }|null} */
+function warnClip(W) {
+  /** @type {{ kind: string, id: number, why: string }|null} */
+  let clip = null;
+  const u = incUi().find(x => x.key === W.type && x.warn);
+  if (u) u.warn(W, (_key, _score, kind, id, why) => { clip = { kind, id, why }; }, {});
+  return clip;
+}
 /** förvarningens text @param {NonNullable<typeof S.warn>} W */
 function warnLabel(W) {
   const car = W.car !== undefined && W.car !== null ? S.elevators[W.car] : null;
   return { fire: sv`👃 Det luktar bränt på ${fl(W.floor)}`, power: '💡 Lamporna flimrar …', storm: '🌥️ Ett oväder drar in',
-    heat: sv`🌡️ Motorn i ${car ? car.name : 'en hiss'} brummar`, cable: sv`🪢 Linorna i ${car ? car.name : 'en hiss'} knarrar`, fault: sv`🔩 ${car ? car.name : 'En hiss'} gnisslar`, heist: '🚐 En skåpbil står vid lastkajen med motorn igång' }[W.type] || '⚠️ Något är på gång';
+    heat: sv`🌡️ Motorn i ${car ? car.name : 'en hiss'} brummar`, cable: sv`🪢 Linorna i ${car ? car.name : 'en hiss'} knarrar`, fault: sv`🔩 ${car ? car.name : 'En hiss'} gnisslar`, heist: '🚐 En skåpbil står vid lastkajen med motorn igång' }[W.type]
+    || warnClip(W)?.why || '⚠️ Något är på gång';
 }
-/** vart förvarningens knapp visar: hissen den gäller eller våningen @param {NonNullable<typeof S.warn>} W */
+/** vart förvarningens knapp visar: hissen den gäller, våningen eller dit regissören klipper @param {NonNullable<typeof S.warn>} W */
 function warnAct(W) {
   const car = W.car !== undefined && W.car !== null ? S.elevators[W.car] : null;
-  return car ? `follow:${car.id}` : `show:${W.floor ?? (W.type === 'storm' ? (ROOF >= 0 ? ROOF : TOP) : LOBBY)}`;
+  if (car) return `follow:${car.id}`;
+  if (W.floor !== undefined && W.floor !== null) return `show:${W.floor}`;
+  const c = warnClip(W), roof = ROOF >= 0 ? ROOF : TOP;
+  if (c && c.kind === 'car' && S.elevators[c.id]) return `follow:${c.id}`;
+  // (gondolen hänger i takskenan: det finns ingen knapp som följer den, så taket får visa var)
+  return `show:${c && c.kind === 'floor' && c.id >= 0 ? c.id : c && c.kind === 'cleaner' ? roof : LOBBY}`;
 }
 
 // ---------- Blocken ----------
@@ -224,10 +242,10 @@ function flagBtn(l) {
 const flagsHtml = () => `<span class="pl-lang">${flagBtn('sv')}${flagBtn('en')}</span>`;
 /** kamerans verktyg: ikoner i uppspelningsraden (vad regissören visar står på textskylten i bilden) */
 function camTools() {
-  const c = crewNow(), who = c ? esc(c.who.name) : 'Regissören';
-  return ikon('auto', '🎬', 'Regissören', VIEW.auto ? sv`${who} klipper bilden till det mest sevärda. Klicka i bilden för att ta kameran själv – ${who} tar den igen när du släpper den. (A) stänger av regissören.`
+  const c = crewNow(), who = c ? c.who.name : 'Regissören';
+  return ikon('auto', '🎬', 'Regissören', hintText(VIEW.auto ? sv`${who} klipper bilden till det mest sevärda. Klicka i bilden för att ta kameran själv – ${who} tar den igen när du släpper den. (A) stänger av regissören.`
     : VIEW.autoWant ? sv`Du har kameran – ${who} tar den igen när du slutar följa eller har låtit bli att scrolla en stund. (A) stänger av regissören.`
-    : sv`Du har kameran. Klicka (A) så klipper ${who} bilden åt dig.`, VIEW.autoWant)
+    : sv`Du har kameran. Klicka (A) så klipper ${who} bilden åt dig.`), VIEW.autoWant)
     + ikon('cinema', '🎞️', 'Biografläget', 'Bara bilden och textskylten (H)')
     + ikon('tags', '🏷️', 'Namnbrickor', 'Namnen över alla i bild (T)', LOC.tags)
     + ikon('sound', soundOn() ? '🔊' : '🔇', 'Ljud', soundOn() ? 'Ljudet är på (M)' : 'Ljudet är av (M)', soundOn());
@@ -239,7 +257,7 @@ function radioHtml(mode) {
   const quiet = !F.length || S.t - F[F.length - 1].t > RADIO_QUIET_S;
   const radio = quiet ? '<div class="r dim">📻 Lugnt på radion.</div>'
     : F.map((f, i) => `<div class="r${i === F.length - 1 ? ' new' : ''}${f.kind === 'chief' ? ' chief' : ''}${S.t - f.t > 60 ? ' old' : ''}">`
-      + `<span class="lt">${f.time}</span>${f.color ? `<span class="ld" style="background:${f.color}"></span>` : ''}<span>${esc(f.text)}</span></div>`).join('');
+      + `<span class="lt">${esc(f.time)}</span>${f.color ? `<span class="ld" style="background:${attr(f.color)}"></span>` : ''}<span>${esc(f.text)}</span></div>`).join('');
   return `<div class="radio${mode === 'row' ? ' one' : ''}" data-act="view:log" data-hint="<b>Driftradion:</b> det senaste som hänt. Klicka för hela loggen.">${radio}</div>`;
 }
 function followHtml(F) {
@@ -247,7 +265,7 @@ function followHtml(F) {
   if (F.kind === 'floor') {
     const f = F.f, w = S.wl && S.wl[f] ? S.wl[f].u.length + S.wl[f].d.length : 0, inside = peopleBehindDoor(f).length;
     const acts = [
-      inside ? ikon(`inside:${f}`, '👤', 'Följ någon därinne', sv`${inside} är inne på våningen – klicka igen för nästa`) : '',
+      inside ? ikon(`inside:${f}`, '👤', 'Följ någon därinne', hintText(sv`${inside} är inne på våningen – klicka igen för nästa`)) : '',
       FIRE_FLOORS.includes(f) ? ikon(`trig:fire:${f}`, '🔥', 'Brand här', 'Det börjar brinna på den här våningen', false, S.fire ? ' disabled' : '') : '',
       LEAK_FLOORS.includes(f) ? ikon(`trig:leak:${f}`, '🚿', 'Vattenläcka här', 'Ett vattenrör spricker på den här våningen – vattnet rinner nedåt', false, S.leak ? ' disabled' : '') : '',
       ikon(`visit:${f}`, '🚶', 'Släpp in en besökare', 'En besökare kommer till våningen', false, S.fire ? ' disabled' : ''),
@@ -257,7 +275,7 @@ function followHtml(F) {
     return { head: sv`📹 Våning ${fl(f)} · ${esc(FL[f].name)}`, body: `<div class="fl-info">${w} väntar på hiss · ${inside} inne${f === CONTROL ? ' · driftcentralen' : ''}</div><div class="row">${acts}</div>` };
   }
   const p = F.p, cam = VIEW.camSel;
-  return { head: `${cam ? '📹 Följer' : '🔎 Spårar'} ${esc(p.name)}`,
+  return { head: cam ? sv`📹 Följer ${esc(p.name)}` : sv`🔎 Spårar ${esc(p.name)}`,
     body: personHtml(p) + `<div class="row">${cam ? '' : ikon(`person:${p.id}`, '📹', 'Följ med kameran', 'Kameran håller personen i bild (F)')}`
       + `${p.crewId && CREW.some(c => c.id === p.crewId && c.guide) ? tourBtn() : ''}</div>` };
 }
@@ -306,7 +324,7 @@ extraActions.house = () => { toggleHouse(); };
 function setByHtml(key) {
   const b = S.setBy[key];
   if (!LOC.online || !b || !b.who) return '';
-  return `<div class="hs-by">${b.day === S.day ? sh`👤 ${`<b>${esc(b.who)}</b>`} valde ${esc(b.text)} kl ${b.time}` : sh`👤 ${`<b>${esc(b.who)}</b>`} valde ${esc(b.text)} dag ${b.day}`}</div>`;
+  return `<div class="hs-by">${b.day === S.day ? sh`👤 ${`<b>${esc(b.who)}</b>`} valde ${esc(b.text)} kl ${esc(b.time)}` : sh`👤 ${`<b>${esc(b.who)}</b>`} valde ${esc(b.text)} dag ${b.day}`}</div>`;
 }
 const hsHead = (title, tag, hint) => `<div class="hs-h"><span>${title}</span>${LOC.online ? `<span class="hs-tag ${tag}" data-hint="${hint}">${tag === 'all' ? 'gäller alla' : 'bara du'}</span>` : ''}</div>`;
 function sharedHtml() {
@@ -334,7 +352,7 @@ const WHO_N = 8;
 /** vem som valde vad i dag: spelarnas beslut och ändringar ur dagens beslutslogg (S.chief.log), det senaste först */
 function choicesHtml() {
   const D = S.chief ? S.chief.log.filter(d => d.by === 'player').slice(-WHO_N).reverse() : [];
-  const rows = D.map(d => `<div class="hs-ch"><span class="lt">${d.time}</span> ${d.who ? `<b>${esc(d.who)}</b>` : 'Du'}: ${esc(d.text)}${d.outcome ? ` <span class="dim">– ${esc(d.outcome)}</span>` : ''}</div>`).join('');
+  const rows = D.map(d => `<div class="hs-ch"><span class="lt">${esc(d.time)}</span> ${d.who ? `<b>${esc(d.who)}</b>` : 'Du'}: ${esc(d.text)}${d.outcome ? ` <span class="dim">– ${esc(d.outcome)}</span>` : ''}</div>`).join('');
   return `<div class="hs-h"><span>👤 Vem valde vad i dag</span></div>`
     + (rows || `<div class="dim">${LOC.online ? 'Ingen har valt något i dag – driftchefen sköter allt.' : 'Du har inte valt något i dag – driftchefen sköter allt.'}</div>`);
 }
@@ -342,7 +360,7 @@ function choicesHtml() {
 function healthHtml() {
   const cars = S.elevators.map(e => {
     const w = Math.max(0, Math.min(1, e.wear)), why = outReason(e);
-    return `<div class="hs-car" data-act="follow:${e.id}" data-hint="${sv`${esc(e.name)}: slitage ${Math.round(w * 100)} %`}${why ? ` – ${esc(why)}` : ''}"><span class="hs-n" style="background:${e.color};color:${PAL.on(e.color)}">${esc(e.name)}</span>`
+    return `<div class="hs-car" data-act="follow:${e.id}" data-hint="${hintText(sv`${e.name}: slitage ${Math.round(w * 100)} %`)}${why ? ` – ${hintText(why)}` : ''}"><span class="hs-n" style="background:${e.color};color:${PAL.on(e.color)}">${esc(e.name)}</span>`
       + `<span class="hs-bar${why ? ' out' : ''}"><i style="width:${(w * 100).toFixed(0)}%"></i></span></div>`;
   }).join('');
   const out = S.elevators.filter(e => outReason(e)).length;

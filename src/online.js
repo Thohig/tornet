@@ -5,7 +5,7 @@
 // som hänt sedan man var här sist. Simuleringen påverkas bara av det servern skickar.
 //
 // Översikt:
-// `serverUrl()` – adressen: ?server= i adressen, annars sidans <meta name="tornet-server"> (fas 7 skriver in den),
+// `serverUrl()` – adressen: ?server= i adressen (bara lokalt, `allowedServer` i netsafe.js), annars sidans <meta name="tornet-server"> (fas 7 skriver in den),
 // annars ws://<datorn>:8803/tornet när sidan körs lokalt, annars ingen (= stängt); `isOnline(repro)` = det
 // gemensamma huset (inte ?seed=, ?lokal, provspelningen eller testerna); `startOnline(loaded)`, `onlineTick(dt)`,
 // `onlineAct(namn, …)`, `onlineSkip()`, `ONL` (läget, spelarna, omröstningen), `togetherHtml()`, `insideHtml()` (ditt
@@ -15,7 +15,8 @@ import { connectHouse } from './net.js';
 import { codeVersion } from './version.js';
 import { nightOpen } from './night.js';
 import { LOC } from './local.js';
-import { esc } from './util.js';
+import { esc, hintText } from './util.js';
+import { EVENT_NAMES, LOCAL, allowedServer, cleanMsg } from './netsafe.js';
 import { sv } from './sv.js';
 import { getLang, sh, trDom } from './lang.js';
 
@@ -52,10 +53,10 @@ const store = {
 // ---------- Var huset finns ----------
 export function serverUrl() {
   const q = new URLSearchParams(location.search).get('server');
-  if (q) return q;
+  if (q && allowedServer(q)) return q;
   const meta = document.querySelector('meta[name="tornet-server"]')?.getAttribute('content');
   if (meta) return meta;
-  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return `ws://${location.hostname}:8803/tornet`;
+  if (LOCAL.test(location.hostname)) return `ws://${location.hostname}:8803/tornet`;
   return null;
 }
 /** det gemensamma huset? Inte för ett frö eller ögonblick i adressen (felsökning, provspelningen) eller ?lokal
@@ -108,9 +109,10 @@ async function reloadPage(v) {
   try { sessionStorage.setItem(KEY.reload, JSON.stringify(r)); } catch { /* */ }
   location.reload();
 }
-/** @param {Net} net @param {string} t @param {any} m */
-function onEvent(net, t, m) {
+/** @param {Net} net @param {string} t @param {any} m0 */
+function onEvent(net, t, m0) {
   if (net !== ONL.net) return;
+  const m = cleanMsg(t, m0);
   if (t === 'welcome') { LOC.me = m.name; store.set(KEY.name, m.name); ONL.players = m.players.concat(m.name); ONL.away = m.away; ONL.chron = m.chron || null; ONL.tries = 0; ONL.idle = false; ONL.status = 'laddar'; }
   else if (t === 'queue') { ONL.status = 'kö'; ONL.pos = m.pos; }
   else if (t === 'players') ONL.players = m.list;
@@ -263,7 +265,7 @@ function voteHtml() {
     return `<div class="tg-vote">⏩ ${sh`${esc(V.by)} vill spola fram natten · ${V.yes} av ${V.need} ja behövs (${left} s)`}`
       + (ONL.myVote === null ? ` <button class="btn xs" data-act="vote:yes">Ja</button><button class="btn xs" data-act="vote:no">Nej</button>` : ` <span class="dim">${ONL.myVote ? 'Du röstade ja.' : 'Du röstade nej.'}</span>`) + '</div>';
   }
-  if (V && V.stopped) return `<div class="tg-vote dim">${stopText(V.stopped)}</div>`;
+  if (V && V.stopped) return `<div class="tg-vote dim">${esc(stopText(V.stopped))}</div>`;
   return '';
 }
 /** vyn Huset (panels.js): ditt namn och vilka som är inne */
@@ -276,16 +278,12 @@ export function insideHtml() {
 }
 
 // ---------- Medan du var borta ----------
-const EVENT_NAMES = { fire: '🔥 Brand', power: '⚡ Strömavbrott', storm: '🌬️ Storm', fault: '🔧 Hissfel', cable: '🪢 Linbrott', heat: '🌡️ Het motor',
-  medical: '🚑 Ambulans', move: '📦 Flytt', pano: '🧗 Fast på fasaden', heist: '🦹 Kupp', gondola: '🪟 Gondolen', dog: '🐩 Hunden', leak: '💧 Vattenläcka',
-  crash: '💻 Hiss-O-Matic kraschade', tunnel: '🚇 Tåget i tunneln', panic: '😱 Panik i hissen', party: '🎈 Firmafest', rulltrappa: '🛗 Rulltrappan',
-  chaos: '🛡️ Murphys lag', bus: '🚌 Turistbuss', visning: '🛎️ Rundvisning' };
 /** vyn Huset (panels.js): krönikan – vilket dygn och hus, summan, de senaste dygnen och vaktens larm ('' = ingen ännu) */
 export function chronHtml() {
   const C = ONL.chron;
   if (!C) return '';
   const icons = types => Object.entries(types || {}).sort((a, b) => b[1] - a[1]).slice(0, 4)
-    .map(([k, n]) => `<span data-hint="${esc(EVENT_NAMES[k] || k)}">${esc((EVENT_NAMES[k] || k).split(' ')[0])}${n > 1 ? `×${n}` : ''}</span>`).join(' ');
+    .map(([k, n]) => `<span data-hint="${hintText(EVENT_NAMES[k] || k)}">${esc((EVENT_NAMES[k] || k).split(' ')[0])}${n > 1 ? `×${n}` : ''}</span>`).join(' ');
   const days = C.last.map(d => `<div class="hs-ch"><span class="lt">${sv`Dag ${d.day}`}</span> ${sv`${d.served} resor · snitt ${d.wait} s`} ${icons(d.types)}</div>`).join('');
   const alarms = C.alarms.length ? C.alarms.map(a => `<div class="hs-ch">⚠️ ${sh`Dag ${a.dag}: ${esc(a.text)}`}</div>`).join('')
     : '<div class="hs-ch dim">🛡️ Vakten har inte larmat.</div>';
@@ -300,7 +298,7 @@ export function awayHtml() {
   if (!A || A.n < 1) return '';
   const types = Object.entries(A.types).sort((a, b) => b[1] - a[1]).slice(0, 8)
     .map(([k, n]) => `<li>${esc(EVENT_NAMES[k] || k)} × ${n}</li>`).join('');
-  const choices = A.choices.map(c => `<li>${sh`Dag ${c.day} kl ${c.time}: ${`<b>${esc(c.who)}</b>`} valde ${esc(c.text)}`}</li>`).join('');
+  const choices = A.choices.map(c => `<li>${sh`Dag ${c.day} kl ${esc(c.time)}: ${`<b>${esc(c.who)}</b>`} valde ${esc(c.text)}`}</li>`).join('');
   const alarms = A.alarms.map(a => `<li>${sh`Dag ${a.dag}: ${esc(a.text)}`}</li>`).join('');
   const wear = Math.max(...S.elevators.map(e => e.wear));
   return `<div class="card intro away"><h1>MEDAN DU VAR BORTA</h1>`

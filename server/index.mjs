@@ -16,7 +16,8 @@
 //
 // Miljövariabler: TORNET_PORT (8803), TORNET_HOST (127.0.0.1), TORNET_DATA (server/data), TORNET_ORIGINS (komma),
 // och för testerna TORNET_SEED, TORNET_TEMPO, TORNET_START_H, TORNET_HASH_EVERY, TORNET_SNAP_S, TORNET_IDLE_MS,
-// TORNET_IDLE_GRACE_MS, TORNET_MAX_PLAYERS, TORNET_MAX_PER_IP, TORNET_STUCK_WAIT (sekunder i kö före larm).
+// TORNET_IDLE_GRACE_MS, TORNET_MAX_PLAYERS, TORNET_MAX_PER_IP, TORNET_STUCK_WAIT (sekunder i kö före larm),
+// TORNET_RENAME_MS.
 import { createServer } from 'node:http';
 import { randomInt } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -42,6 +43,10 @@ const ACTS_PER_S = 4, ACTS_BURST = 10, VOTE_S = 30, VOTE_COOLDOWN_S = 120, REPOR
 const SETTING_MS = num('TORNET_SETTING_MS', SETTING_MS0); // (spärren för husets gemensamma inställningar)
 const SNAP_EVERY_MS = 5000; // (desync: högst en ny bild så här ofta per anslutning; en som ber tätare får den när tiden har gått)
 const MAX_IN = 2 << 20, MAX_OUT = 8 << 20, TURN_MS = 100;
+// gränsen för alla meddelanden från en anslutning (inte bara åtgärderna): så många i sekunden och i ett svep; det som
+// går över släpps utan svar, och den som fortsätter (MSGS_FLOOD släppta i rad) kopplas bort. Ett nytt namn högst vart
+// RENAME_MS. Bara felrapporten (med sin ögonblicksbild) får vara större än SMALL_IN – allt annat större tolkas aldrig.
+const MSGS_PER_S = 20, MSGS_BURST = 60, MSGS_FLOOD = 200, RENAME_MS = num('TORNET_RENAME_MS', 2000), SMALL_IN = 16 << 10;
 
 const VERSION = await codeVersion(n => readFile(join(here, '..', 'src', n), 'utf8'));
 const house = new House({
@@ -51,7 +56,8 @@ const house = new House({
 
 /**
  * @typedef {{ conn: import('./ws.mjs').Conn, ip: string, name: string, state: 'hello'|'queue'|'in',
- *   active: number, asked: number, tokens: number, tokenT: number, snapAt: number, snapWait: boolean, proposeAt: number, since: number }} Player
+ *   active: number, asked: number, tokens: number, tokenT: number, snapAt: number, snapWait: boolean, proposeAt: number, since: number,
+ *   msgs: number, msgT: number, dropped: number, renameAt: number }} Player
  */
 /** @type {Set<Player>} */
 const conns = new Set();
@@ -152,6 +158,8 @@ function onSkip(p, yes) {
     Object.assign(vote, { open: true, by: p.name, until: Date.now() + VOTE_S * 1000 });
     vote.yes.clear(); vote.no.clear();
   }
+  // (samma röst en gång till ändrar ingenting och sänds inte till alla)
+  if ((yes ? vote.yes : vote.no).has(p.name)) return;
   (yes ? vote.yes : vote.no).add(p.name);
   (yes ? vote.no : vote.yes).delete(p.name);
   countVote();
@@ -162,6 +170,13 @@ house.onSkipEnd = why => { toAll({ ...voteMsg(), stopped: why }); };
 // ---------- Meddelanden ----------
 /** @param {Player} p @param {string} text */
 function onMessage(p, text) {
+  // (alla meddelanden räknas, före tolkningen: en som öser på får inget svar och kopplas till slut bort)
+  const now0 = Date.now();
+  p.msgs = Math.min(MSGS_BURST, p.msgs + (now0 - p.msgT) / 1000 * MSGS_PER_S); p.msgT = now0;
+  if (p.msgs < 1) { if (++p.dropped >= MSGS_FLOOD) p.conn.close(1008, 'för många meddelanden'); return; }
+  p.msgs--; p.dropped = 0;
+  // (ett stort meddelande är en felrapport – och den tolkas bara när adressen får lämna en)
+  if (text.length > SMALL_IN && (p.state !== 'in' || now0 < (reportAt.get(p.ip) ?? 0))) return;
   let m;
   try { m = JSON.parse(text); } catch { p.conn.close(1007, 'inte JSON'); return; }
   if (!m || typeof m !== 'object') return;
@@ -200,6 +215,9 @@ function onMessage(p, text) {
   } else if (m.t === 'skip') onSkip(p, !!m.yes);
   else if (m.t === 'here') { /* (aktiv igen) */ }
   else if (m.t === 'rename') {
+    // (ett nytt namn sänds till alla: högst ett vart RENAME_MS)
+    if (Date.now() < p.renameAt) { send(p, { t: 'err', code: 'many' }); return; }
+    p.renameAt = Date.now() + RENAME_MS;
     const old = p.name;
     p.name = freshName();
     vote.yes.delete(old) && vote.yes.add(p.name); vote.no.delete(old) && vote.no.add(p.name);
@@ -257,9 +275,11 @@ server.on('upgrade', (req, socket, head) => {
   const ip = clientIp(req);
   if (conns.size >= MAX_CONNS || [...conns].filter(p => p.ip === ip).length >= MAX_PER_IP) return deny('429 Too Many Requests');
   const conn = accept(req, /** @type {import('node:net').Socket} */ (socket), head, { maxIn: MAX_IN, maxOut: MAX_OUT });
-  if (!conn) return;
+  // (stängd redan i handskakningen: ingen lyssnar på 'close' än, så den får aldrig hamna bland anslutningarna)
+  if (!conn || !conn.open) return;
   /** @type {Player} */
-  const p = { conn, ip, name: '', state: 'hello', active: Date.now(), asked: 0, tokens: ACTS_BURST, tokenT: Date.now(), snapAt: 0, snapWait: false, proposeAt: 0, since: 0 };
+  const p = { conn, ip, name: '', state: 'hello', active: Date.now(), asked: 0, tokens: ACTS_BURST, tokenT: Date.now(), snapAt: 0, snapWait: false, proposeAt: 0, since: 0,
+    msgs: MSGS_BURST, msgT: Date.now(), dropped: 0, renameAt: 0 };
   p.name = freshName();
   conns.add(p);
   // (ett fel i ett enda meddelande stänger bara den anslutningen, aldrig hela huset)
@@ -268,7 +288,7 @@ server.on('upgrade', (req, socket, head) => {
   });
   conn.on('close', () => leave(p));
   // (den som aldrig säger hello släpps)
-  setTimeout(() => { if (p.state === 'hello') conn.close(1008, 'inget hello'); }, 10_000).unref();
+  setTimeout(() => { if (p.state === 'hello') conn.close(1008, 'inget hello'); if (!conn.open) leave(p); }, 10_000).unref();
 });
 
 // ---------- Klockan ----------

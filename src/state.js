@@ -59,6 +59,8 @@ const makeInit = () => ({
   // tunnelbanan (train.js): tåget som är inne, nästa och förra avgången, förseningen och om sista tåget har gått
   train: /** @type {import('./train.js').Train|null} */ (null), trainNext: 0, trainLast: /** @type {number|null} */ (null),
   trainDelay: /** @type {{ t0: number, until: number }|null} */ (null), trainDone: false,
+  // tågets andel av de anställda som har samlats längs linjen sedan förra tåget (personer, train.js)
+  trainOwed: 0,
   // garaget, leveransbilen, VIP-helikoptern och ambulansens klockslag (life.js, visits.js)
   autos: /** @type {import('./life.js').Auto[]} */ ([]), nextAutoId: 1, truck: /** @type {import('./life.js').Truck|null} */ (null),
   heli: /** @type {import('./life.js').Heli|null} */ (null), vipVisits: /** @type {import('./life.js').VipVisit[]} */ ([]),

@@ -40,6 +40,9 @@ export function reproQuery(o = {}) {
   return `?${q}`;
 }
 
+/** längsta tiden (sekunder i simuleringen) en adress får spola fram till: 30 korta dygn, 12 långa */
+export const MAX_T = 10_800;
+
 /**
  * Läs ett ögonblick ur adressen. null om det inte finns något frö.
  * @param {string} search location.search
@@ -54,12 +57,15 @@ export function parseRepro(search) {
     const v = q.get(k);
     if (v === null) continue;
     if (f === 'chief' || f === 'chiefStrat') opts[f] = v === '1' || v === 'true';
-    else if (f === 'tempo' && !(v in TEMPOS)) continue;
+    else if (f === 'tempo' && !Object.hasOwn(TEMPOS, v)) continue; // (inte `in`: 'constructor' finns i alla objekt)
     else if (f === 'incLevel' && !INC_LEVELS.includes(v)) continue;
     else opts[f] = v;
   }
   const num = /** @param {string} k */ k => { const n = parseFloat(q.get(k) ?? ''); return Number.isFinite(n) ? n : null; };
-  return { seed, opts, t: num('t'), h: num('h'), follow: q.get('follow') };
+  // (bara ögonblick som går att spola till: ett klockslag i dygnet 6–30 och en tid inom MAX_T – något annat i en
+  // handskriven länk skulle låsa sidan i miljontals steg, så det räknas som att inget står där)
+  const t = num('t'), h = num('h');
+  return { seed, opts, t: t !== null && t <= MAX_T ? t : null, h: h !== null && h >= 6 && h <= 30 ? h : null, follow: q.get('follow') };
 }
 
 /** Bara inställningar som påverkar dygnet – ett frö utan t/h/inställningar är ett vanligt dygn i spelet. @param {Repro} r */
@@ -67,13 +73,15 @@ export const isMoment = r => r.t !== null || r.h !== null;
 
 /**
  * Spola fram med fasta steg (samma som testerna) till simuleringstiden t eller klockslaget h.
- * Stannar om dygnet tar slut. Returnerar antalet steg.
+ * Stannar om dygnet tar slut – också vid det mjuka dygnsskiftet, där klockan går från 30 tillbaka till 6 och ett
+ * klockslag som inte hanns med aldrig kommer (till en tid t går det över dygnsskiftena). Returnerar antalet steg.
  * @param {{ t?: number|null, h?: number|null }} to
  */
 export function fastForward(to) {
   let n = 0;
   // (S.t växer med DT per steg – samma flyttal som i testet, så steget blir exakt detsamma)
-  const more = () => !S.summaryShown && (to.t != null ? S.t < to.t - DT / 2 : to.h != null ? hour() < to.h : false);
+  const day = S.day;
+  const more = () => !S.summaryShown && (to.t != null ? S.t < to.t - DT / 2 : to.h != null ? S.day === day && hour() < to.h : false);
   while (more() && n < 5e6) { step(DT); n++; }
   return n;
 }

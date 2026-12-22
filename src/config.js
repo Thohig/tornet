@@ -391,7 +391,8 @@ export const BOHAG_BY_TYPE = {
   pensioner: ['sang', 'soffa', 'byra', 'piano'], vd: ['sang', 'soffa', 'kassaskap', 'hylla'], artist: ['sang', 'hylla', 'piano'],
 };
 export const ROLE_NAMES = { 'väktare': 'Väktare', 'städare': 'Städare', 'vaktmästare': 'Vaktmästare', 'nattdj': 'Natt-DJ på Kanal 97', 'nattekniker': 'Nattekniker på Modemkungen', 'bud': 'Bud', 'hisstekniker': 'Hisstekniker', 'flyttgubbe': 'Flyttgubbe på Lyft & Bär', 'ambulans': 'Ambulanssjukvårdare', 'driftchef': 'Driftchef',
-  'bildproducent': 'Bildproducent', 'receptionist': 'Receptionist', 'kvällsvärd': 'Kvällsvärd', 'fönsterputsare': 'Fönsterputsare', 'lastare': 'Lastare på Lyft & Bär', 'arbetsledare': 'Arbetsledare på hissjouren', 'vikarie': 'Vikarie från Kontorsservice', 'rånare': 'Rånare i overall från "Fasad & Fönster AB"' };
+  'bildproducent': 'Bildproducent', 'receptionist': 'Receptionist', 'kvällsvärd': 'Kvällsvärd', 'fönsterputsare': 'Fönsterputsare', 'lastare': 'Lastare på Lyft & Bär', 'arbetsledare': 'Arbetsledare på hissjouren', 'vikarie': 'Vikarie från Kontorsservice', 'rånare': 'Rånare i overall från "Fasad & Fönster AB"',
+  'brandman': 'Brandman', 'räddare': 'Räddningstjänsten' };
 
 // ---------- Stamgästerna ----------
 // Återkommande karaktärer: samma namn, utseende och egenheter varje dag (logiken finns i cast.js).

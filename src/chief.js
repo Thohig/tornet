@@ -104,6 +104,8 @@ export function playerChose(key, text, o = {}) {
   const C = S.chief;
   if (!C) return;
   C.manual[key] = true;
+  // (styrlogiken är nu spelarens egen, även om det blev den som chefen hade bytt till – start.js sparar den)
+  if (key === 'strategy') C.stratBy = null;
   const d = record(key, text, '', 'player', o);
   // (i det gemensamma huset: vem som valde står i driftradion, så att alla ser det)
   if (d.who) log(sv`👤 ${d.who} valde: ${text}`, 'chief');
@@ -427,7 +429,7 @@ export function partyChiefTick() {
   const P = S.party, C = S.chief;
   if (!P || P.ph !== 'on' || !free('party') || S.t - P.t0 < 2 || C.dec.party) return;
   const V = S.elevators.find(e => e.freight);
-  if (V && V.mode === 'normal' && !V.indep && !V.medicHold && !S.move && setPartyMode('varu', 'chief'))
+  if (V && V.mode === 'normal' && !V.indep && !V.medicHold && !(S.move && S.move.state === 'on') && setPartyMode('varu', 'chief'))
     decide('party', 'Ballongerna tar varuhissen', 'de fastnar i de vanliga hissdörrarna – varuhissen har breda dörrar', { inc: 'party', floor: P.f, say: 'Ballongerna i varuhissen, tack!' });
   else if (setPartyMode('alla', 'chief'))
     decide('party', 'Gästerna åker vilken hiss som helst', V ? sv`${V.name} är upptagen` : 'det finns ingen varuhiss', { inc: 'party', floor: P.f, say: 'Akta dörrarna med ballongerna!' });

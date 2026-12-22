@@ -10,7 +10,8 @@
 // stopp börjar först när alla är inräknade; eftersläntrare som inte kommit på `WAIT_S` lämnas (`lost`). Bussen har
 // en avgångstid (`departH`): blir gruppen sen skyndar guiden på, bussen tutar och går efter `GRACE_S` utan dem som
 // inte hann (`missed`). Turisterna tar aldrig trappan själva; i rummen bestämmer de inget (`tourNext`) – guiden
-// flyttar gruppen. Egen slumpström `turistbuss`
+// flyttar gruppen, och den som blivit stående någon annanstans (gisslan under kuppen, tillbaka efter en utrymning)
+// skickas efter (`regroup`); en förflyttning tar högst `GO_MAX_S`. Egen slumpström `turistbuss`
 import { stream } from './rng.js';
 import { sv } from './sv.js';
 const { rand, pick, rng } = stream('turistbuss');
@@ -18,6 +19,7 @@ import { fl } from './util.js';
 import { BX1, CAFE, END_H, DOOR_X, GROUND_Y, LOBBY, ROOF, activityRate, floorOpen, roomScale, timeScale } from './config.js';
 import { S, clockStr, dayEvent, hour, log, notice } from './state.js';
 import { makePerson, pev, releaseSpot, setTrip } from './people.js';
+import { inFireZone } from './dispatch.js';
 import { speak } from './cast.js';
 /** @typedef {import('./people.js').Person} Person */
 
@@ -30,6 +32,9 @@ const STAY = { roof: 30, cafe: 40 };
 const FIRST_LEG_S = 100, LEG_S = 55;
 /** hur länge guiden väntar på eftersläntrare när minst halva gruppen är framme (verkliga sekunder) */
 const WAIT_S = 150;
+/** hur länge en förflyttning får ta som allra mest, hur få som än är framme (verkliga sekunder): sedan räknar guiden
+ *  in dem som är där och går vidare – turen får aldrig stå och vänta för alltid */
+const GO_MAX_S = WAIT_S + 2 * FIRST_LEG_S;
 /** hur länge bussen väntar efter avgångstiden innan den går utan dem som inte hunnit (verkliga sekunder) */
 const GRACE_S = 40;
 /** bussens läge på gatan (världens x): hållplatsen, var den kommer ifrån och farten */
@@ -72,7 +77,7 @@ export function busFrom(h = hour()) {
 /**
  * Stadsturen (S.tour): bussen, rutten (stops, si = stoppet just nu), gruppen (members, guide) och avgången.
  * @typedef {{ ph: string, x: number, stops: number[], si: number, members: number[], guide: number, n0: number,
- *   stay: number, waitT: number, graceT: number, departH: number, honkT: number, honked: boolean, hurried: boolean,
+ *   stay: number, waitT: number, goT?: number, graceT: number, departH: number, honkT: number, honked: boolean, hurried: boolean,
  *   lost: string[], missed: string[], aboard: number, t0: number, arriveH: number, backH: number }} Tour
  */
 /** Spelaren skickar en turistbuss. Returnerar antalet som kommer (0 = inget att se just nu, −1 = en buss står redan här). */
@@ -83,7 +88,7 @@ export function spawnBus() {
   if (!stops.length) return 0;
   stops.push(LOBBY);
   S.tour = { ph: 'in', x: BUS_FROM, stops, si: -1, members: [], guide: -1, n0: 0,
-    stay: 0, waitT: 0, graceT: 0, departH: departure(h, stops.slice(0, -1)), honkT: 0, honked: false, hurried: false,
+    stay: 0, waitT: 0, goT: 0, graceT: 0, departH: departure(h, stops.slice(0, -1)), honkT: 0, honked: false, hurried: false,
     lost: [], missed: [], aboard: 0, t0: S.t, arriveH: h, backH: 0 };
   log(sv`🚌 ${BUS_NAME} svänger in mot hållplatsen – en guidad tur med ${TOUR_N} turister`, 'sys');
   return TOUR_N + 1;
@@ -107,7 +112,7 @@ function arrive(T) {
     setTrip(p, T.stops[0], why(T.stops[0]));
     pev(p, p.guide ? sv`Kliver av bussen med flaggan i högsta hugg · guidar ${TOUR_N} turister` : sv`Kliver av turistbussen · ${p.why}`);
   }
-  T.members = all.map(p => p.id); T.guide = g.id; T.n0 = all.length; T.si = 0; T.ph = 'go';
+  T.members = all.map(p => p.id); T.guide = g.id; T.n0 = all.length; T.si = 0; T.ph = 'go'; T.goT = 0;
   speak(g, sv`Välkomna till Tornet! Följ flaggan – först ${place(T.stops[0])}!`);
   notice('bus', `🚌 ${BUS_NAME}`, sv`${TOUR_N} turister och guiden ${g.name} ska se ${route(T)}. Bussen går ${clockStr(T.departH)}.`, { floor: LOBBY });
   log(sv`🚌 ${BUS_NAME} står vid hållplatsen: guiden ${g.name} och ${TOUR_N} turister ska se ${route(T)} – bussen går ${clockStr(T.departH)}`, 'sys');
@@ -141,8 +146,22 @@ function moveOn(T, live, rush) {
     setTrip(p, to, why(to), last);
   }
   if (g) speak(g, rush ? 'Nu får vi skynda oss – bussen går snart!' : last ? 'Dags att gå tillbaka till bussen, följ flaggan!' : sv`Följ flaggan – nu ${place(to)}!`);
-  T.ph = last ? 'back' : 'go';
+  T.ph = last ? 'back' : 'go'; T.goT = 0;
   if (last) T.backH = hour();
+}
+/** De som står kvar någon annanstans än dit gruppen är på väg – kuppen tog dem som gisslan till Sky Café, eller de kom
+ *  tillbaka efter en utrymning när gruppen redan hade gått – följer efter. Utan det väntar turen på dem för alltid:
+ *  i rummen bestämmer turisterna inget själva (tourNext). */
+function regroup(T, live) {
+  const to = T.stops[T.si], last = T.ph === 'back';
+  if (S.fire || !S.power || inFireZone(to)) return;
+  for (const p of live) {
+    if (p.state !== 'office' || p.evac || p.hostage || (p.floor === to && !last)) continue;
+    p.x = p.spot ? p.spot.x : p.x;
+    releaseSpot(p);
+    setTrip(p, to, why(to), last);
+    pev(p, last ? sv`Skyndar efter ${BUS_NAME} – tillbaka till bussen` : sv`Skyndar efter ${BUS_NAME} till ${place(to)}`);
+  }
 }
 /** eftersläntrarna som guiden inte kan vänta på längre: de får hitta ut själva */
 function leaveBehind(T, live) {
@@ -203,6 +222,7 @@ export function tourTick(dt) {
   if (S.heist && S.heist.ph !== 'done') return;
   let live = leaveFainted(T, crew(T));
   // de som hunnit gå ut ur huset på väg till bussen är ombord
+  regroup(T, live);
   if (T.ph === 'back') T.aboard = T.n0 - T.lost.length - live.length;
   const h = hour(), late = h >= T.departH;
   if (T.ph === 'back' && !live.length) { depart(T, live); return; }
@@ -221,7 +241,9 @@ export function tourTick(dt) {
     if (live.length && n === live.length) { gathered(T, live); return; }
     // minst halva gruppen är framme: guiden väntar en stund på resten (inte under brand eller strömavbrott)
     if (n * 2 >= live.length && S.power && !S.fire) T.waitT += dt;
-    if (T.waitT > WAIT_S) { live = leaveBehind(T, live); if (live.length) gathered(T, live); else T.ph = 'back'; }
+    // (och hur få som än är framme får förflyttningen inte ta hur länge som helst)
+    if (S.power && !S.fire) T.goT = (T.goT || 0) + dt;
+    if (T.waitT > WAIT_S || T.goT > GO_MAX_S) { live = leaveBehind(T, live); if (live.length) gathered(T, live); else T.ph = 'back'; }
     return;
   }
   // T.ph === 'at': gruppen är vid ett stopp
