@@ -221,16 +221,20 @@ const INC_FX = { thunder: () => thunder(false), strike: () => thunder(true), buz
 let heardWarn = -1;
 /** senaste stämpeln per incident och ljud ('fire:0' …) */
 const heard = new Map();
-function incidentSounds() {
+/** har incidentljuden följt med sedan förra bildrutan? Nej = ljudet eller effekterna har varit av: det som redan har
+ *  hänt räknas då som hört, så att larmet inte ringer för en brand som började för länge sedan */
+let primed = false;
+/** @param {boolean} play */
+function incidentSounds(play) {
   const W = S.warn;
   if (W && W.t0 !== heardWarn) {
     heardWarn = W.t0;
     const fx = incUi().find(u => u.key === W.type)?.sound?.warn;
-    if (fx) INC_FX[fx](W);
+    if (fx && play) INC_FX[fx](W);
   }
   for (const u of incUi()) (u.sound?.on || []).forEach(([stamp, fx], i) => {
     const v = stamp(), k = `${u.key}:${i}`;
-    if (v !== null && v !== undefined && v !== false && v !== heard.get(k)) { heard.set(k, v); INC_FX[fx](); }
+    if (v !== null && v !== undefined && v !== false && v !== heard.get(k)) { heard.set(k, v); if (play) INC_FX[fx](); }
   });
 }
 
@@ -245,9 +249,10 @@ function listenCar() {
 // ---------- Varje bildruta ----------
 /** @param {boolean} [intro] rundvisningen pågår (Berit nynnar) @param {boolean} [talking] Berit pratar (musiken sänks) */
 export function updateSound(intro = false, talking = false) {
-  if (!on || !ac || ac.state !== 'running') return;
+  if (!on || !ac || ac.state !== 'running') { primed = false; return; }
   ensureCars();
-  if (fx) incidentSounds();
+  if (fx) incidentSounds(primed);
+  primed = fx;
   const lc = listenCar(), tapeOn = !!lc && musicOn();
   const duck = talking ? 0.3 : 1;
   updateMusic(ac, master, lc, lc ? panOf(lc) : 0, musicHush() * duck);

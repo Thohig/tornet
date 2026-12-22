@@ -30,7 +30,7 @@ import {
 import { blend, dark, light, plain, PX, sprite, text, textW } from './pixart.js';
 import { PAL } from './pixpal.js';
 import { nightness } from './view.js';
-import { inWindow, personHead, winPos } from './render.js';
+import { ESC_W, ESC_X, escalatorK, inWindow, personHead, winPos } from './render.js';
 import { PERSON_H, PERSON_W, personSprite } from './pixpeople.js';
 import { clamp, fl } from './util.js';
 import { alarm, chiefOnDuty, chiefPerson, CHIEFS } from './chief.js';
@@ -218,7 +218,7 @@ function lobbyProps(top, bot) {
 /** rulltrappan från entrén upp till mellanplanet (övre däcket), ritas genom bjälklaget efter hallarna */
 export function drawEscalatorPx() {
   if (MEZZ < 0) return;
-  const xb = X(DOOR_X) + 84, yb = Y(floorY(LOBBY) - 4) - 3, xt = xb + 70, yt = Y(floorY(MEZZ) - 4) - 3;
+  const xb = X(DOOR_X) + ESC_X, yb = Y(floorY(LOBBY) - 4) - 3, xt = xb + ESC_W, yt = Y(floorY(MEZZ) - 4) - 3;
   if (yb < -10 || yt > lo.height + 10) return;
   // (står rulltrappan still rör sig inte stegen; är den avspärrad sitter band över båda ändarna, rulltrappa.js)
   const stopped = escalatorStopped(), L = xt - xb, ph = stopped ? 0 : Math.floor(LOC.anim * 10) % 4;
@@ -233,7 +233,7 @@ export function drawEscalatorPx() {
   // de som åker (eller går) i rulltrappan, efter hur långt de har kommit
   for (const p of S.people) {
     if (p.dead || !p.escalator || p.state !== 'instairs') continue;
-    const up = p.dest > p.floor, done = clamp(1 - p.timer / (p.escT || 1.6), 0, 1), k = up ? done : 1 - done;
+    const up = p.dest > p.floor, k = escalatorK(p);
     const x = Math.round(xb + L * k), y = Math.round(yb + (yt - yb) * k);
     const frame = stopped ? Math.floor(LOC.anim * 6 + p.id) % 4 : 0;
     g.drawImage(personSprite(p, 'side', frame, up ? 1 : -1), x - PERSON_W / 2, y - PERSON_H);
@@ -253,7 +253,7 @@ export function countOcc() {
   for (const p of S.people) {
     if (p.dead) continue;
     if (p.state !== 'ride' && p.state !== 'away' && p.state !== 'incar' && p.state !== 'assembly') OCC[p.floor]++;
-    if ((p.state === 'office' && !(p.spot && p.spot.win)) || p.state === 'instairs') OCC_IN[p.floor]++;
+    if ((p.state === 'office' && !(p.spot && p.spot.win)) || (p.state === 'instairs' && !p.escalator)) OCC_IN[p.floor]++;
   }
 }
 export function drawHall(f, h) {

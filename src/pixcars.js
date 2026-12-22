@@ -9,9 +9,9 @@ import { cargoSprite, PERSON_H, PERSON_W, personSprite } from './pixpeople.js';
 import { PAL } from './pixpal.js';
 import { exposure, windAt } from './weather.js';
 import { vpick, vrand } from './rng.js';
-import { nextOut, techOf, WARM_AT } from './service.js';
+import { techOf, WARM_AT } from './service.js';
 import { VIEW } from './view.js';
-import { carSlot, carSlotX } from './render.js';
+import { carRow, carSlot, carSlotX, climber } from './render.js';
 import { cabinKg } from './dispatch.js';
 import { ants, box, CY, g, INK, label, line, lo, PUFF, R, reserve, X, Y } from './pixcore.js';
 import { winFig } from './pixhall.js';
@@ -64,14 +64,14 @@ export function drawPanoPx() {
 }
 
 // ---------- Hissarna ----------
-/** korgens läge i lågupplösta pixlar, null om den är utanför bilden @param {Elevator} e */
-function carGeom(e) {
+/** korgens läge i lågupplösta pixlar, null om den är utanför bilden (all = även då, för linorna) @param {Elevator} e */
+function carGeom(e, all = false) {
   // nivåfel: korgen står en aning för lågt eller högt när linorna töjer sig (överdrivet så att det syns)
   const lv = (e.level || 0) * 2.5 + (e.mode === 'broken' && e.fault && e.fault.kind === 'level' ? Math.sin(LOC.anim * 9) * 0.03 : 0);
   const x = X(shaftX(e.id) + 4), cw = CAR_W / PX, chh = CAR_H / PX;
   const ybOf = k => Y(floorY(e.pos + k + lv) - 4);
   const top = e.deck2 ? 1 : 0, yb = ybOf(0), yt = ybOf(top) - chh; // yt = överkanten på den översta korgen
-  if (yt > lo.height + 40 || yb < -40) return null;
+  if (!all && (yt > lo.height + 40 || yb < -40)) return null;
   return { x, cw, chh, ybOf, top, yb, yt };
 }
 /** Korgarnas skyltar bokar sin plats innan korgarna och folket ritas: överkanten med namnet och vågen, dubbeldäckarnas
@@ -93,9 +93,9 @@ export function reserveCarSigns() {
 const topSign = new Set();
 /** motvikt och bärlinor: ritas före våningsdisplayerna (som sitter framför schakten) och korgarna @param {Elevator} e */
 export function drawRopesPx(e) {
-  const G = carGeom(e);
-  if (!G || e.facade) return;
-  const { x, cw, yt } = G;
+  // (linorna och motvikten syns i schaktet även när korgen är utanför bilden)
+  if (e.facade || Y(shaftTop(e)) > lo.height + 40 || Y(shaftBot(e)) < -40) return;
+  const { x, cw, yt } = carGeom(e, true);
   {
     // motvikt och bärlinor – i stormen svänger linorna i de höga schakten
     const span = Math.max(1, e.maxF - e.minF), frac = (e.pos - e.minF) / span;
@@ -117,10 +117,11 @@ export function drawRopesPx(e) {
     const ropeFault = e.mode === 'broken' && e.fault && e.fault.kind === 'rope';
     const amp = exposure(e) * Math.max(0, windAt() - 0.3) * 7 + (ropeFault ? 1.5 : 0);
     const sway = y => (amp ? Math.round(Math.sin((y + CY) / 23 + LOC.anim * 2.3) * amp * Math.sin(Math.PI * (y - st) / Math.max(1, yt - st))) : 0);
-    if (amp) for (let y = st; y < cwY; y++) R(cwX + 2 + sway(y), y, 1, 1, INK); else R(cwX + 2, st, 1, cwY - st, INK);
+    const y0 = Math.max(st, -2), y1 = lo.height + 2; // (bara det som syns)
+    if (amp) for (let y = y0; y < Math.min(cwY, y1); y++) R(cwX + 2 + sway(y), y, 1, 1, INK); else R(cwX + 2, st, 1, cwY - st, INK);
     box(cwX, cwY, 5, cwH, PAL.basement); for (let k = 1; k < 5; k++) R(cwX + 1, cwY + k * 4, 3, 1, '#4a4170');
     for (const dx of [-6, -2, 2, 6]) {
-      if (amp) for (let y = st; y < yt - 4; y++) R(x + cw / 2 + dx + sway(y), y, 1, 1, INK);
+      if (amp) for (let y = y0; y < Math.min(yt - 4, y1); y++) R(x + cw / 2 + dx + sway(y), y, 1, 1, INK);
       else R(x + cw / 2 + dx, st, 1, yt - st, INK);
     }
     R(x + cw / 2 - 9, yt - 4, 19, 1, INK); R(x + cw / 2 - 9, yt - 4, 1, 4, INK); R(x + cw / 2 + 9, yt - 4, 1, 4, INK);
@@ -218,14 +219,12 @@ function drawCableRescue(e, G) {
     g.drawImage(personSprite(c, 'front', 0, 1, { blink: blinkOf(c) }), lx - 2, py);
   }
 }
-/** den som klättrar ut genom takluckan just nu (ritas på stegen, inte i korgen) @param {Elevator} e */
-const climber = e => (e.snap && e.snap.ph === 'evac' && S.t > e.snap.nextOut - e.snap.climb * 0.7 ? nextOut(e) : null);
 /** @param {Elevator} e */
 export function drawCarPx(e) {
   const G = carGeom(e);
   if (!G) return;
   const { x, cw, chh, ybOf, top, yb, yt } = G;
-  const off = e.off || e.mode === 'locked' || e.sleep || e.zoneLock || e.mode === 'broken' || e.mode === 'snapped' || e.mode === 'service' || e.hold || e.hot || e.windLock;
+  const off = e.off || e.mode === 'locked' || e.sleep || e.zoneLock || e.mode === 'broken' || e.mode === 'snapped' || e.mode === 'service' || e.hold || e.hot || e.windLock || e.wetLock;
   const body = off ? PAL.carOff : e.color;
   // dubbeldäck: ramen mellan korgarna
   if (e.deck2) {
@@ -295,6 +294,7 @@ function carSigns(e, G) {
   if (e.mode === 'normal' && !e.hold) {
     if (e.hot) slot.top('ÖVERHETTAD!', '#ff5d52', '#ffffff', Math.sin(LOC.anim * 5) > -0.3);
     else if (e.windLock) slot.top('STÄNGD – STORM', '#5b8fb9', '#ffffff');
+    else if (e.wetLock) slot.top('STOPPAD – VATTEN', '#3f7cff', '#ffffff');
     else if (e.ffCar) slot.top('BRANDHISS', '#ffffff', '#c81e3a');
     else if (e.indep) slot.top('FLYTT · NYCKEL', '#d4a017');
     else if (e.medicHold) slot.top('AMBULANS · VÄNTAR', '#2ec4b6');
@@ -355,9 +355,7 @@ function cabinPx(e, k, x, yb, body, head) {
   }
   // passagerarna: hörnen först (hissetikett), bakre raden först
   g.save(); g.beginPath(); g.rect(ix, iy, iw, ih); g.clip();
-  const out = climber(e);
-  const ps = e.passengers.filter(p => (!e.deck2 || (p.deck || 0) === k) && p !== out);
-  const order = ps.map((p, i) => ({ p, s: carSlot(i) })).sort((a, b) => Number(a.s >= 4) - Number(b.s >= 4));
+  const order = carRow(e, k).map((p, i) => ({ p, s: carSlot(i) })).sort((a, b) => Number(a.s >= 4) - Number(b.s >= 4));
   for (const { p, s } of order) {
     if (p.dog) continue; // (den lösa hunden sitter på golvet, nedan)
     // bakre raden står högre upp och lite i skugga, så att huvudena syns ovanför främre raden

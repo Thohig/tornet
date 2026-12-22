@@ -73,13 +73,21 @@ const side = $('side'), portrait = $('portrait');
 
 // ---------- Vyer och utfällda länkar (bara gränssnittets tillstånd) ----------
 /** @typedef {{ key: string, html: string, focus: string[], spot: string[] }} TourPanel */
-/** @type {{ view: null|'roster'|'log'|'stats'|'house'|'yesterday', open: Set<string>, fireFloor: string, squeezed: Set<string>, key: string, tour: TourPanel|null, chaosArm: number }} */
-const UI = { view: null, open: new Set(), fireFloor: '', squeezed: new Set(), key: '', tour: null, chaosArm: 0 };
+/** @type {{ view: null|'roster'|'log'|'stats'|'house'|'yesterday', open: Set<string>, fireFloor: string, squeezed: Set<string>, key: string, keyView: string, tour: TourPanel|null, chaosArm: number }} */
+const UI = { view: null, open: new Set(), fireFloor: '', squeezed: new Set(), key: '', keyView: '', tour: null, chaosArm: 0 };
 /** knappen som beställer en rundvisning hos den som guidar härnäst (Berit på dagen, kvällsvärden annars) */
 const tourBtn = () => { const n = guideName(); return ikon('visning:now', '🛎️', sv`Be ${n} visa runt`, sv`${n} ringer efter en vikarie till disken och visar en gäst runt i huset – du följer med`, false, S.visning ? ' disabled' : ''); };
 /** Rundvisningen (intro.js): ett eget block överst, blocken i focus fälls ut och lyfts fram, och det som
- *  matchar väljarna i spot blinkar (även textskylten i bilden). null = ingen rundvisning. */
-export function setTour(t) { UI.tour = t; UI.view = null; updatePanel(); }
+ *  matchar väljarna i spot blinkar (även textskylten i bilden). null = ingen rundvisning.
+ *  mine = rundvisningen beställdes i det här fönstret: en öppen vy (loggen, registret …) stängs när den börjar och när
+ *  guiden börjar visa andra block i panelen – inte vid varje replik, och aldrig för någon annans rundvisning.
+ *  @param {TourPanel|null} t */
+export function setTour(t, mine = false) {
+  const was = UI.tour, foc = (/** @type {TourPanel|null} */ x) => (x ? x.focus.join() : '');
+  if (t && mine && (!was || was.key === 'offer' || (t.focus.length && foc(t) !== foc(was)))) UI.view = null;
+  UI.tour = t;
+  updatePanel();
+}
 const focused = k => !!UI.tour && UI.tour.focus.includes(k);
 /** vyerna: ikon, namn och förklaring (länkarna längst ner är ikoner) */
 const VIEWS = { roster: ['📋', 'Register', 'Alla i huset just nu – klicka på någon för att följa hen'], log: ['📜', 'Logg', 'Allt som har hänt, med filter'],
@@ -454,7 +462,12 @@ export function updatePanel() {
   const F = LOC.started ? followed() : null, busy = inc.alert || !!S.warn;
   // (när ett kort fälls ihop blir det plats igen: då får blocken fällas ut på nytt)
   const key = `${busy}|${F ? F.kind : ''}|${UI.view}|${inc.n}|${inc.open}|${UI.tour ? UI.tour.key : ''}`;
-  if (key !== UI.key) { UI.key = key; UI.squeezed.clear(); if (busy || F) UI.open.clear(); }
+  if (key !== UI.key) {
+    // (en vy som stängs fäller inte ihop blocken: länken till ett block stänger vyn och fäller ut blocket i samma klick)
+    const view = `${UI.view}`, closed = view === 'null' && UI.keyView !== view;
+    UI.key = key; UI.keyView = view; UI.squeezed.clear();
+    if ((busy || F) && !closed) UI.open.clear();
+  }
   for (let i = 0; i <= SQUEEZE.length; i++) {
     render(layout(busy, F, inc), F, inc);
     if (side.scrollHeight <= side.clientHeight + 1) break;
@@ -575,7 +588,9 @@ function updateLower() {
 // H slår av/på biografläget; Esc lämnar biografläget eller vyn (fångas före input.js, som annars slutar följa)
 window.addEventListener('keydown', ev => {
   if (ev.target instanceof Element && ev.target.closest('select,input')) return;
-  if (ev.code === 'KeyH') { setCinema(!cinema); return; }
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return; // (webbläsarens egna kortkommandon)
+  if (document.querySelector('#overlay.show .intro')) return; // (hjälpen är öppen: dess egna tangenter gäller, showIntro i hud.js)
+  if (ev.code === 'KeyH') { if (!ev.repeat) setCinema(!cinema); return; }
   if (ev.code !== 'Escape') return;
   if (cinema) { setCinema(false); ev.stopImmediatePropagation(); return; }
   if (UI.view) { UI.view = null; ev.stopImmediatePropagation(); updatePanel(); }
