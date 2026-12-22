@@ -147,9 +147,9 @@ export function doAction(cmd) {
   else if (a === 'cam') { if (b === 'off') { detachCam(); VIEW.freeAt = LOC.anim; } else reattachCam(); }
   else if (a === 'pow') {
     if (b === 'gen') act('generator');
-    if (b === 'auto') act('autoRescue');
+    if (b === 'auto') act('autoRescue', !S.outage?.auto);
     if (b === 'rescue') act('rescue', +c);
-  } else if (a === 'car') act('carOff', +c);
+  } else if (a === 'car') act('carOff', +c, !S.elevators[+c].off);
   // allt annat: knappen heter som spelaråtgärden och har ett argument i text (incidentkortens val: gondola:crank,
   // dog:lock, leak:stop, heist:cut …) – en ny incident med val behöver ingen egen rad här
   else if (Object.hasOwn(ACTIONS, a)) act(a, b);

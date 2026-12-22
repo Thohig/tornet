@@ -9,7 +9,9 @@
 //   - en klient som glider isär skickar en felrapport och får en ny bild (en rapport per adress, en bild var femte
 //     sekund), och vakten larmar i larmloggen,
 //   - servern dödas (SIGKILL) och startar om: ögonblicksbilden och loggen spelas upp till exakt samma hus,
-//   - SIGTERM sparar och avslutar.
+//   - SIGTERM sparar och avslutar,
+//   - ett hus som inte går att spara, en trasig rad i larmloggen, ett avbrutet anrop och tusentals tomma delramar
+//     fäller inte servern.
 // Avslutas med kod 1 om något fallerar.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, cpSync, rmSync, existsSync, statSync, readdirSync, readFileSync } from 'node:fs';
@@ -20,6 +22,9 @@ import { fileURLToPath } from 'node:url';
 import { request } from 'node:http';
 import { createInterface } from 'node:readline';
 import { codeVersion } from '../src/version.js';
+import { Conn, ipKey } from '../server/ws.mjs';
+import { EventEmitter } from 'node:events';
+import { connect } from 'node:net';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 18800 + Math.floor(Math.random() * 1000), URL = `ws://127.0.0.1:${PORT}/tornet`;
@@ -103,6 +108,39 @@ try {
   check(h0.spelare === 0 && h0.steg > 0 && h0.version === VERSION, `hälsan svarar utan spelare (dag ${h0.dag}, steg ${h0.steg})`);
   check(await upgradeStatus('https://example.com') === 403, 'en annan Origin släpps inte in');
   check(await upgradeStatus('https://thohig.github.io') === 101, 'spelets Origin släpps in');
+  // en begäran som nekas och kopplas ner innan svaret har gått fram fäller inte servern
+  for (let i = 0; i < 40; i++) {
+    await new Promise(res => {
+      const s = connect(PORT, '127.0.0.1', () => {
+        s.write(`GET /tornet HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nOrigin: https://example.com\r\n\r\n`,
+          () => { if (i % 2) s.resetAndDestroy(); else s.destroy(); res(0); });
+      });
+      s.on('error', () => {});
+    });
+  }
+  await sleep(300);
+  check(server?.exitCode === null && !!await health().catch(() => null), 'nekade anslutningar som bryts direkt fäller inte servern');
+  // gränserna per IPv6-adress gäller en hel /64, hur adressen än är förkortad
+  check(ipKey('2001:db8::1:2:3:4') === ipKey('2001:db8::5:6:7:8') && ipKey('2001:db8::1') === ipKey('2001:db8:0:0:9::')
+    && ipKey('2001:db8:1:2:3::4') === '2001:db8:1:2' && ipKey('2001:db8:1:3::4') !== ipKey('2001:db8:1:2::4') && ipKey('192.0.2.7') === '192.0.2.7',
+  'IPv6-adresser i samma /64 räknas som en, också förkortade');
+  // delramar: tomma sparas inte, och ett meddelande får inte ha hur många delar som helst
+  const wsTest = () => {
+    const sock = Object.assign(new EventEmitter(), { writableLength: 0, setNoDelay() {}, write() {}, end() {}, destroy() {} });
+    const c = new Conn(/** @type {any} */ (sock), { maxIn: 1 << 20, maxOut: 1 << 20 }), got = /** @type {string[]} */ ([]);
+    c.on('message', m => got.push(m));
+    /** en maskerad ram (masken 0) @param {number} b0 @param {string} text */
+    const part = (b0, text) => sock.emit('data', Buffer.concat([Buffer.from([b0, 0x80 | text.length, 0, 0, 0, 0]), Buffer.from(text)]));
+    return { c, got, part };
+  };
+  const w1 = wsTest(), w2 = wsTest();
+  w1.part(0x01, 'he');
+  for (let i = 0; i < 5000; i++) w1.part(0x00, '');
+  const kept = w1.c.parts.length;
+  w1.part(0x80, 'j');
+  w2.part(0x01, 'a');
+  for (let i = 0; i < 5000; i++) w2.part(0x00, 'a');
+  check(kept === 1 && w1.got.join() === 'hej' && !w2.c.open && w2.c.parts.length < 1100, 'tomma delramar tar inget minne, och tusentals små stänger anslutningen');
   const old = light({ version: 'gammal' });
   check(!!await until(() => old.msgs.some(m => m.t === 'reload') && old.closed), 'en klient med fel version får ladda om');
 
@@ -258,6 +296,64 @@ try {
   check(N.top === 3 && N.fresh?.day === 1 && N.fresh.notice && N.changed && N.total?.houses === 1 && N.total.days === 3 && N.days.join() === '1',
     `ett nytt hus efter ${N.total?.days ? N.total.days - 1 : '?'} dygn: dag ${N.fresh?.day}, rutan ${N.fresh?.notice ? 'syns' : 'saknas'}, krönikan ${N.days?.join()}`);
   rmSync(ndir, { recursive: true, force: true });
+
+  // ett hus som inte går att spara: loggas, den förra bilden och loggen gäller, och en omstart kommer tillbaka
+  const fdir = mkdtempSync(join(tmpdir(), 'tornet-fel-'));
+  const fel = spawn(process.execPath, ['--input-type=module', '-e', `
+    const { House } = await import(${JSON.stringify(join(ROOT, 'server', 'house.mjs'))});
+    const { S } = await import(${JSON.stringify(join(ROOT, 'src', 'state.js'))});
+    const { stateHash } = await import(${JSON.stringify(join(ROOT, 'src', 'sync.js'))});
+    const fs = await import('node:fs'), { join } = await import('node:path');
+    const dir = ${JSON.stringify(fdir)}, logs = [], log = s => logs.push(s), out = {};
+    const snap = () => fs.readFileSync(join(dir, 'hus.json.gz')).toString('base64');
+    let h = new House({ dir, seed: 6, tempo: 'kort', startH: 9, snapEveryS: 5, log });
+    const first = snap();
+    // −0 blir 0 på väg till klienterna: huset på servern ska köra samma sak
+    h.addAct('Anna', 'visitor', [-0, 300]);
+    out.zero = Object.is(h.turn(1).a[0].args[0], 0);
+    out.fx = S.fx.length;
+    // en funktion i tillståndet går inte att spara
+    S.stats.trasig = () => 1;
+    for (let i = 0; i < 10; i++) h.turn(1);
+    h.addAct('Bo', 'strategy', ['eco']);
+    h.turn(1);
+    h.alarm({ key: 'test', text: 'ett larm', follow: null });
+    try { h.snapForJoin(); } catch { out.join = true; }
+    delete S.stats.trasig;
+    out.kept = snap() === first && logs.filter(l => /den förra och loggen gäller/.test(l)).length === 2;
+    h.turn(1);
+    const hash = stateHash(), at = S.step;
+    // servern dör; vid omstarten går bilden inte att skriva (en katalog ligger i vägen) och loggen slutar med en halv rad
+    fs.appendFileSync(join(dir, 'logg.jsonl'), '{"s":99');
+    fs.mkdirSync(join(dir, 'hus.json.gz.ny'));
+    h = new House({ dir, log });
+    out.replay = S.step === at && stateHash() === hash;
+    h.addAct('Cia', 'strategy', ['peak']);
+    h.turn(1);
+    const hash2 = stateHash(), at2 = S.step;
+    h.close();
+    fs.rmdirSync(join(dir, 'hus.json.gz.ny'));
+    h = new House({ dir, log });
+    out.again = S.step === at2 && stateHash() === hash2 && S.strategy === 'peak' && snap() !== first;
+    // en halv rad i larmloggen hoppas över, och nästa larm hamnar på en egen rad
+    fs.appendFileSync(join(dir, 'larm.jsonl'), '{"när":"2027');
+    out.torn = h.chronicle().alarms.length === 1;
+    h.alarm({ key: 'test', text: 'larm två', follow: null });
+    out.next = h.chronicle().alarms.map(a => a.text).join() === 'ett larm,larm två' && h.away(0) === null;
+    // det nya huset visar inte det gamlas larm
+    h.newHouse();
+    out.mine = h.chronicle().alarms.length === 0;
+    h.alarm({ key: 'test', text: 'nytt larm', follow: null });
+    out.fresh = h.chronicle().alarms.map(a => a.text).join() === 'nytt larm';
+    h.close();
+    console.log(JSON.stringify(out));`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let fout = ''; fel.stdout.on('data', d => { fout += d; });
+  await until(() => fel.exitCode !== null, 60000);
+  const F = JSON.parse(fout || '{}');
+  check(F.kept && F.join && F.replay && F.again, `ett hus som inte går att spara fäller inte servern, och omstarten spelar upp den förra bilden och loggen (${JSON.stringify(F)})`);
+  check(F.zero && F.fx === 0, 'en åtgärd körs på servern precis som den skickas (−0 blir 0), och texterna i bilden samlas inte på servern');
+  check(F.torn && F.next && F.mine && F.fresh, 'en halv rad i larmloggen hoppas över, och ett nytt hus visar bara sina egna larm');
+  rmSync(fdir, { recursive: true, force: true });
 
   // arkivet: dygnets och månadens första bild med tak, en trasig bild ger arkivets, och inget läsbart = ingen server
   const adir = mkdtempSync(join(tmpdir(), 'tornet-arkiv-'));

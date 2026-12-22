@@ -5,11 +5,23 @@
 //
 // Översikt:
 // `accept(req, socket, head, o)` → `Conn` (`send(text)`, `sendBinary(buf)`, `close(kod, skäl)`, händelserna
-// `message` och `close`); `o.maxIn` = största meddelandet in (byte), `o.maxOut` = största kön ut
+// `message` och `close`); `o.maxIn` = största meddelandet in (byte), `o.maxOut` = största kön ut; `ipKey(ip)` =
+// adressen som gränserna per IP räknar på
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+/** så många delar får ett meddelande ha (även en del på en byte kostar några hundra byte i minnet) */
+const MAX_PARTS = 1000;
+
+/** Adressen som gränserna räknar på: IPv4 som den är, IPv6 per /64 (en enda anslutning har ofta tusentals).
+ * '::' skrivs ut först, annars hamnar värdens egna bitar bland de fyra första grupperna. @param {string} ip */
+export function ipKey(ip) {
+  if (!ip.includes(':')) return ip;
+  const [a, b] = ip.split('::'), head = a ? a.split(':') : [], tail = b ? b.split(':') : [];
+  if (b !== undefined) while (head.length + tail.length < 8) head.push('0');
+  return head.concat(tail).slice(0, 4).map(g => g.toLowerCase().replace(/^0+(?=.)/, '')).join(':');
+}
 
 /** Bygg en ram (servern maskerar aldrig) @param {number} op @param {Buffer} data */
 function frame(op, data) {
@@ -84,7 +96,11 @@ export class Conn extends EventEmitter {
       if (op === 9) { this.write(frame(10, data)); continue; }
       if (op === 10) continue;
       if (op === 1 || op === 2) { this.parts = [data]; this.partOp = op; this.partLen = len; }
-      else if (op === 0 && this.parts.length) { this.parts.push(data); this.partLen += len; }
+      else if (op === 0 && this.parts.length) {
+        // (en tom del behöver inte sparas, och många små räknas – maxIn ser bara innehållets storlek)
+        if (len) { this.parts.push(data); this.partLen += len; }
+        if (this.parts.length > MAX_PARTS) { this.close(1009, 'för många delar'); return; }
+      }
       else { this.close(1002, 'okänd ram'); return; }
       if (!fin) continue;
       const msg = Buffer.concat(this.parts), kind = this.partOp;

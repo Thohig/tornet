@@ -20,7 +20,7 @@ import { makeElevator } from '../src/elevators.js';
 import { setSeed, stream, streamNames } from '../src/rng.js';
 import { assignCalls, antiNuisance } from '../src/buttons.js';
 import { ACTIONS, act, triggers, queueAct } from '../src/actions.js';
-import { ARGS, checkAct } from '../src/actcheck.js';
+import { ARGS, checkAct, choiceKey } from '../src/actcheck.js';
 import { powerKw, triggerFault, breakDown, tech, techs, techOf, snapCable, EXTRA_QUEUE, CALL_T, trapBreak, FAULT_KIND, jobFloor, triggerHeat } from '../src/service.js';
 import { warnS, FF_ATTACK_S, endOutage } from '../src/incidents.js';
 import { forceMove, BLANKET_T, startMedical, visitsRoll } from '../src/visits.js';
@@ -4250,4 +4250,23 @@ test('Ljudorden i bilden (VOFF!, PLASK!, FATAL ERROR) ritas på våningen där d
     at.push(fx.text);
   }
   return at.join(' ');
+test('På/av-knapparna: två som vill samma sak samtidigt tar inte ut varandra, och gamla loggrader växlar som förr', () => {
+  sim(8); runUntil(9.5);
+  const e = S.elevators[2];
+  for (const who of ['Anna', 'Bo']) queueAct(S.step, who, 'carOff', e.id, true);
+  step(DT);
+  assert(e.off === true, 'två som tog hissen ur drift satte den i drift igen');
+  act('carOff', e.id, false);
+  assert(e.off === false, 'hissen gick inte att sätta i drift');
+  act('trigger', 'power');
+  const was = S.outage.auto;
+  for (const who of ['Anna', 'Bo']) queueAct(S.step, who, 'autoRescue', !was);
+  step(DT);
+  assert(S.outage.auto === !was, 'två som slog på auto-räddningen stängde av den');
+  // (serverns logg från före ändringen har inget läge: då växlar åtgärden)
+  act('autoRescue'); act('carOff', e.id);
+  assert(S.outage.auto === was && e.off === true, 'utan läge växlar åtgärden inte');
+  for (const [k, args] of [['autoRescue', []], ['autoRescue', [true]], ['carOff', [2]], ['carOff', [2, false]]]) assert(!checkAct(k, args), `${k}(${JSON.stringify(args)}) stoppades`);
+  assert(checkAct('carOff', [2, 1]) && checkAct('autoRescue', ['ja']), 'ett läge som inte är sant/falskt släpptes igenom');
+  assert(choiceKey('carOff', [2, true]) && choiceKey('carOff', [2, true]) !== choiceKey('carOff', [3, true]), 'hissen ur drift är inget val per hiss');
 });
