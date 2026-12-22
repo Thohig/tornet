@@ -155,13 +155,17 @@ export function heistSpot(p, f) {
 function hijack(on) {
   for (const e of S.elevators) if (!e.freight) e.hijack = on;
 }
-/** alla som jobbar eller är på besök samlas i Sky Café (inte de boende – de låser in sig – och inte personalen) @param {Person} p */
+/** alla som jobbar eller är på besök samlas i Sky Café (inte de boende – de låser in sig – inte personalen, och inte
+ *  den som har svimmat: hen ligger kvar tills ambulansen kommer) @param {Person} p */
 const eligible = p => !p.dead && (p.kind === 'emp' || p.kind === 'vis') && !p.role && !p.vip && !p.guest && !p.touring && !p.robber && !p.hero
-  && !p.leaving && !['away', 'incar', 'platform', 'assembly'].includes(p.state);
+  && !p.collapsed && !p.leaving && !['away', 'incar', 'platform', 'assembly'].includes(p.state);
+/** har personen just kommit till huset efter att polisen spärrat av? Då vänds hen i dörren (newcomers) – utom turistgruppen,
+ *  som håller ihop (tour.js) @param {Person} p */
+const atDoor = p => !!S.heist && S.heist.police && p.id >= S.heist.idFrom && p.trips === 0 && p.floor === p.exitFloor && !p.tour;
 function roundUp() {
   const Hs = /** @type {Heist} */ (H());
   for (const p of S.people) {
-    if (!eligible(p) || p.hostage) continue;
+    if (!eligible(p) || p.hostage || atDoor(p)) continue;
     p.hostage = true; Hs.hostages++;
     if (p.state === 'office') p.timer = Math.min(p.timer, 0.3 + (p.id % 9) * 0.2);
     pev(p, 'RÅN! Rånarna samlar alla i Sky Café');
@@ -173,13 +177,13 @@ export function hostageNext(p) {
   if (p.floor === CAFE) return null;
   return [CAFE, 'Rånarna samlar alla i Sky Café', false];
 }
-/** de som kommer till huset under kuppen: blir gisslan, eller vänds i dörren när polisen har spärrat av */
+/** de som kommer till huset när polisen har spärrat av vänds i dörren (före det blir de gisslan som alla andra, roundUp) */
 function newcomers() {
-  const Hs = /** @type {Heist} */ (H());
   for (const p of S.people) {
-    if (p.id < Hs.idFrom || p.hostage || !eligible(p) || p.trips > 0) continue;
-    if (!Hs.police) { p.hostage = true; Hs.hostages++; pev(p, 'RÅN! Rånarna samlar alla i Sky Café'); continue; }
-    if (p.state !== 'toQueue' && p.state !== 'wait') continue;
+    if (p.hostage || !eligible(p) || !atDoor(p)) continue;
+    if (p.state !== 'toQueue' && p.state !== 'wait' && p.state !== 'stairs') continue;
+    // (på väg till rulltrappan: åkturen räknades när hen valde den)
+    if (p.escalator) { p.escalator = false; if (S.stats.escalator > 0) S.stats.escalator--; }
     setTrip(p, p.exitFloor, 'Polisen har spärrat av huset – vänder', true);
     pev(p, 'Polisen har spärrat av – kommer tillbaka en annan dag');
   }
@@ -356,9 +360,11 @@ export function heistTick(dt) {
   }
   // gänget går till sina platser (heistSpot), eller mot flyktvägen
   for (const p of gang()) {
+    // (brandlarmet: de utryms till lastkajen, men väntar vid skåpbilen i stället för att gå hem)
+    if (p.leaving) p.leaving = false;
     if (p.state !== 'office') continue;
     const want = Hs.ph === 'flee' ? Hs.fleeF : postOf(jobOf(p));
-    if (p.floor !== want) { releaseSpot(p); setTrip(p, want, Hs.ph === 'flee' ? 'Flyr med guldet' : (GANG.find(g => g.name === p.name) || GANG[0]).task, false); }
+    if (p.floor !== want && !inFireZone(want)) { releaseSpot(p); setTrip(p, want, Hs.ph === 'flee' ? 'Flyr med guldet' : (GANG.find(g => g.name === p.name) || GANG[0]).task, false); }
   }
   if (Hs.ph === 'in') {
     const L = robber('ledare');

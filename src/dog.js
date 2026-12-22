@@ -22,7 +22,7 @@ import { stream } from './rng.js';
 import { sv } from './sv.js';
 const { pick, rand, rng } = stream('hunden');
 import { cap, fl } from './util.js';
-import { EL, FL, FLOORS, LOBBY, SKY, floorWith } from './config.js';
+import { EL, FL, FLOORS, LOBBY, SKY, floorWith, floorY } from './config.js';
 import { S, incidentOver, log } from './state.js';
 import { blankPerson, makePerson, pev, pn, releaseSpot, setTrip } from './people.js';
 import { inFireZone, rebuildPicks } from './dispatch.js';
@@ -86,7 +86,7 @@ export function startDog() {
   // hunden springer iväg direkt
   const first = dogNext(dog) || [LOBBY, 'Springer!', false];
   setTrip(dog, first[0], first[1], false);
-  S.fx.push({ x: dog.x, y: 0, text: 'VOFF!', color: '#ffffff', life: 1.4 });
+  S.fx.push({ x: dog.x, y: floorY(dog.floor) - 40, text: 'VOFF!', color: '#ffffff', life: 1.4 });
   log(owner ? sv`🐕 ${name} sliter sig ur kopplet hos ${pn(owner)} på ${fl(f)} – hunden är lös i huset!` : sv`🐕 Pudeln ${name} smiter ut ur kenneln på Vovve Spa (${fl(f)}) – hunden är lös i huset!`, 'alert', null, dog.id);
   incidentStarted(f);
   return true;
@@ -180,7 +180,7 @@ export function dogArrived(p) {
   const D = S.dog;
   if (!D) return;
   D.stops++;
-  S.fx.push({ x: p.x, y: 0, text: 'VOFF!', color: '#ffffff', life: 1.2 });
+  S.fx.push({ x: p.x, y: floorY(p.floor) - 40, text: 'VOFF!', color: '#ffffff', life: 1.2 });
 }
 /** @param {Dog} D @param {Person|null} by */
 function finish(D, by, how) {

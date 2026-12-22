@@ -156,7 +156,7 @@ export function crewRoll() {
   for (const c of CREW) if (c.arrive === null && !crewPerson(c.id)) spawnCrew(c.id);
 }
 /** någon annan på vikariens post har passet och är i huset (inte ute och visar runt) */
-const deskRelief = (c, h) => CREW.some(x => x !== c && !x.sub && x.post === c.post && h >= x.from && h < (x.until ?? 31)
+export const deskRelief = (c, h) => CREW.some(x => x !== c && !x.sub && x.post === c.post && h >= x.from && h < (x.until ?? 31)
   && (q => !!q && !q.touring && !q.shiftEnd)(crewPerson(x.id)));
 /** är c:s avlösare i huset (eller har c ingen)? */
 const relieved = c => { const nx = relief(c); return !nx || !!crewPerson(nx.id); };
@@ -271,9 +271,9 @@ export function dutyNext(p) {
 }
 /** är p framme vid sitt uppdrag? @param {Person|null} p */
 export const onDuty = (p, kind) => !!p && !p.dead && !!p.duty && p.duty.kind === kind && p.floor === p.duty.f && p.state === 'office';
-/** vaktmästaren som kan ta ett uppdrag: Bosse, kvällsvaktmästaren – eller null */
+/** vaktmästaren som kan ta ett uppdrag: Bosse, kvällsvaktmästaren – eller null (inte den som låser upp åt rundvisningen) */
 const freeJanitor = () => S.people.find(q => !q.dead && q.role === 'vaktmästare' && !q.duty && !q.offDuty && q.state !== 'away'
-  && (q.state === 'office' || !q.leaving)) || null;
+  && (q.keys === undefined || q.keys === null) && (q.state === 'office' || !q.leaving)) || null;
 /**
  * Ge husets vaktmästare ett uppdrag (finns ingen ledig rings en jourvaktmästare in). Returnerar personen.
  * @param {string} kind @param {number} f @param {string} why @param {string} desc @param {number} [x]

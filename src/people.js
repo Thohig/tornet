@@ -524,8 +524,8 @@ function turnBack(p) {
   setTrip(p, back, back === p.exitFloor ? sv`${name} har hunnit stänga – går ut` : sv`${name} har hunnit stänga – tillbaka till jobbet`);
   if (p.state === 'toQueue') { p.keepWait = true; p.waitStart = ws; }
 }
-/** har våningen f (med öppettider) stängt för den här personen? @param {Person} p */
-const closedFor = (p, f) => !p.role && !p.guest && p.kind !== 'res' && !p.vip && f !== p.home && f !== p.exitFloor && !!FLOOR_HOURS[f] && !floorOpen(f, hour());
+/** har våningen f (med öppettider) stängt för den här personen? (gisslan ska till Sky Café även när det har stängt) @param {Person} p */
+const closedFor = (p, f) => !p.role && !p.guest && !p.hostage && p.kind !== 'res' && !p.vip && f !== p.home && f !== p.exitFloor && !!FLOOR_HOURS[f] && !floorOpen(f, hour());
 /** var p lämnar huset just nu: sin vanliga utgång, eller (utrymd vid brand) den hen utryms genom @param {Person} p */
 const exitOf = p => (p.evac ? evacFloor(p) : p.exitFloor);
 /** @param {Person} p */
@@ -592,7 +592,7 @@ export function exitDone(p) {
   pev(p, p.spot.desc);
   if (inFireZone(p.floor)) p.timer = rand(0.5, 2);
   // framme först efter stängning (resan tog för lång tid): vänder direkt
-  else if (!p.role && p.kind !== 'res' && p.floor !== p.home && !floorOpen(p.floor, hour()) && FLOOR_HOURS[p.floor]) {
+  else if (!p.role && !p.hostage && p.kind !== 'res' && p.floor !== p.home && !floorOpen(p.floor, hour()) && FLOOR_HOURS[p.floor]) {
     p.timer = rand(0.3, 1);
     pev(p, sv`${FL[p.floor].name} har redan stängt – vänder direkt`);
   }
