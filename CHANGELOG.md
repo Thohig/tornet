@@ -6,6 +6,8 @@ Utläggningen av de två omgångarna ovan är bekräftad: huset på servern gick
 - **Gårdagens sammanfattning:** fönstrets sparade dygn är märkta med huset (husets frö): ett fönster som hamnar i ett nytt hus med samma dagnummer visar husets sammanfattning, inte sin gamla.
 - **Förvarningen för gondolen:** knappen ”visa” går till gondolen där den hänger på fasaden, inte till taket (`showCleaner` i input.js).
 - **Städat:** `hAfter` ligger i `config.js` bredvid `timeScale` i stället för i `tour.js`.
+- **Testerna:** servertestet om namnet förra gången föll när det slumpade namnbytet strax före råkade ta just det namnet; det väljer nu ett namn som är ledigt.
+- **Nödläget:** en hiss som vänds tillbaka till våningen den nyss lämnade utan stopp emellan (expressen efter en brandåterkallning som blir zonläge) stannar där – förut släpptes stoppet 0,001 våning före målet och den gled förbi med passagerarna (`sweepStop` i crash.js). Hittat av vakten över 1 000 dygn med en turistbuss per dygn; `orphanHold` och turen i `stuckWatch` larmade aldrig där.
 
 ## 2026-12-22 – efter buggjakten: det som blev kvar, och en CSP
 - **Säkerheten:** sidan har en Content-Security-Policy (`index.html`, `tests.html`): bara sidans egna skript, inga inline-skript, och provspelningen räknar brott mot den som fel. `mistakes`, `maint` och `roll` ur en länk släpps bara igenom med giltiga värden (`SETTING_VALUES` i repro.js).

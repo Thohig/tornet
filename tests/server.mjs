@@ -209,10 +209,13 @@ try {
   check(!!renamed && renamed.name !== c2.last.welcome?.name && !!await until(() => c1.ev.some(e => e.ev === 'players' && e.list.includes(renamed.name))),
     `ett nytt namn syns hos de andra (${c2.last.welcome?.name} → ${renamed?.name})`);
   // namnet förra gången: tillbaka om det är ledigt, aldrig någon annans och aldrig fritext
-  const back = light({ name: 'Zainab' }), taken = light({ name: renamed?.name }), made = light({ name: 'Admin<script>' });
+  // (ett namn som ingen har just nu: namnbytet ovan drar ett slumpat namn och kan råka ta det första)
+  const inUse = new Set(c1.ev.filter(e => e.ev === 'players').at(-1)?.list || []);
+  const free = ['Zainab', 'Oskar', 'Gustav', 'Ingrid'].find(n => !inUse.has(n) && n !== renamed?.name) || 'Zainab';
+  const back = light({ name: free }), taken = light({ name: renamed?.name }), made = light({ name: 'Admin<script>' });
   await until(() => back.name && taken.name && made.name);
-  check(back.name === 'Zainab' && taken.name !== renamed?.name && made.name !== 'Admin<script>',
-    `namnet förra gången kommer tillbaka om det är ledigt (Zainab, ${taken.name}, ${made.name})`);
+  check(back.name === free && taken.name !== renamed?.name && made.name !== 'Admin<script>',
+    `namnet förra gången kommer tillbaka om det är ledigt (${free}, ${taken.name}, ${made.name})`);
   for (const c of [back, taken, made]) c.ws.close();
   for (let i = 0; i < 20; i++) tell(c1, { do: 'act', name: 'chief', args: [true] });
   check(!!await until(() => c1.ev.some(e => e.ev === 'err' && e.code === 'many')), 'för många åtgärder i följd släpps inte igenom');

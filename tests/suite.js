@@ -3897,6 +3897,24 @@ test('Kuppen: driftchefen tar tillbaka insatsledarens beslut, och skåpbilen kö
   assert(lastVan === 'out' && lastX < -250, `kuppen var över med skåpbilen kvar (${lastVan}, x ${lastX.toFixed(0)})`);
   return `tillbaka hos insatsledaren: ${back} · skåpbilen ute`;
 });
+test('Hiss-O-Matic kraschar: en hiss som vänds tillbaka till våningen den nyss lämnade stannar där', () => {
+  // Expressen har inga stopp mellan E och 6: vänds den på vägen upp (en brandåterkallning som blir zonläge) kommer
+  // den tillbaka till E utan att ha stannat någon annanstans – nödläget släppte då stoppet precis före målet.
+  sim(3);
+  runUntil(9);
+  assert(act('trigger', 'crash') === true && act('crash', 'nod'), 'nödläget gick inte att framkalla');
+  const e = S.elevators.find(x => x.name === 'X1');
+  let g = 0;
+  while (!(crashRun(e) && e.state === 'moving' && e.floor === LOBBY && e.dir === 1 && e.pos > LOBBY + 1.5) && ++g < 400 / DT) step(DT);
+  assert(S.crash && crashRun(e) && e.floor === LOBBY && e.pos > LOBBY + 1.5, `X1 lämnade aldrig E uppåt i nödläget (läge ${e.pos.toFixed(2)}, ${e.state})`);
+  // som efter återkallningen: på väg ner mot E igen, i sista biten av inbromsningen (läget och farten ur dygnet där
+  // det hände: frö 42, dag 170 med en buss per dygn – 0,0009 våning kvar)
+  e.dir = -1; e.pos = LOBBY + 0.0009; e.v = 0.15; e.target = LOBBY; e.targetKind = 'stop'; e.carCalls.add(LOBBY);
+  let low = e.pos;
+  for (g = 0; e.state === 'moving' && g < 60 / DT; g++) { step(DT); low = Math.min(low, e.pos); }
+  assert(e.state === 'doors' && e.pos === LOBBY && low >= LOBBY - 1e-6, `X1 stannade inte på E: ${e.state} på ${e.pos.toFixed(3)}, som lägst ${low.toFixed(3)}`);
+  return 'stannade på E';
+});
 test('Hiss-O-Matic kraschar under ambulansen: förturen behåller sin hiss och VIP-låset', () => {
   let n = 0;
   for (const seed of some([1, 2, 3, 4], 2)) {

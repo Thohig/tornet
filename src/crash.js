@@ -50,8 +50,10 @@ export function sweepDir(e, f) {
   const more = dd => [...e.stops].some(g => (g - f) * dd > 0 && stopOk(e, g));
   return more(d) ? d : more(-d) ? -d : 0;
 }
-/** stannar hissen i nödläge på våningen g? (inte där den nyss stannade och fortfarande står) @param {Elevator} e */
-export const sweepStop = (e, g) => stopOk(e, g) && !(g === e.floor && Math.abs(g - e.pos) < 0.001);
+/** stannar hissen i nödläge på våningen g? Inte där den nyss stannade och fortfarande står – men en hiss som är på väg
+ * tillbaka dit (vänd av en återkallning utan stopp emellan) stannar: annars släpps stoppet 0,001 våning före målet
+ * och den glider förbi. @param {Elevator} e */
+export const sweepStop = (e, g) => stopOk(e, g) && !(g === e.floor && Math.abs(g - e.pos) < 0.001 && (g - e.pos) * e.dir <= 0);
 
 /** ingen har längre någon hiss: alla tilldelningar och hallanrop släpps (utom förturen: VIP-låset hålls av den tilldelade) */
 function dropAll() {
