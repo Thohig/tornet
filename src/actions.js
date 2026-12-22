@@ -67,9 +67,10 @@ export const ACTIONS = {
   trigger: (type, target = null) => triggerAny(type, target),
   fireMode: m => { if (!S.fire) return; setFireMode(m); playerChose('fire', FIRE_TEXT[m], { inc: 'fire' }); },
   generator: () => { if (!S.outage) return; startGenerator(); playerChose('power', 'Reservkraften startad', { inc: 'power' }); },
-  autoRescue: () => { if (!S.outage) return; toggleAutoRescue(); playerChose('power', sv`Auto-räddning ${S.outage.auto ? 'på' : 'av'}`, { inc: 'power' }); },
+  // (på/av är läget man vill ha, så att två som trycker samtidigt inte tar ut varandra; utelämnat = växla)
+  autoRescue: on => { if (!S.outage) return; const auto = on ?? !S.outage.auto; if (S.outage.auto !== auto) toggleAutoRescue(auto); playerChose('power', sv`Auto-räddning ${S.outage.auto ? 'på' : 'av'}`, { inc: 'power' }); },
   rescue: id => { if (!S.outage) return; startRescue(car(id), 'manual'); playerChose('power', sv`Nödsänk ${car(id).name}`, { inc: 'power', car: id }); },
-  carOff: id => toggleOff(car(id)),
+  carOff: (id, off) => { const e = car(id), want = off ?? !e.off; if (e.off !== want) toggleOff(e, want); },
   strategy: k => { const was = S.strategy; changeStrategy(k); playerChose('strategy', STRAT_NAMES[k]); if (was !== k) playerSet('strategy', STRAT_NAMES[k], false); },
   setting: (key, v) => { if (!SETTINGS.includes(key) || S[key] === v || !SETTING_TEXT[key][v]) return; S[key] = v; playerSet(key, SETTING_TEXT[key][v]); },
   incLevel: v => { if (S.incLevel === v) return; setIncLevel(v); if (S.incLevel === v) playerSet('incLevel', sv`Slumpen: ${INC_LEVEL_NAMES[v]}`); },

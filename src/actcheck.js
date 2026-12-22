@@ -32,8 +32,8 @@ const opt = c => Object.assign(v => v === undefined || v === null || c(v), { opt
 export const ARGS = {
   trigger: [v => triggers().includes(v), opt(v => T.floor(v) || T.car(v))],
   fireMode: [one(['recall', 'zone', 'none'])],
-  generator: [], autoRescue: [], bus: [], chaos: [],
-  rescue: [T.car], carOff: [T.car], fan: [T.car], service: [T.car],
+  generator: [], autoRescue: [opt(T.bool)], bus: [], chaos: [],
+  rescue: [T.car], carOff: [T.car, opt(T.bool)], fan: [T.car], service: [T.car],
   strategy: [v => Object.hasOwn(STRAT_NAMES, v)],
   setting: [one(['mistakes', 'maint']), one(['av', 'lite', 'mycket', 'natt', 'fel'])],
   incLevel: [one(INC_LEVELS)],
@@ -71,7 +71,7 @@ export function checkAct(name, args) {
 
 /** Åtgärder som är ett val för huset (incidentkortens val och styrlogiken): väljer två spelare olika inom CHOICE_MS
  * gäller den första (servern släpper inte igenom den andra). Värdet = hur nyckeln byggs (hissens id hör till). */
-export const CHOICES = { fireMode: 0, generator: 0, autoRescue: 0, rescue: 1, strategy: 0, stormMode: 0, fan: 1, heist: 0, moveRoute: 0,
+export const CHOICES = { fireMode: 0, generator: 0, autoRescue: 0, rescue: 1, carOff: 1, strategy: 0, stormMode: 0, fan: 1, heist: 0, moveRoute: 0,
   moveWind: 0, gondola: 0, dog: 0, leak: 0, crash: 0, rulltrappa: 0, tunnel: 0, panic: 0, party: 0, panoRescue: 0, incLevel: 0, chief: 0 };
 export const CHOICE_MS = 3000;
 /** nyckeln för ett val ('' = ingen) @param {string} name @param {any[]} args */

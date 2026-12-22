@@ -22,7 +22,7 @@ import { randomInt } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { accept } from './ws.mjs';
+import { accept, ipKey } from './ws.mjs';
 import { House } from './house.mjs';
 import { S } from '../src/state.js';
 import { NAMES } from '../src/config.js';
@@ -77,9 +77,7 @@ function clientIp(req) {
     const xff = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
     if (xff.length) ip = xff[xff.length - 1]; // (Caddy lägger klientens adress sist)
   }
-  ip = ip.replace(/^::ffff:/, '');
-  // (IPv6: en hel /64 räknas som en adress – en enda anslutning har ofta tusentals)
-  return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
+  return ipKey(ip.replace(/^::ffff:/, ''));
 }
 /** @param {string|undefined} o */
 const originOk = o => !!o && (ORIGINS.includes(o) || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o));
@@ -90,9 +88,16 @@ function freshName() {
   const free = NAMES.filter(n => !used.has(n));
   return free.length ? free[randomInt(free.length)] : `Gäst ${randomInt(1000, 9999)}`;
 }
-/** husets ögonblicksbild: snap och sedan den binära ramen @param {Player} p */
+/** husets ögonblicksbild: snap och sedan den binära ramen. Går huset inte att spara just nu stängs bara den här
+ * anslutningen (klienten försöker igen) – sendSnap anropas också ur klockan och kön, där ett fel fäller servern.
+ * @param {Player} p */
 function sendSnap(p) {
-  const snap = house.snapForJoin();
+  let snap;
+  try { snap = house.snapForJoin(); } catch (e) {
+    house.o.log(`Ögonblicksbilden till ${p.name} gick inte att göra: ${/** @type {any} */ (e)?.message || e}`);
+    p.conn.close(1011, 'ingen bild');
+    return;
+  }
   send(p, { t: 'snap', step: snap.step, bytes: snap.data.length });
   p.conn.sendBinary(snap.data);
 }
@@ -244,6 +249,8 @@ const server = createServer((req, res) => {
   res.end('Tornet – här finns bara huset (WebSocket /tornet) och hälsan (/tornet/halsa)\n');
 });
 server.on('upgrade', (req, socket, head) => {
+  // (först av allt: kopplar klienten ner medan vi svarar är det ett fel på anslutningen, aldrig på servern)
+  socket.on('error', () => socket.destroy());
   const deny = (/** @type {string} */ code) => socket.end(`HTTP/1.1 ${code}\r\nConnection: close\r\n\r\n`);
   if (req.url !== '/tornet' && req.url !== '/') return deny('404 Not Found');
   if (!originOk(req.headers.origin)) return deny('403 Forbidden');

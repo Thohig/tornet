@@ -12,6 +12,8 @@
 //   en logg med åtgärderna och stegnumret efter varje tur. Vid start läses bilden in och loggen spelas upp. I arkiv/
 //   ligger dygnets första bild de senaste ARCHIVE_DAYS dygnen och månadens första de senaste ARCHIVE_MONTHS
 //   månaderna (efter väggklockan, UTC); går den senaste bilden inte att läsa börjar huset från den nyaste i arkivet.
+//   Går huset inte att spara står det i serverns logg, den förra bilden och loggen efter den gäller vidare och ett
+//   nytt försök görs efter SNAP_RETRY_S.
 //   Allt har ett tak: larmen, rapporterna, larmloggen (två filer) och krönikan – några MB hur länge huset än lever.
 // - **Vakten** (tests/watch.js) kontrollerar reglerna efter varje steg och det som kan fastna en gång i sekunden.
 //   Bryts en regel (högst ett larm per regel och dygn) skrivs en rad i larmloggen och ögonblicksbilden sparas, och
@@ -37,6 +39,8 @@ import { STUCK, makeWatcher, stuckWatch } from '../tests/watch.js';
 const STEPS_PER_S = 1 / DT;
 /** dygn innan huset byggs om: 3 000 långa dygn à ≈15 min ≈ en månad i realtid */
 export const MAX_DAYS = 3000;
+/** sekunder till nästa försök när ögonblicksbilden inte gick att spara */
+const SNAP_RETRY_S = 30;
 const ALARM_SNAPS = 20, ALARM_LOG_MAX = 1 << 20, KRONIKA_DAYS = 400, ARCHIVE_DAYS = 7, ARCHIVE_MONTHS = 12;
 
 /**
@@ -98,7 +102,8 @@ export class House {
     this.saveKronika();
     this.newWatch();
     this.stepsOwed = 0;
-    this.snapshot();
+    // (gick det nya huset inte att spara får dess åtgärder inte hamna i det gamlas logg)
+    if (!this.snapshot() && this.logFd >= 0) { closeSync(this.logFd); this.logFd = -1; }
     return { n: ++this.turnNo, s: S.step, a: [], fresh: /** @type {true} */ (true) };
   }
 
@@ -150,7 +155,7 @@ export class House {
    * de senaste dygnen och vaktens senaste larm */
   chronicle() {
     const K = this.kronika;
-    return { day: S.day, max: this.o.maxDays, house: (K.total.houses || 0) + 1, total: { days: K.total.days, served: K.total.served, incidents: K.total.incidents },
+    return { day: S.day, max: this.o.maxDays, house: this.houseNo, total: { days: K.total.days, served: K.total.served, incidents: K.total.incidents },
       last: K.days.slice(-4).reverse().map(d => ({ day: d.day, served: d.served, wait: d.wait, incidents: d.incidents, types: d.types })),
       alarms: this.alarms(3).map(a => ({ dag: a.dag, text: a.text })), alarmN: this.alarmN };
   }
@@ -171,16 +176,27 @@ export class House {
   // ---------- Disken ----------
   get snapFile() { return join(this.dir, 'hus.json.gz'); }
   get logFile() { return join(this.dir, 'logg.jsonl'); }
-  /** spara ögonblicksbilden och börja en ny logg efter den */
+  /** Spara ögonblicksbilden och börja en ny logg efter den. Ett fel fäller aldrig huset: det loggas, och den förra
+   * bilden och dess logg ligger kvar orörda. @returns {boolean} false = gick inte att spara */
   snapshot() {
-    const data = gzipSync(JSON.stringify(saveState()));
-    writeFileSync(`${this.snapFile}.ny`, data);
-    renameSync(`${this.snapFile}.ny`, this.snapFile);
-    if (this.logFd >= 0) closeSync(this.logFd);
-    this.logFd = openSync(this.logFile, 'w');
+    const oops = /** @param {string} what @param {unknown} err */ (what, err) => this.o.log(`${what}: ${/** @type {any} */ (err)?.message || err}`);
+    let data;
+    try {
+      data = gzipSync(JSON.stringify(saveState()));
+      writeFileSync(`${this.snapFile}.ny`, data);
+      renameSync(`${this.snapFile}.ny`, this.snapFile);
+      const fd = openSync(this.logFile, 'w');
+      if (this.logFd >= 0) closeSync(this.logFd);
+      this.logFd = fd;
+    } catch (err) {
+      oops(`Ögonblicksbilden i steg ${S.step} gick inte att spara – den förra och loggen gäller`, err);
+      this.lastSnapAt = S.step - Math.max(0, this.o.snapEveryS - SNAP_RETRY_S) * STEPS_PER_S;
+      return false;
+    }
     this.lastSnapAt = S.step;
     this.joinSnap = { step: S.step, data };
-    this.archive(data);
+    try { this.archive(data); } catch (err) { oops('Arkivet gick inte att skriva', err); }
+    return true;
   }
   /** dygnets och månadens första bild i arkiv/, med tak @param {Buffer} data */
   archive(data) {
@@ -219,13 +235,14 @@ export class House {
     if (used !== this.snapFile) this.o.log(`Huset börjar från arkivet: ${used}`);
     let until = S.step;
     /** @type {TurnAct[]} */
-    const log = [];
+    const log = [], kept = /** @type {string[]} */ ([]), logged = used === this.snapFile && existsSync(this.logFile);
     // (loggen hör till hus.json.gz – inte till en äldre bild ur arkivet)
-    if (used === this.snapFile && existsSync(this.logFile)) {
+    if (logged) {
       for (const line of readFileSync(this.logFile, 'utf8').split('\n')) {
         if (!line) continue;
         let x;
         try { x = JSON.parse(line); } catch { break; } // (en halv rad sist: servern dog mitt i skrivningen)
+        kept.push(line);
         if (x.s !== undefined) until = Math.max(until, x.s);
         else if (x.at >= S.step) { log.push(x); until = Math.max(until, x.at + 1); }
       }
@@ -239,7 +256,12 @@ export class House {
     }
     this.o.log(`Huset inläst: dag ${S.day} kl ${clockStr()}, steg ${from} + ${S.step - from} ur loggen (${acts} åtgärder)`);
     this.replayed = { steps: S.step - from, acts };
-    this.snapshot();
+    // (gick bilden inte att spara fortsätter den gamla loggen – utan en halv rad sist, för allt efter den hoppas över)
+    if (!this.snapshot() && used === this.snapFile) {
+      writeFileSync(`${this.logFile}.ny`, kept.map(l => `${l}\n`).join(''));
+      renameSync(`${this.logFile}.ny`, this.logFile);
+      this.logFd = openSync(this.logFile, 'a');
+    }
     return true;
   }
   /** spara och stäng (SIGTERM: en ny version av koden startar och läser in) */
@@ -252,7 +274,10 @@ export class House {
 
   // ---------- Turerna ----------
   /** @param {string} who @param {string} name @param {any[]} args */
-  addAct(who, name, args) { this.pending.push({ who, name, args }); }
+  addAct(who, name, args) {
+    // (som den blir hos klienterna och i loggen: JSON gör −0 till 0, och då skulle husen glida isär)
+    this.pending.push({ who, name, args: JSON.parse(JSON.stringify(args)) });
+  }
   /** starta spolningen av natten */
   startSkip() { this.skip = { mark: nightMark() }; }
   /** why = { code: morning/warn/event/empty/player, by } @param {{ code: string, by?: string }} why */
@@ -287,6 +312,7 @@ export class House {
       if (S.step % STEPS_PER_S === 0) this.everySecond();
       if (this.skip && nightStop(this.skip.mark)) { this.stopSkip({ code: S.warn ? 'warn' : S.stats.incidents !== this.skip.mark && hour() >= SKIP_FROM ? 'event' : 'morning' }); break; }
     }
+    S.fx.length = 0; // (texterna i bilden: bara grafiken räknar ner dem, och servern ritar inget)
     t.s = S.step;
     this.logLine({ s: S.step });
     this.kronikaTick();
@@ -307,19 +333,32 @@ export class House {
     const file = `larm-${S.step}.json.gz`, dir = join(this.dir, 'larm');
     const old = readdirSync(dir).sort((a, b) => parseInt(a.slice(5)) - parseInt(b.slice(5)));
     while (old.length >= ALARM_SNAPS) rmSync(join(dir, /** @type {string} */ (old.shift())));
-    writeFileSync(join(dir, file), gzipSync(JSON.stringify(saveState())));
-    const line = { när: new Date().toISOString(), dag: S.day, klockan: clockStr(), steg: S.step, regel: x.key, text: x.text, följ: x.follow, bild: file };
+    let saved = true;
+    try { writeFileSync(join(dir, file), gzipSync(JSON.stringify(saveState()))); } catch (err) { saved = false; this.o.log(`Larmets ögonblicksbild gick inte att spara: ${/** @type {any} */ (err)?.message || err}`); }
+    // (hus: numret som i krönikan, så att ett nytt hus inte visar det gamlas larm)
+    const line = { när: new Date().toISOString(), hus: this.houseNo, dag: S.day, klockan: clockStr(), steg: S.step, regel: x.key, text: x.text, följ: x.follow, bild: saved ? file : null };
     const log = join(this.dir, 'larm.jsonl');
     if (existsSync(log) && statSync(log).size > ALARM_LOG_MAX) renameSync(log, `${log}.1`);
-    appendFileSync(log, `${JSON.stringify(line)}\n`);
+    // (en halv rad sist – servern dog mitt i skrivningen – får inte dra med sig den nya)
+    const torn = existsSync(log) && !/(^|\n)$/.test(readFileSync(log, 'utf8'));
+    appendFileSync(log, `${torn ? '\n' : ''}${JSON.stringify(line)}\n`);
     this.o.log(`⚠️ larm: dag ${S.day} kl ${clockStr()} – ${x.text}`);
     this.alarmN++;
     if (S.chief && !S.chief.on) this.addAct('Servern', 'chief', [true]);
   }
-  /** de senaste raderna i larmloggen @param {number} n */
+  /** husets nummer i krönikan (1 = det första) */
+  get houseNo() { return (this.kronika.total.houses || 0) + 1; }
+  /** det här husets senaste rader i larmloggen (äldre rader utan nummer hör till det första huset, en rad som inte
+   * går att läsa hoppas över) @param {number} n */
   alarms(n = 20) {
     const log = join(this.dir, 'larm.jsonl');
     if (!existsSync(log)) return [];
-    return readFileSync(log, 'utf8').trim().split('\n').slice(-n).map(l => JSON.parse(l));
+    const out = /** @type {any[]} */ ([]);
+    for (const l of readFileSync(log, 'utf8').split('\n')) {
+      let a = null;
+      try { a = JSON.parse(l); } catch { continue; }
+      if (a && (a.hus ?? 1) === this.houseNo) out.push(a);
+    }
+    return out.slice(-n);
   }
 }

@@ -27,6 +27,8 @@ export const ONL = {
   players: /** @type {string[]} */ ([]),
   /** omröstningen om natten (serverns vote-meddelande) och spelarens egen röst */
   vote: /** @type {any} */ (null), myVote: /** @type {boolean|null} */ (null),
+  /** när omröstningen är slut (performance.now(), räknat ur serverns left när meddelandet kom) */
+  voteEnd: 0,
   /** frågan om man är kvar */
   idle: false,
   /** ett fel från servern att visa en stund: text och till när (LOC.anim) */
@@ -38,6 +40,8 @@ export const ONL = {
   net: /** @type {Net|null} */ (null),
   /** försöket att ansluta igen: om hur många sekunder, och hur många gånger i rad */
   retryIn: 0, tries: 0,
+  /** kontrollsummor i rad som inte stämde */
+  desyncs: 0,
 };
 const KEY = { since: 'tornet.dygn', reload: 'tornet.omladdning', name: 'tornet.namn' };
 const store = {
@@ -65,27 +69,54 @@ let loadedOnce = /** @type {(() => void)|null} */ (null);
 export function startOnline(loaded) {
   LOC.online = true;
   loadedOnce = loaded;
-  version ??= codeVersion(n => fetch(new URL(n, import.meta.url), { cache: 'no-cache' }).then(r => r.text()));
   connect();
+}
+/** Källtexten till en modul ur webbläsarens cache – samma kopia som sidan kör, så att versionen är den kod som går
+ * och inte den som ligger på webbservern. @param {string} n */
+async function source(n) {
+  const r = await fetch(new URL(n, import.meta.url), { cache: 'force-cache' });
+  if (!r.ok) throw new Error(`${n}: ${r.status}`);
+  return r.text();
 }
 async function connect() {
   const url = serverUrl();
   ONL.status = 'ansluter'; ONL.net = null;
   paintBox();
   if (!url) { closed(); return; }
-  const v = await version;
+  let v;
+  try { v = await (version ??= codeVersion(source)); } catch { version = null; closed(); return; } // (nätet föll bort: försök igen)
   const net = connectHouse(url, { version: v, since: store.get(KEY.since) || 0, name: LOC.me || store.get(KEY.name) || '', onEvent: (t, m) => onEvent(net, t, m) });
   ONL.net = net;
+}
+/** omladdningarna de senaste fem minuterna: högst två, sedan hjälper det inte (räknas per flik i sessionStorage –
+ * flera flikar delar localStorage) */
+function reloads() {
+  let r = { n: 0, t: 0 };
+  try { r = JSON.parse(sessionStorage.getItem(KEY.reload) || 'null') || r; } catch { /* (ingen sessionStorage) */ }
+  return Date.now() - r.t > 300_000 ? { n: 0, t: Date.now() } : r;
+}
+const mayReload = () => reloads().n < 2;
+/** Ladda om sidan med ny kod. Modulerna hämtas först på nytt, annars tar omladdningen dem ur cachen (GitHub Pages:
+ * 10 minuter). @param {string} [v] serverns version: ladda bara om när webbservern har den */
+async function reloadPage(v) {
+  const mods = new Set(performance.getEntriesByType('resource').map(e => e.name).filter(u => u.startsWith(location.origin) && /\.js(\?|$)/.test(u)));
+  const fresh = Promise.allSettled([...mods].map(u => fetch(u, { cache: 'no-cache' }).then(x => x.arrayBuffer())));
+  await Promise.race([fresh, new Promise(f => { setTimeout(f, 15_000); })]);
+  if (v && await codeVersion(source).catch(() => '') !== v) return; // (sidan är inte utlagd än – nästa försök om en minut)
+  const r = reloads();
+  r.n++;
+  try { sessionStorage.setItem(KEY.reload, JSON.stringify(r)); } catch { /* */ }
+  location.reload();
 }
 /** @param {Net} net @param {string} t @param {any} m */
 function onEvent(net, t, m) {
   if (net !== ONL.net) return;
-  if (t === 'welcome') { LOC.me = m.name; store.set(KEY.name, m.name); ONL.players = m.players.concat(m.name); ONL.away = m.away; ONL.chron = m.chron || null; ONL.tries = 0; ONL.status = 'laddar'; }
+  if (t === 'welcome') { LOC.me = m.name; store.set(KEY.name, m.name); ONL.players = m.players.concat(m.name); ONL.away = m.away; ONL.chron = m.chron || null; ONL.tries = 0; ONL.idle = false; ONL.status = 'laddar'; }
   else if (t === 'queue') { ONL.status = 'kö'; ONL.pos = m.pos; }
   else if (t === 'players') ONL.players = m.list;
   else if (t === 'chron') ONL.chron = m;
   else if (t === 'name') { LOC.me = m.name; store.set(KEY.name, m.name); }
-  else if (t === 'vote') { ONL.vote = m; if (!m.open) ONL.myVote = null; }
+  else if (t === 'vote') { ONL.vote = m; ONL.voteEnd = performance.now() + m.left * 1000; if (!m.open) ONL.myVote = null; }
   else if (t === 'idle') ONL.idle = true;
   else if (t === 'err') { ONL.err = { text: errText(m), until: LOC.anim + 5 }; if (m.code === 'wait') ONL.myVote = null; } // (förslaget gick inte fram)
   else if (t === 'loaded') {
@@ -94,13 +125,13 @@ function onEvent(net, t, m) {
     LOC.sel = LOC.sel && (S.people.find(p => p.id === /** @type {any} */ (LOC.sel).id) || null); LOC.hover = null;
     if (loadedOnce) { const f = loadedOnce; loadedOnce = null; f(); }
   } else if (t === 'reload') {
-    // en ny version på servern: ladda om sidan (högst två gånger på fem minuter – sedan är sidan inte uppdaterad än)
-    // (räknas per flik i sessionStorage – flera flikar delar localStorage)
-    let r = { n: 0, t: 0 };
-    try { r = JSON.parse(sessionStorage.getItem(KEY.reload) || 'null') || r; } catch { /* (ingen sessionStorage) */ }
-    if (Date.now() - r.t > 300_000) { r.n = 0; r.t = Date.now(); }
-    if (r.n < 2) { r.n++; try { sessionStorage.setItem(KEY.reload, JSON.stringify(r)); } catch { /* */ } location.reload(); return; }
+    // en ny version på servern
+    if (mayReload()) reloadPage(m.v);
     ONL.status = 'uppdateras';
+  } else if (t === 'hash') { ONL.desyncs = 0; return; }
+  else if (t === 'desync') {
+    // skyddsnätet: glider huset isär gång på gång kör sidan nog gammal kod – ladda om den (går det inte: spela vidare)
+    if (++ONL.desyncs >= 3 && mayReload()) { reloadPage(); ONL.net = null; ONL.retryIn = 0; ONL.status = 'uppdateras'; }
   } else if (t === 'bye' && m.why === 'idle') ONL.status = 'borta';
   else if (t === 'closed') {
     if (ONL.status !== 'borta' && ONL.status !== 'uppdateras') closed();
@@ -226,10 +257,10 @@ export function togetherHtml() {
 }
 /** omröstningen om natten: pågår, spolar eller avbruten ('' = ingen) */
 function voteHtml() {
-  const V = ONL.vote;
+  const V = ONL.vote, left = Math.max(0, Math.ceil((ONL.voteEnd - performance.now()) / 1000));
   if (V && V.skipping) return `<div class="tg-vote">⏩ ${sh`Natten spolas fram – ${V.yes} röstade ja.`} <button class="btn xs" data-act="skip">Sluta spola</button></div>`;
   if (V && V.open) {
-    return `<div class="tg-vote">⏩ ${sh`${esc(V.by)} vill spola fram natten · ${V.yes} av ${V.need} ja behövs (${V.left} s)`}`
+    return `<div class="tg-vote">⏩ ${sh`${esc(V.by)} vill spola fram natten · ${V.yes} av ${V.need} ja behövs (${left} s)`}`
       + (ONL.myVote === null ? ` <button class="btn xs" data-act="vote:yes">Ja</button><button class="btn xs" data-act="vote:no">Nej</button>` : ` <span class="dim">${ONL.myVote ? 'Du röstade ja.' : 'Du röstade nej.'}</span>`) + '</div>';
   }
   if (V && V.stopped) return `<div class="tg-vote dim">${stopText(V.stopped)}</div>`;
