@@ -33,6 +33,8 @@ export function arriveByCar(p, parked = false) {
   S.autos.push(auto);
   p.auto = auto; p.exitFloor = s.floor; p.floor = s.floor;
   if (!parked) {
+    // resan började i entrén: den som valde rulltrappan där åkte den aldrig
+    if (p.escalator) { p.escalator = false; S.stats.escalator--; p.hist.shift(); }
     setTrip(p, p.goal, p.why);
     p.state = 'incar'; p.x = auto.x;
     S.stats.carsIn++;

@@ -187,7 +187,7 @@ function upperDeckChoice(goal, ok) {
   if (!route(up, goal, ok)) return false;
   if (costBased() && !buttonsMode()) {
     const q = f => S.people.filter(q => (q.state === 'wait' || q.state === 'toQueue') && q.floor === f && q.dest === (f === MEZZ ? up : SKY)).length;
-    return q(MEZZ) + (S.people.filter(q => q.escalator).length) < q(LOBBY);
+    return q(MEZZ) + (S.people.filter(q => q.escalator && (q.state === 'stairs' || q.state === 'instairs')).length) < q(LOBBY);
   }
   return (goal - SKY) % 2 === 1;
 }
@@ -210,9 +210,10 @@ function rideEscalator(p) {
   S.stats.escalator++;
   pev(p, p.dest === MEZZ ? 'Tar rulltrappan upp till mellanplanet – expressens övre däck' : 'Tar rulltrappan ner till entrén');
 }
-// (en hiss som är reserverad för VIP-gruppen eller ambulansen räknas som ur drift för alla andra)
+// (en hiss som är reserverad för VIP-gruppen eller ambulansen räknas som ur drift för alla andra – och varuhissen i
+// oberoende drift för alla utom dem som får åka den, se canTake)
 /** @param {Person} p */
-const down = (id, p) => { const e = S.elevators[id]; return !!e && (outLong(e) || (e.vipLock && !prio(p))); };
+const down = (id, p) => { const e = S.elevators[id]; return !!e && (outLong(e) || (e.vipLock && !prio(p)) || (e.indep && !(p.mover || p.medic || p.ff))); };
 /** första delmålet på resvägen med minst antal byten (och kortast sträcka) med hissarna lifts, eller null */
 function route(from, goal, lifts) {
   // (en hiss kör bara mellan våningar på samma däck: legs)
@@ -378,7 +379,8 @@ export function updatePerson(p, dt) {
       if (p.role && STAFF_CARGO[p.role] && p.cargo && needsFreight(p) && p.waited > CARGO_GIVE_UP) {
         pev(p, sv`Har väntat på varuhissen i ${Math.round(p.waited / 60)} min – ställer ${p.cargo.name} i förrådet och tar en vanlig hiss`);
         log(sv`🧹 ${pn(p)} ger upp varuhissen på ${fl(p.floor)} och ställer ${p.cargo.name} i förrådet`, 'person', null, p.id);
-        p.cargo = null; p.assigned = null; p.bank = null; p.fixAt = 0;
+        p.cargo = null;
+        replan(p); // (utan last går resan med andra hissar – ofta med ett byte)
         break;
       }
       // tung last (möbler, tunga paket) bärs inte i trapporna: man väntar ut strömavbrottet vid hissen
@@ -388,6 +390,9 @@ export function updatePerson(p, dt) {
         break;
       }
       if (!liftsAvailable() && p.waited > p.patience && !(p.ff && S.elevators.some(e => e.ffCar && e.mode === 'normal'))) { toStairs(p, S.power ? 'Hissarna är avstängda – tar trapporna' : 'Hissarna står still (strömavbrott) – tar trapporna'); break; }
+      // hissen togs ur trafik (avstängd, varm, vind, vatten, flyttdag) medan man väntade eller var på väg till kön: när
+      // tålamodet är slut tar man en annan väg om det finns en – inte direkt, för hissen kan vara tillbaka om en stund
+      if (p.waited > p.patience && S.power && reroute(p)) break;
       // ingen hiss som går hit fungerar (trasig eller på service – sovande hissar vaknar ju): den som kan går
       if (p.waited > p.patience + 15 && S.power && stranded(p) && canWalk(p)) { toStairs(p, 'Ingen hiss går hit just nu (fel eller service) – tar trapporna'); break; }
       // vaktmästaren på uppdrag (läckan, gondolen, hunden) väntar inte: ingen hiss går – springer i trappan med verktygslådan
@@ -439,14 +444,21 @@ export function updatePerson(p, dt) {
 const stranded = p => !S.elevators.some(e => servesNow(e, p));
 /** Anropas när en hiss går sönder eller tas till service: de som stod och väntade på den byter väg direkt. */
 export function rerouteStranded() {
-  for (const p of S.people) {
-    if (p.state !== 'wait' || p.goal === undefined || !stranded(p)) continue;
-    const alt = legDest(p.floor, p.goal, p);
-    if (alt === p.dest) continue;
-    pev(p, sv`Vägen via ${fl(p.dest)} är ur funktion – tar en annan väg via ${fl(alt)}`);
-    const ws = p.waitStart;
-    setTrip(p, p.goal, p.why, p.leaving); p.keepWait = true; p.waitStart = ws;
-  }
+  for (const p of S.people) if (p.state === 'wait') reroute(p);
+}
+/** Är den väntande strandsatt men det finns en annan väg: ta den. Returnerar true om hen bytte väg. @param {Person} p */
+function reroute(p) {
+  if (p.goal === undefined || !stranded(p)) return false;
+  const alt = legDest(p.floor, p.goal, p);
+  if (alt === p.dest) return false;
+  pev(p, sv`Vägen via ${fl(p.dest)} är ur funktion – tar en annan väg via ${fl(alt)}`);
+  replan(p);
+  return true;
+}
+/** Samma mål, ny väg: ställ dig i rätt kö utan att väntan börjar om @param {Person} p */
+function replan(p) {
+  const ws = p.waitStart;
+  setTrip(p, p.goal, p.why, p.leaving); p.keepWait = true; p.waitStart = ws;
 }
 
 // ---------- Trappan som alternativ ----------

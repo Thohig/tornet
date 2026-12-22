@@ -10,6 +10,7 @@ import { CAR_H, EL, floorY, shaftCX } from './config.js';
 import { S, log } from './state.js';
 import { elevatorAllows, pev, pn, toStairs } from './people.js';
 import { allowed, allowedPos, eta, isFull, operational, outLong, rebuildPicks, posOf } from './dispatch.js';
+import { deckFloor } from './elevators.js';
 import { kidPressed, kidRate } from './cast.js';
 /** @typedef {import('./elevators.js').Elevator} Elevator */
 /** @typedef {import('./people.js').Person} Person */
@@ -135,10 +136,11 @@ export function carButtonMistakes(p, e) {
     S.fx.push({ x: shaftCX(e.id), y: floorY(e.pos) - CAR_H - 24, text: 'PIP PIP PIP!', color: '#ffe14d', life: 1.4, size: 16 });
     for (const q of e.passengers) if (q !== p && !q.child) q.mood = Math.max(q.mood, 1);
   } else if (rng() < mistakeRate(0.04)) {
-    const near = [p.dest + 1, p.dest - 1].filter(f => ahead(f) && f !== p.dest);
+    // (knapparna räknas som korgens lägen: på övre däcket är målet en våning högre – och en knapp som redan lyser gör inget)
+    const b = posOf(e, p.dest), near = [b + 1, b - 1].filter(g => ahead(g) && !e.carCalls.has(g));
     if (near.length) {
-      const f = near[0];
-      e.carCalls.add(f);
+      const f = deckFloor(e, p, near[0]);
+      e.carCalls.add(near[0]);
       S.stats.wrongPress++;
       pev(p, sv`Kom åt ${fl(f)} också – oj`);
       log(sv`🙈 ${pn(p)} kom åt fel knapp i ${e.name} (${fl(f)})`, 'button', e.color, p.id);

@@ -3717,3 +3717,161 @@ test('Hiss-O-Matic kraschar under ambulansen: förturen behåller sin hiss och V
   assert(n > 0, 'ambulanspersonalen väntade aldrig på en låst hiss');
   return `${n} ambulanser behöll sin hiss`;
 });
+test('Hissfel: den som måste kliva av fortsätter samma resa – personalen går inte hem för att målet är utgången', () => {
+  let n = 0;
+  for (const seed of [1, 2, 3]) {
+    sim(seed, { incLevel: 'av' });
+    runUntil(7);
+    // någon ur personalen på väg till entrén eller lastkajen utan att vara på väg hem: hissen går sönder vid nästa stopp
+    /** @type {Person|undefined} */
+    let p;
+    while (hour() < 20) {
+      step(DT);
+      p = S.people.find(q => q.state === 'ride' && q.goal === q.exitFloor && !q.leaving && !q.evac && q.car.mode === 'normal' && q.car.passengers.length < 4);
+      if (!p) continue;
+      const e = p.car, trips = p.trips;
+      if (!act('trigger', 'fault', e.id)) continue;
+      let g = 0;
+      while (p.state === 'ride' && ++g < 90 / DT) step(DT);
+      if (e.mode !== 'broken' || p.trips !== trips || p.state === 'ride') continue; // (var framme innan den gick sönder)
+      assert(!p.leaving, `frö ${seed}: ${pn(p)} (${p.role || p.kind}) blev på väg hem när ${e.name} gick sönder på ${fl(p.floor)}`);
+      n++;
+      break;
+    }
+  }
+  assert(n > 0, 'ingen fick kliva av i förtid');
+  return `${n} fick kliva av och fortsatte till jobbet`;
+});
+test('Hissen tas ur drift: den som väntar på den eller är på väg till kön tar en annan väg i stället för trappan', () => {
+  const P = EL.findIndex(d => d.facade);
+  let vip = 0, walking = 0, max = 0;
+  for (const seed of some([1, 2, 3], 1)) {
+    for (const st of ['wait', 'toQueue']) {
+      sim(seed, { incLevel: 'av', tempo: 'kort' });
+      runUntil(st === 'wait' ? 10.5 : 11);
+      /** @type {Person|undefined} */
+      let p;
+      const only = q => !S.elevators.some(e => e.id !== P && e.legs.some(l => l.includes(q.floor) && l.includes(q.dest)) && !e.freight);
+      while (hour() < 26 && !(p = S.people.find(q => q.state === st && only(q) && (st === 'wait' ? q.vip && q.assigned === P : q.kind === 'vis')))) step(DT);
+      if (!p) continue;
+      const from = p.floor, dest = p.dest, t0 = S.t;
+      act('carOff', P);
+      let g = 0;
+      while (p.floor === from && p.dest === dest && !['stairs', 'boarding'].includes(p.state) && ++g < 120 / DT) step(DT);
+      assert(p.state !== 'stairs' || p.escalator, `frö ${seed}: ${pn(p)} går i trappan ${fl(from)}→${fl(p.goal)} fast det finns en annan väg`);
+      assert(p.dest !== dest, `frö ${seed}: ${pn(p)} står kvar på ${fl(from)} efter ${(S.t - t0).toFixed(0)} s (${st})`);
+      if (st === 'wait') { vip++; max = Math.max(max, S.t - t0); assert(S.t - t0 < 20, `VIP:n väntade ${(S.t - t0).toFixed(0)} s på en hiss ur drift`); } else walking++;
+    }
+  }
+  assert(vip > 0 && walking > 0, `ingen att pröva (${vip} VIP, ${walking} på väg till kön)`);
+  // en hiss som är borta bara ett ögonblick skickar inte iväg den som nyss ställt sig i kön
+  sim(1, { incLevel: 'av', tempo: 'kort' });
+  runUntil(11);
+  const fresh = () => S.people.find(q => q.state === 'wait' && q.assigned === P && q.waited < 1 && q.patience > 7);
+  while (hour() < 20 && !fresh()) step(DT);
+  const q = fresh();
+  assert(q, 'ingen ställde sig i kön till panoramahissen');
+  const d = q.dest;
+  act('carOff', P);
+  for (let i = 0; i < 3 / DT; i++) step(DT);
+  act('carOff', P);
+  for (let i = 0; i < 5 / DT && q.state === 'wait'; i++) step(DT);
+  assert(q.dest === d, `${pn(q)} bytte väg för ett avbrott på 3 s`);
+  return `${vip} VIP bytte väg inom ${max.toFixed(0)} s, ${walking} på väg till kön`;
+});
+test('Flyttdagen: personalen åker runt varuhissen när den går i oberoende drift', () => {
+  sim(2, { incLevel: 'av' });
+  runUntil(10);
+  assert(act('trigger', 'move'), 'flytten gick inte att framkalla');
+  const V = S.elevators.find(e => e.freight);
+  let g = 0;
+  while (!V.indep && ++g < 600 / DT) step(DT);
+  assert(V.indep, 'varuhissen gick aldrig i oberoende drift');
+  const p = makePerson('staff', DOCK, 0), to = idx('8');
+  const via = legDest(DOCK, to, p);
+  assert(S.elevators.some(e => e !== V && e.legs.some(l => l.includes(DOCK) && l.includes(via))), `personalen skickas via ${fl(via)}, dit bara varuhissen går`);
+  p.mover = true;
+  assert(legDest(DOCK, to, p) === to, 'flyttgubbarna får inte längre åka varuhissen direkt');
+  return `${fl(DOCK)}→${fl(to)} via ${fl(via)}`;
+});
+test('Varuhissen ur drift: den som ställt undan lasten tar vanliga hissar, även när det kräver ett byte', () => {
+  let n = 0;
+  for (const seed of some([1, 2], 1)) {
+    sim(seed, { incLevel: 'av', chief: true });
+    runUntil(18);
+    act('carOff', S.elevators.findIndex(e => e.freight));
+    const had = new Set();
+    while (hour() < 27 && n < 2) {
+      step(DT);
+      for (const p of S.people) {
+        if (p.role !== 'städare' && p.role !== 'vaktmästare') continue;
+        if (p.state === 'wait' && p.cargo) had.add(p.id);
+        else if (had.has(p.id)) {
+          had.delete(p.id);
+          if (p.cargo || !p.hist.slice(0, 3).some(h => h.text.includes('i förrådet och tar en vanlig hiss'))) continue;
+          assert(p.dest === legDest(p.floor, p.goal, p) || p.state === 'stairs', `frö ${seed}: ${pn(p)} på ${fl(p.floor)} väntar på en hiss till ${fl(p.dest)} fast vägen till ${fl(p.goal)} går via ${fl(legDest(p.floor, p.goal, p))}`);
+          n++;
+        }
+      }
+    }
+  }
+  assert(n > 0, 'ingen ställde undan sin last');
+  return `${n} ställde undan lasten`;
+});
+test('Garaget: den som kommer med bil räknas inte som åkande i rulltrappan', () => {
+  let cars = 0;
+  for (const seed of [4, 5]) {
+    sim(seed, { incLevel: 'av' });
+    while (hour() < 10) {
+      step(DT);
+      const p = S.people.find(q => q.escalator && q.state !== 'stairs' && q.state !== 'instairs');
+      assert(!p, p && `frö ${seed}: ${pn(p)} räknas i rulltrappan men är i läget ${p.state}`);
+    }
+    cars += S.stats.carsIn;
+  }
+  assert(cars > 0, 'ingen kom med bil');
+  return `${cars} bilar`;
+});
+test('Brandzonen: den som måste ut ur en trasig hiss skickas inte ner i trappan vid nästa hissbyte', () => {
+  let n = 0;
+  for (let seed = 1; seed <= 12 && !n; seed++) {
+    sim(seed, { incLevel: 'av', chief: true, roll: 'mjuk', tempo: 'lang' });
+    runUntil(8.3);
+    act('trigger', 'fire', 14);
+    act('fireMode', 'zone');
+    const cut = () => S.people.find(p => p.state === 'ride' && p.viaStairs && p.car.mode === 'normal');
+    let g = 0;
+    while (!cut() && ++g < 60 / DT) step(DT);
+    const p = cut();
+    if (!p) continue;
+    const e = p.car;
+    act('trigger', 'fault', e.id);
+    g = 0;
+    while (p.state === 'ride' && ++g < 90 / DT) step(DT);
+    if (p.state === 'ride' || e.mode !== 'broken') continue;
+    assert(!p.viaStairs, `frö ${seed}: ${pn(p)} klev av på ${fl(p.floor)} och ska fortfarande ta trappan efter nästa hissresa`);
+    n++;
+  }
+  assert(n > 0, 'ingen med avkortad resa fick kliva av');
+  return `${n} klev av`;
+});
+test('Knappar: fel knapp i korgen är aldrig den som redan lyser (dubbeldäckarna räknas i korgens lägen)', () => {
+  let n = 0;
+  const old = hooks.pev;
+  try {
+    for (const seed of some([1, 2, 3], 1)) {
+      sim(seed, { incLevel: 'av', strategy: 'buttons', mistakes: 'mycket' });
+      hooks.pev = p => {
+        const m = /^Kom åt (\S+) också/.exec(p.hist[0].text);
+        if (!m) return;
+        const e = p.car, f = idx(m[1]);
+        assert(posOf(e, f) !== posOf(e, p.dest), `frö ${seed}: ${pn(p)} i ${e.name} kom åt ${m[1]}, samma stopp som målet ${fl(p.dest)}`);
+        assert(e.carCalls.has(posOf(e, f)), `frö ${seed}: ${e.name} stannar inte på ${m[1]} fast knappen trycktes`);
+        n++;
+      };
+      while (hour() < 12) step(DT);
+    }
+  } finally { hooks.pev = old; }
+  assert(n > 0, 'ingen kom åt fel knapp');
+  return `${n} fel knappar`;
+});

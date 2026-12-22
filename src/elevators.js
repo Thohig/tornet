@@ -361,9 +361,10 @@ export function exitAll(e, f, why) {
 export function exitOne(e, p, pf, why) {
   e.passengers = e.passengers.filter(q => q !== p);
   exitPassenger(e, p, pf);
+  p.viaStairs = false; // (brandzonens avkortade resa är över – nästa resa slutar som vanligt)
   if (p.goal === pf) { pev(p, sv`Kliver av hiss ${e.name} på ${fl(pf)}`); arriveOnFloor(p); return; }
   p.dir = Math.sign(p.goal - pf);
-  if (liftsAvailable() && allowed(pf) && allowed(p.goal)) { setTrip(p, p.goal, p.why); pev(p, sv`${why} – ställer mig i kön igen`); }
+  if (liftsAvailable() && allowed(pf) && allowed(p.goal)) { setTrip(p, p.goal, p.why, p.leaving); pev(p, sv`${why} – ställer mig i kön igen`); }
   else toStairs(p, sv`${why} – tar trapporna`);
 }
 /** hissteknikern på väg till ett jobb (går före kön och tränger sig in) @param {Person} p */
