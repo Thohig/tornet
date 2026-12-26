@@ -1,4 +1,4 @@
-// Språket i gränssnittet: svenska är standard, engelska går att byta till – sömlöst, mitt i ett dygn.
+// Språket i gränssnittet: svenska i en svensk webbläsare, annars engelska (start.js) – och det går att byta, sömlöst, mitt i ett dygn.
 // Koden och simuleringen skriver svenska (loggen, dagböckerna, rutorna, besluten, replikerna); gränssnittet
 // översätter allt det visar i samma ögonblick som det visas: panelens text (trDom efter varje innerHTML),
 // verktygstipset, textskylten, rundvisningen och pixelgrafikens text (textW/textSprite i pixart.js). Därför byter

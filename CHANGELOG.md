@@ -1,5 +1,11 @@
 # Ändringar
 
+## 2026-12-26 – dokumentationen genomgången mot koden
+- **CLAUDE.md:** en tabell över testerna och verktygen (`tests/`, `tools/`), raderna `lang-en.js`, `prof.js` och `scoreData.js`, regeln om importer utan `scenery` (som inte finns), `sweepDir`/`sweepStop` på rätt plats (crash.js), att Kontroll också kör `npm run deploy-test`, och git-krokens `SKIP_UI=1`.
+- **README:** det gemensamma huset (ett hus för alla, 50 inne, omröstningen om natten), `npm run server` och `?lokal`, kommandona som saknades (`server`, `server-test`, `year`, `snapshot`, `lang`, `determinism`), telefonens ⏩ och att provspelningen fotograferar telefonen i stället för ett för litet fönster.
+- **IDEER.md och UTREDNING-multiplayer.md:** multiplayer och vyn Huset står som byggda, och fas 0 säger att telefonen har Fönstret sedan 23/12.
+- **Modulhuvuden:** `lang.js` (språket följer webbläsaren) och `pixel.js` (ingen ”tecknad grafik” längre).
+
 ## 2026-12-23 – Fönstret: titta på Tornet i telefonen
 - **Fönstret** (`body.mob`, `screenMode()` i view.js) ersätter rutan som bad om ett större fönster: bilden fyller skärmen, och under den finns en textrad (vad regissören visar, driftchefens beslut, den du följer eller radion) och knapparna paus, 🎬 och ljudet, och ⏩ på natten (`renderMob` i panels.js). Raden har fast höjd, så bilden ändrar aldrig storlek. På tvären är knapparna en kolumn till höger. Styra gör man på datorn. I det gemensamma huset finns ingen paus.
 - **Kameran:** en hiss som följs läggs till höger i bilden i stället för i mitten (`keepCar`), så att hallen och de som väntar syns. Gäller alla fönster som är smalare än bilden.

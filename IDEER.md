@@ -14,8 +14,8 @@ Byggdes 27–28/11 men rullades tillbaka (se `CHANGELOG.md`, 2026-11-28). Koden 
 
 ## Multiplayer
 
-- **Styra tillsammans** – rum där alla spelare kan styra samma hus, med lockstep via en Node-server på Hetzner. Huset lever dygnet runt på servern, och spelet görs bara för dator (mobilvyn avvecklas). Utredning och plan i åtta faser (0–7): `UTREDNING-multiplayer.md` (16–17/12). Fas 0–4 går att bygga lokalt utan server; fas 3 (spara och läsa in `S`) är det stora jobbet.
-- **Vyn 🏢 Huset – en samlad kontrollpanel** (19/12) – en vy i `VIEWS` som ersätter blocket 🎛️ Styrning och vyn ⚙️ Inställningar; Tornet tillsammans krymper till en rad som öppnar den. Avdelningarna:
+- **Styra tillsammans** – byggt (fas 0–7, 16–18/12): ett enda hus för alla som lever dygnet runt på servern, med lockstep. Planen och besluten står i `UTREDNING-multiplayer.md`, det som byggdes i `CHANGELOG.md`. Mobilvyn avvecklades i fas 0; sedan 23/12 har telefonen Fönstret, där man tittar men inte styr.
+- **Vyn 🏢 Huset – en samlad kontrollpanel** (byggd 19/12) – en vy i `VIEWS` som ersätter blocket 🎛️ Styrning och vyn ⚙️ Inställningar; Tornet tillsammans krymper till en rad som öppnar den. Avdelningarna:
   - **Inne nu** – du (🎲 Nytt namn), de andra, omröstningen om natten.
   - **Huset – gäller alla** – driftchefen (sköter huset / rast), styrlogiken, slumpen, felknappar, underhåll. Under varje val: vem som ändrade senast och när. (Byggt med `S.setBy` och `playerSet` i chief.js, eftersom `S.chief.log` börjar om varje dygn.)
   - **Ditt fönster – bara du** (`LOC`, `localStorage`) – regissören (klipper åt mig / jag har kameran, ev. slowmo), ljudet delat i effekter, husmusiken och kassetten i hissen, namnbrickor, språket. Genvägarna (A, M, T, S) och 🎬 i uppspelningsraden finns kvar.

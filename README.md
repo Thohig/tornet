@@ -14,15 +14,18 @@ Tornet ("The Tower") is Swedish, and so is its code. The game starts in English 
 
 ## Getting started
 
-Play straight in the browser at **<https://thohig.github.io/tornet/>** (GitHub Pages, built from `main`). No server is needed there, but the page is cached for 10 minutes, so a new push can take a while to show.
+Play straight in the browser at **<https://thohig.github.io/tornet/>** (GitHub Pages, built from `main`). The page is cached for 10 minutes, so a new push can take a while to show.
+
+**One building for everyone.** There is a single Tornet, and it lives around the clock on a server, whether anyone is watching or not. The page walks into that building: everyone who is in sees the same day, anyone can take over a decision or trigger something, and the panel shows who did what. Up to 50 can be in at once (the rest queue), there is no pause, and the night is only skipped when those who are in vote for it. When you come back you are told what happened while you were away.
 
 To run the code locally: there is no build step. The browser loads the source as ES modules directly.
 
 ```bash
-python3 serve.py
+python3 serve.py     # the game
+npm run server       # the building (optional): one house for everyone on http://localhost:8803
 ```
 
-Then open <http://localhost:8123>. The server sends no cache headers, so changes in the code show on reload. It only listens on your own computer and only serves the game's files. The game fetches nothing from outside, and the font is in `fonts/`; a Content-Security-Policy in `index.html` only lets the page run its own scripts. The icons are in `ikon/`: the tab icon, the home-screen icon and `Tornet.icns`, the same image in macOS format.
+Then open <http://localhost:8123>. With the building's server running the page walks into it; without it, add `?lokal` (or a `?seed=`) for a building of your own in the browser. The server sends no cache headers, so changes in the code show on reload. It only listens on your own computer and only serves the game's files. The game fetches nothing from outside, and the font is in `fonts/`; a Content-Security-Policy in `index.html` only lets the page run its own scripts. The icons are in `ikon/`: the tab icon, the home-screen icon and `Tornet.icns`, the same image in macOS format.
 
 - `python3 serve.py --lan` lets others on the network in, for example another computer on the same wifi.
 - `python3 serve.py --auto-stop` shuts the server down by itself a while after the game has been closed.
@@ -36,6 +39,7 @@ The game starts in **Swedish** if your browser is set to Swedish and in **Englis
 URL parameters:
 
 - `?seed=123` gives the same day every time (good for debugging and for sharing a day). With `&h=17.5` (time of day) or `&t=` (simulation time) the day is fast-forwarded and the game is paused there; `&follow=H2` follows an elevator, a floor or a person. When a rule fails in the tests they print such a link.
+- `?lokal` gives a local building of your own instead of the shared one (so does `?seed=`), with pause.
 - `?lang=sv` or `?lang=en` picks the language.
 - `?prof=1` shows how long each part of the frame takes to draw.
 
@@ -82,7 +86,7 @@ The control logic can be changed while the building runs:
 
 Everything else is in the control panel on the left. Every icon is explained when you hover over it. If something goes wrong in the game it does not freeze: the error is shown in a red box at the bottom left (click to close) – please send the text if you see it.
 
-**On a phone you watch.** The picture fills the screen, with a line that says what the director is showing and three buttons: pause, the director and sound. Tap a person, an elevator or a floor to follow it, and drag the picture to see the rest of the building. Running the building – incidents, control logic, the duty manager's decisions – takes the control panel, which needs a computer.
+**On a phone you watch.** The picture fills the screen, with a line that says what the director is showing and the buttons pause, the director and sound (and ⏩ at night). Tap a person, an elevator or a floor to follow it, and drag the picture to see the rest of the building. Running the building – incidents, control logic, the duty manager's decisions – takes the control panel, which needs a computer.
 
 ## Development
 
@@ -91,20 +95,26 @@ Node is only needed for tests and type checking.
 ```bash
 npm test            # the whole test suite in Node, in parallel (--jobs=N)
 npm run typecheck   # tsc on the JSDoc types
-npm run check       # type check, long code lines and the whole suite
+npm run check       # type check, the source checks, the whole suite and the server test
 npm run quick       # quick mode: fewer random days, about half the time
+npm run server      # the multiplayer server: one building for everyone on http://localhost:8803
+npm run server-test # the server for real: 50 players and the queue, whole clients with the same checksum, a restart
+npm run year        # 1,000 days in a row with nobody watching (≈12 min) – nothing may grow or get stuck
 npm run golden      # rewrite the reference after intentional behaviour changes
+npm run snapshot    # the saved building for a new SAVE_VERSION
 npm run bench       # the speed of the simulation
 npm run league      # the control logics against each other: waiting time, kWh, stairs …
 npm run playtest    # playtest in Chromium (= npm run check:ui): chaos days and fixed moments, see below
 npm run lines       # code lines that are too long (the text does not count)
+npm run lang        # Swedish texts in the code without an English template
+npm run determinism # the simulation without Math.sin/exp/log/pow, Math.random or the wall clock
 npm run new-incident -- duva "Duvan i hallen" "Pigeon in the hall" 🐦   # the skeleton of a new incident
 npm run hooks       # the git hook: npm run quick before every commit
 ```
 
-The same test suite runs in the browser at `/tests.html`. The panel and the pixel art are not tested in Node – `npm run playtest` does that in a real browser. It plays chaos days and looks for errors, Swedish left behind in the English interface and text drawn on top of other text in the picture. It also takes screenshots of fixed moments on a computer (and one in a window that is too small) and compares them with the previous reference: open `tools/playtest-out/ögon/index.html` to see what has changed, and run `npm run playtest -- --del=ögon --godta` when the change is intentional. It needs Playwright, which is not a dependency of the project: `npm i --no-save playwright && npx playwright install chromium`. Run it after changes to the interface or the texts (`--seeds=21,5`, `--lang=en`, `--keep` saves screenshots in `tools/playtest-out/`). On GitHub, `npm run check` runs on push to `main` and on pull requests (not when only `.md` files have changed). Run `npm run quick` locally before every commit and the whole `npm run check` before anything lands on `main`. `npm run hooks` installs a git hook that does it for you, and that runs the playtest when the interface has changed (`git commit --no-verify` skips it).
+The same test suite runs in the browser at `/tests.html`. The panel and the pixel art are not tested in Node – `npm run playtest` does that in a real browser. It plays chaos days and looks for errors, Swedish left behind in the English interface and text drawn on top of other text in the picture. It also takes screenshots of fixed moments on a computer and on a phone (portrait and landscape) and compares them with the previous reference: open `tools/playtest-out/ögon/index.html` to see what has changed, and run `npm run playtest -- --del=ögon --godta` when the change is intentional. It needs Playwright, which is not a dependency of the project: `npm i --no-save playwright && npx playwright install chromium`. Run it after changes to the interface or the texts (`--seeds=21,5`, `--lang=en`, `--keep` saves screenshots in `tools/playtest-out/`). On GitHub, `npm run check` runs on push to `main` and on pull requests (not when only `.md` files have changed). Run `npm run quick` locally before every commit and the whole `npm run check` before anything lands on `main`. `npm run hooks` installs a git hook that does it for you, and that runs the playtest when the interface has changed (`git commit --no-verify` skips it).
 
-**Design.** The simulation in `src/` never touches the DOM or canvas and runs headless in Node with a fixed time step and seeded randomness in named streams. The same seed always gives exactly the same day. The graphics only read the simulation's state, and everything the player does goes through `act()`. The building is described as data in `BUILDING` in `config.js`, and the rest is derived from there. The building's subsystems and incidents are listed in two registries: `src/systems.js` (the simulation – how they tick, start and warn, what the duty manager does and what the people and the elevators need to know) and `src/incui.js` (the interface – the button under *Trigger*, the incident card and the director's cuts). A new incident is a module of its own and an entry in each of the registries. More about the architecture and the rules is in [CLAUDE.md](CLAUDE.md) (in Swedish).
+**Design.** The simulation in `src/` never touches the DOM or canvas and runs headless in Node with a fixed time step and seeded randomness in named streams. The same seed always gives exactly the same day, bit for bit in every browser – that is what multiplayer rests on: the server (`server/`, Node without dependencies) runs the one simulation that counts, and every browser runs the same simulation in lockstep and compares checksums. The whole building can be saved and loaded as JSON (`src/sync.js`). The graphics only read the simulation's state, and everything the player does goes through `act()` and a queue, so it takes effect in the same step for everyone. The building is described as data in `BUILDING` in `config.js`, and the rest is derived from there. The building's subsystems and incidents are listed in two registries: `src/systems.js` (the simulation – how they tick, start and warn, what the duty manager does and what the people and the elevators need to know) and `src/incui.js` (the interface – the button under *Trigger*, the incident card and the director's cuts). A new incident is a module of its own and an entry in each of the registries. More about the architecture and the rules is in [CLAUDE.md](CLAUDE.md) (in Swedish).
 
 All text in the game and in the code is written in Swedish, and so are the comments, the changelog and the other documents in the repository.
 

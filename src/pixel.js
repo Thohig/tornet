@@ -1,8 +1,8 @@
-// Pixelgrafik (16-bit): hela bilden i den förenklade vyn, ritad på ett rutnät i låg upplösning
-// som sedan skalas upp utan utjämning. Samma världskoordinater som den tecknade grafiken – bara
-// avrundade till rutor om PX världsenheter – så klick, kamera och spårning fungerar som vanligt.
-// Bara grafik: läser simuleringens tillstånd men ändrar det aldrig (utom S.fx-listan, som den
-// tecknade grafiken också räknar ner).
+// Pixelgrafik (16-bit): hela bilden, ritad på ett rutnät i låg upplösning
+// som sedan skalas upp utan utjämning. Världskoordinaterna är simuleringens – bara
+// avrundade till rutor om PX världsenheter – så klick, kamera och spårning räknar i samma mått.
+// Bara grafik: läser simuleringens tillstånd men ändrar det aldrig (utom S.fx-listan, som räknas ner
+// här och inte ingår i kontrollsumman).
 //
 // Här sätts bilden ihop (renderPixel). Delarna ritas i:
 //   pixcore.js     ritytan, lagren (layer), platsbokningen (reserve/place) och ritverktygen

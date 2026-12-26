@@ -37,7 +37,7 @@ npm run server-test # servern på riktigt: 50 inne och kön, hela klienter med s
 npm run league      # styrlogikerna mot varandra: väntetid (p50/p95/p99), kWh, trappa, ETA-fel; --save=x / --cmp=x; --flytt --flyttval=auto|varu|balk; --utanchef
 ```
 
-Panelen och pixelgrafiken går inte att köra i Node – det gör `npm run playtest` (tools/playtest.mjs) i en riktig webbläsare; kör det efter ändringar i gränssnittet eller texterna. Delen `ögon` tar skärmdumpar av fasta ögonblick (`MOMENTS`) på datorn och telefonen (stående och på tvären) och jämför dem pixel för pixel med facit i `tools/playtest-out/ögon/bas/` (bara lokalt; jämför i `…/ögon/index.html`, `--godta` gör de nya till facit). Text som ritas över annan text hittas via `TEXTLOG` i pixart.js; det som får täcka står i `FRONT` och kända krockar som inte är åtgärdade i `KNOWN` (playtest.mjs, tom just nu). Samma testsvit körs i webbläsaren på `/tests.html` (`/tests.html?quick` = snabbläget). På GitHub kör `.github/workflows/check.yml` `npm run check` vid push till `main` och vid pull request (inte när bara `.md`-filer ändrats) – Actions-minuterna räcker inte till mer, så CI är ingen ersättning för att köra testerna själv.
+Panelen och pixelgrafiken går inte att köra i Node – det gör `npm run playtest` (tools/playtest.mjs) i en riktig webbläsare (Playwright är inget beroende: `npm i --no-save playwright && npx playwright install chromium`); kör det efter ändringar i gränssnittet eller texterna. Delen `ögon` tar skärmdumpar av fasta ögonblick (`MOMENTS`) på datorn och telefonen (stående och på tvären) och jämför dem pixel för pixel med facit i `tools/playtest-out/ögon/bas/` (bara lokalt; jämför i `…/ögon/index.html`, `--godta` gör de nya till facit). Text som ritas över annan text hittas via `TEXTLOG` i pixart.js; det som får täcka står i `FRONT` och kända krockar som inte är åtgärdade i `KNOWN` (playtest.mjs, tom just nu). Samma testsvit körs i webbläsaren på `/tests.html` (`/tests.html?quick` = snabbläget). På GitHub kör `.github/workflows/check.yml` (Kontroll) stegen i `npm run check` och `npm run deploy-test` vid push till `main` och vid pull request (inte när bara `.md`-filer ändrats) – Actions-minuterna räcker inte till mer, så CI är ingen ersättning för att köra testerna själv.
 
 ## Arkitektur
 
@@ -69,7 +69,7 @@ Panelen och pixelgrafiken går inte att köra i Node – det gör `npm run playt
 | `gondola.js` | fönsterputsaren fastnar (`S.gondola`, bara när Hasse är ute): veva, lastluckan eller rep (`act('gondola', …)`); egen slumpström `gondolen` |
 | `dog.js` | hunden som rymmer (`S.dog`): pudeln (`p.dog`) åker hiss, ägaren och vaktmästaren jagar och fångar den när den står still (`dogStill`: i hallen eller i hisskön), hissarna kan spärras där den är (`dogLockFloor`, `act('dog', …)`); egen slumpström `hunden` |
 | `leak.js` | vattenläckan (`S.leak`): vattnet rinner nedåt och in i schakten tills vaktmästaren stänger huvudkranen; de blöta hissarna står still eller kör vidare (`act('leak', …)`); egen slumpström `vattenläcka` |
-| `crash.js` | Hiss-O-Matic kraschar (`S.crash`): nödläget (`crashRun`, `sweepDir`/`sweepStop` i elevators.js) där hissarna pendlar och stannar på varje våning utan tilldelningar (`crashed()` i dispatch.js), eller en omstart som kan ge blå skärm (`act('crash', …)`); egen slumpström `krasch` |
+| `crash.js` | Hiss-O-Matic kraschar (`S.crash`): nödläget (`crashRun`, `sweepDir`/`sweepStop` – elevators.js kör efter dem) där hissarna pendlar och stannar på varje våning utan tilldelningar (`crashed()` i dispatch.js), eller en omstart som kan ge blå skärm (`act('crash', …)`); egen slumpström `krasch` |
 | `tunnel.js` | tåget står i tunneln (`S.tunnel`): inga tåg (train.js väntar), perrongen fylls; vänta eller ersättningsbussar (`toStreet` i train.js, `act('tunnel', …)`); egen slumpström `tunnel` |
 | `panic.js` | panik i en fullsatt hiss som tvärstannar (`S.panic`, bygger på `trapNext` i service.js): larmet, alla knappar; prata i nödtelefonen eller veva ner korgen (`crankDown` i service.js, `act('panic', …)`); egen slumpström `panik` |
 | `party.js` | firmafesten (`S.party`, en gång per dygn: `S.partyDay`): gäster med ballonger (`p.party`, `balloonFreight` i people.js) och tårtan i varuhissen; ballongerna fastnar i dörrarna (`act('party', …)`); egen slumpström `firmafest` |
@@ -97,7 +97,21 @@ Panelen och pixelgrafiken går inte att köra i Node – det gör `npm run playt
 
 **Utläggningen** (`deploy/`, fas 7 i `UTREDNING-multiplayer.md`): servern körs på den gemensamma servern i `thohig-server-hetzner` (tjänsten `tornet`, 127.0.0.1:8803, huset i `/var/lib/tornet`). `.github/workflows/pages.yml` skickar paketet (`deploy/packa.sh`) till `tornet-deploy` och bygger sidan med serverns adress (variabeln `TORNET_SERVER` → `<meta name="tornet-server">`); adressen står aldrig i repot. **Serverrepot ändras bara efter att användaren har sagt ja.**
 
-Vakten (`makeWatcher`, reglerna som alltid gäller) och `stuckWatch` (det som kan fastna över dygnen) ligger i `tests/watch.js`, som testsviten, `npm run year` och servern använder.
+**Testerna och verktygen** (`tests/`, `tools/`):
+
+| Fil | Ansvar |
+|---|---|
+| `tests/suite.js` | testsviten för simuleringen: samma tester i Node och i webbläsaren |
+| `tests/watch.js` | vakten (`makeWatcher`, reglerna som alltid gäller) och `stuckWatch` (det som kan fastna över dygnen) – testsviten, `npm run year` och servern använder den |
+| `tests/run.mjs`, `worker.mjs` | `npm test`: sviten parallellt, en arbetare per tråd med eget `S`; `--quick`, `--update-golden`, `--save-snapshot` |
+| `tests/browser.js` | sviten i webbläsaren (`tests.html`) |
+| `tests/golden.json`, `goldendiff.js` | facit (dygnens fingeravtryck) och jämförelsen som säger vilka dygn och nyckeltal som skiljer |
+| `tests/snapshots/` | en ögonblicksbild per `SAVE_VERSION` (`v1.json`, `v2.json`) för testet Äldre ögonblicksbilder |
+| `tests/server.mjs`, `netclient.mjs` | servertestet: en riktig server på en ledig port, och hela klienter i egna processer |
+| `tests/year.mjs`, `league.mjs`, `bench.mjs` | `npm run year`, `league` och `bench` |
+| `tools/playtest.mjs` | provspelningen i Chromium |
+| `tools/determinism.mjs`, `lang.mjs`, `lines.mjs` | källkodens kontroller: förbjuden matematik och slump, texter utan engelsk mall, långa kodrader |
+| `tools/new-incident.mjs` | skelettet till en ny incident |
 
 **Gränssnitt** (läser simuleringen, ändrar den bara via `act()`; detaljerna står överst i varje modul):
 
@@ -117,10 +131,13 @@ Vakten (`makeWatcher`, reglerna som alltid gäller) och `stuckWatch` (det som ka
 | `describe.js` | texter om personer för HUD och spårlapp |
 | `sound.js` | ljudeffekterna (Web Audio) i musikens takt; incidenternas ljud står i registret (`sound` i incui.js) |
 | `music.js` | hissmusiken: kassetten i hissen man följer, avstängd tills spelaren slår på den |
-| `score.js` | husmusiken: dygnets stycken (noterna i `scoreData.js`) och korta inslag; testas i Node |
+| `score.js` | husmusiken: dygnets stycken och korta inslag; testas i Node |
+| `scoreData.js` | husmusikens noter: ren data |
 | `start.js` | starten: ingen startmeny, `newSim` och mjukt dygnsskifte, uppstarten och välkomstrutan, spelarens val i `localStorage`, `?seed=` |
 | `intro.js` | rundvisningen i gränssnittet: guidens berättelse i panelen, kameran och rösten (Web Speech API) |
 | `lang.js` | språket: svenska i en svensk webbläsare, annars engelska, det andra ett klick bort; gränssnittet översätter när det visas (`trDom`, `tr`) ur mallarna i `lang-en.js`; sh`…` = panelens html med värden i taggar |
+| `lang-en.js` | de engelska mallarna: svensk mall → engelsk mall med samma värden `{0}` … |
+| `prof.js` | profilläget `?prof=1`: tid per del av bildrutan, ritad i bilden (`lap('namn')`) |
 | `local.js` | fönstrets eget tillstånd `LOC` (startad, paus, fart, namnbrickor, den man följer `LOC.sel`, musen, filtren, kamerans mål, `LOC.anim`, stängda rutor) – utanför `S`, sparas aldrig |
 | `input.js` | klick, tangenter och alla knappar: `doAction` för `data-act`, `extraActions`, `act()` = spelarens åtgärd via kön, vänsterklick följer |
 | `main.js` | huvudloopen: varje steg fångar sina fel i `guard` och visar dem i `#err` |
@@ -146,7 +163,7 @@ Det finns ingen topplist, statusrad, låda eller högerklicksmeny: hela gränssn
 - **Fast tidssteg:** `DT = 1/30`. Logik som beror på tid använder `dt`/`S.t`, aldrig bildrutor.
 - **Dygnsskiftet** (`S.roll`): `'mjuk'` (spelet – alltid, start.js; spelaren kan inte välja) = kl 06 kör `rollDay()` – klockan och dygnets planer (ankomster, incidenter, besök, väder, tåg, VIP) görs om och slumpen seedas om ur dygnets frö, men huset fortsätter: `S.t`, hissarna, folket, fel/linbyten, pågående incidenter och chefens beslut om dem. Gårdagens statistik i `S.yesterday`; sammanfattningen öppnas som vyn `yesterday` i panelen (informationsrutan ”Dag n börjar”). Varje delsystem har en `…Roll()` bredvid sin `…Reset()` (`lifeRoll`, `visitsRoll`, `chiefRoll`, `crewRoll`: nattskiftet `p.shiftEnd` går när dagskiftet är i huset). `'ny'` (bara standard i `newSim`, testerna och ligan) = spelet stannar för sammanfattningen och `resetDay()` börjar om; bara slitaget och ohjälpta hissfel (`keptFault`/`restoreFault` i service.js) följer med. Klockslag som sparas på personer (`p.returnAt`, rutiner) gäller dygnet de skapades – nya sådana fält måste flyttas i `…Roll()`.
 - **Dygnets tempo** står i `TEMPOS` (config): sekunder per del av dygnet. Spelet har bara det långa dygnet (~15 min, `lang`) där rusningarna och lunchen får mest tid; det korta 6-minutersdygnet (`kort`) finns kvar för testerna, ligan och `npm run bench`. Tempot väljs i `newSim` (`setTempo`), sparas i `S.tempo`. `timeScale(h)` = klockans takt, `pace(h)` = takten mot 6-minutersdygnets dag: flöden som ska följa speltiden (besökare, bud, incidenter) multipliceras med den, anställda med `pace ** EMP_K` (sim.js), slitaget med `tempoWear()`. Hissar och gång sker i verklig tid, så en resa genom huset tar en halv till en speltimme – planera efter det (öppettider, hemgång på natten). Vistelser i rummen (`p.timer` i läget `office`) räknas i speltid via `activityRate(h)`. Gränssnittet visar ingen klocka, bara ☀️/🌙.
-- **Simuleringsmoduler importerar aldrig** `render/view/hud/input/scenery`.
+- **Simuleringsmoduler importerar aldrig** gränssnittets moduler (`render`, `view`, `hud`, `panels`, `input`, `pix*`, `lang`, `local` …) – gränssnittet når de bara genom krokarna `hooks` i state.js.
 - **Allt spelaren gör som påverkar simuleringen går via kön** (`act()` i input.js → `queueAct` i actions.js, gäller i ett bestämt steg) – gränssnittet ändrar aldrig simuleringens tillstånd direkt, och det som bara gäller fönstret ligger i `LOC` (local.js), inte i `S`. Svaret på en åtgärd (”+1!”, loggraden) görs i åtgärden; gränssnittet får veta det genom `hooks.acted`. Platsbeläggningen ligger i `S.occ`, aldrig i config-datan.
 - **Huset går att spara.** `S` innehåller bara data: inga funktioner (dygnets schema `S.sched` är `{ at, kind, arg }`, `SCHED_RUN` i sim.js), inga klasser utom `Map`/`Set`, och config-objekt bara som hänvisningar. Tillstånd som ändras under dygnet ligger i `S`, aldrig på modulnivå (cacher som byggs om går bra). Ett fält på `S` som simuleringen räknar med nollställs i `newSim`/`resetDay` (testet Kontrollsumma: inget följer med). Ett nytt fält på en person, hiss eller ett incidenttillstånd som koden räknar med: höj `SAVE_VERSION`, skriv en översättning i `MIGRATIONS` (sync.js) och kör `npm run snapshot` (testet Äldre ögonblicksbilder larmar annars).
 - **Huset är data.** Lägg till/ändra våningar och hissar i `BUILDING`; använd härledda värden (`LOBBY`, `SKY`, `ROOF`, `DOCK`, `STATION`, `HOME_FLOORS`, `idx('7')`, `floorWith('bank')`) – hårdkoda aldrig våningsindex. Index ≠ etikett: index 0 är tunnelbanestationen `TB`, `fl(i)` ger etiketten.
@@ -172,7 +189,7 @@ Det finns ingen topplist, statusrad, låda eller högerklicksmeny: hela gränssn
 
 ## Arbetssätt
 
-- **Kör `npm run quick` lokalt före varje commit** (även när ändringen ser liten ut – `npm run hooks` gör det åt dig, och kör `npm run check:ui` när gränssnittet ändrats) och **hela `npm run check` innan något hamnar på `main`** och efter ändringar i styrningen (`dispatch.js`, `buttons.js`, `elevators.js` – de statistiska jämförelserna mellan styrlogikerna körs bara där). CI körs bara på `main` och i pull requests och ska inte vara det som hittar felen. Snabbläget i sviten: `test(namn, fn, { slow: true })` hoppas över, `some(lista, n)` = de n första; ett nytt tungt test (många hela dygn) ska ha ett snabbläge.
+- **Kör `npm run quick` lokalt före varje commit** (även när ändringen ser liten ut – `npm run hooks` gör det åt dig, och kör `npm run check:ui` när gränssnittet ändrats och Playwright finns; `SKIP_UI=1 git commit …` hoppar över provspelningen, och en commit med bara `.md`-filer kör ingenting) och **hela `npm run check` innan något hamnar på `main`** och efter ändringar i styrningen (`dispatch.js`, `buttons.js`, `elevators.js` – de statistiska jämförelserna mellan styrlogikerna körs bara där). CI körs bara på `main` och i pull requests och ska inte vara det som hittar felen. Snabbläget i sviten: `test(namn, fn, { slow: true })` hoppas över, `some(lista, n)` = de n första; ett nytt tungt test (många hela dygn) ska ha ett snabbläge.
 - Kör testerna efter ändringar i simuleringen. Ändras beteendet avsiktligt larmar facit-testet – kontrollera skillnaden och kör sedan `npm run golden`.
 - Ändringar i styrningen mäts med `npm run league -- 40 --save=fore` före och `--cmp=fore` efter. Ett dygn sprider ±1,5 s i snittväntan, så små skillnader är brus. Mer exakt ETA ≠ kortare väntan (se kommentaren i `eta()`).
 - Typerna: personer är `Person` (people.js), hissar `Elevator` (elevators.js) och incidenternas tillstånd har var sin typ i sin modul (`Fire`, `Outage`, `Pano`, `Move` …, se `S` i state.js). `S` och `S.stats` är stängda: alla fält deklareras i `INIT` respektive `newStats()` i state.js (även de som bara ett delsystem använder, som `S.train` och `S.autos`). Ett nytt fält på `S`, i statistiken, på en person eller hiss läggs till där – annars larmar `npm run typecheck`. Funktioner som tar en person eller hiss får `@param {Person} p` / `@param {Elevator} e`.

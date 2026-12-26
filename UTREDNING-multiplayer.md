@@ -74,6 +74,9 @@ Faserna är ordnade så att allt som kan göras och testas **lokalt utan server*
 håller `npm run check` grönt och kan committas för sig.
 
 ### Fas 0 – avveckla mobilvyn (klar 17 december 2026)
+*Sedan 23 december 2026 finns `screenMode()`, `body.mob`/`body.land` och `renderMob` igen, som **Fönstret**: på telefonen
+tittar man, men styr inte (se Besvarade frågor och `CHANGELOG.md`). Provspelningen fotograferar `mobil` och `tvären` igen,
+och rutan om ett för litet fönster är borta.*
 - Ta bort `screenMode()`, `body.mob`/`body.land` och mobilens `padB` i `view.js`, `renderMob` och listen (`m-bar`,
   `m-tick` …) i `panels.js`, mobilens regler i `style.css` (höj `?v=`) och mobilgrenarna i välkomstrutan
   (`hud.js`) och i `start.js` (välkomstrutan vid varje start). I `pixfolk.js` står `tinyText()` kvar (för liten
